@@ -866,12 +866,14 @@ attached like a data source, several by name; queue and entity move onto it, ent
 
 #### hook (`workspaces/hook`)
 
-- [record-39][low] Open a record store (and a database) that an application attaches inside a bootstrap hook:
-  `RecordStoreHost.connect` is a bootstrap hook too and does not open a store attached there, and
-  the host is not exported, so `before:` cannot name it (found 2026-12-23 by the hook server of
-  playbook-mono, whose `HookAppSetup` connects its own store since then). Either the hosts open what
-  is attached during bootstrap, or the hosts are exported so a hook can run before them; check the
-  sibling hosts (sql, cache, broker) in the same round.
+- [record-39][low] Open what is attached after a host's bootstrap hook in the remaining hosts (built
+  for `RecordStoreHost` and `SqlHost`, 2026-12-23: the pool tells the host of a late attach, the
+  host registers it with `connections` and its health check, `connectLate` fails the start on a
+  failing open, the shutdown closes it): the broker host of broker-mono (its listeners and
+  producers of a late broker are prepared only in that hook too) and the virtual layers of sql-mono
+  (a Kysely or knex instance attached after its host resolved fails with `not-resolved`). Then a
+  helper in `@leyyo/core`'s data source pools so the hosts share it, and playbook-mono's hook
+  server drops its own connect (it needs a static `import '@leyyo/sql'` for that).
 
 #### With the modules of later areas, at the end of the leyyo work (user, 2026-11-20)
 
