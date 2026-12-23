@@ -1143,13 +1143,21 @@ at startup, also written to `.TODO.md` on a developer machine.
 
 #### Release, more proposals (user, 2026-11-22)
 
-- [site-33][low] Adopt `vitestKit.useRealRun({ package, target, kind })` of `@leyyo/test` (built
-  2026-12-23; it writes `docs/real-runs.json` of the repo when `LEYYO_REAL_RUNS=1`, one line per
-  package, target, kind and day) in the suites that need a real server: about 410 gated `describe`s
-  in 41 repos (sms 45, sql 29, record 22, orm 21, timeseries 20, cache, payment and search 15
-  each, ...), one line under each gated `describe`, with the server's name and version as
-  `target`. Then one recording run per repo against the catalog's containers. A single gated
-  `test.skipIf` (about 100) is not covered by the helper.
+- [site-33][low] Record the runs against real servers, what is left (`vitestKit.useRealRun` of
+  `@leyyo/test` is in 381 gated suites of 35 repos since 2026-12-23; it writes
+  `docs/real-runs.json` when `LEYYO_REAL_RUNS=1`):
+  - One recording run per repo against the catalog's containers (none was made; only
+    document-mono, widecolumn-mono, broker-mono and server-mono have a file).
+  - Suites gated without a `describe` record nothing: the loop with `continue` around
+    `lockStoreSuite` (lock-mono, Redis) and `signedLinkStoreSuite` (server-mono `link-sql`, seven
+    SQL servers), and the one `test.skipIf` over four SQL servers of `@leyyo/protect-sql`; each
+    needs a `describe` per server. About 100 single `test.skipIf` tests are outside the helper.
+  - Targets to correct: payment targets do not say sandbox or test mode; `llm-openai` with a base
+    URL is always named Ollama and `@leyyo/bucket-s3` always MinIO; the local stand-ins of
+    Redshift, MongoDB Atlas and Cosmos DB are `emulator` also when the keys point at an account;
+    images on `latest` carry no version (the catalog pins none).
+  - The repos not adopted: broker-mono, entity-mono, history-mono, cli-mono (other work was in
+    progress there on 2026-12-23).
 
 ### sms
 
