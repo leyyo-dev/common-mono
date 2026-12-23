@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.267 (2026-12-23)
+
+core: @Command runs a class as a command of the application (node dist/main.js <command>), @Lazy({ unit }) groups lazy classes into one unit (cli-31, cli-1)
+
 ## 2.0.266 (2026-12-19)
 
 core: tracing.idsOf, message deadlines (server-28, server-441); todo

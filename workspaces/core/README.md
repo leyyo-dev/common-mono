@@ -1819,6 +1819,78 @@ runs in a context of its own: `asl.kind` is `task` and `callHandler.source` its 
 writers of `createdBy` and the log lines name it (common-t1882).
 `LEYYO_TASK=list` (`leyyo run` without a task) prints the tasks.
 
+### Commands of the application: `@Command`
+
+An application writes its own command line on the container: a class of `@Command` is a task with
+typed options, selected by the first argument of the process, without the CLI.
+
+```ts
+@Fqn(FQN)
+@Dto()
+export class ImportUsersOptions {
+  @Field('leyyo.core.PlainText') file!: string;
+  @Field('leyyo.core.Integer<{ min: 1, default: 100 }>') batchSize!: number;
+  @Field('boolean | undefined') dryRun?: boolean;
+  @Field('leyyo.core.PlainText[] | undefined') tags?: string[];
+}
+
+@Command({
+  name: 'import-users',
+  description: 'Imports users from a CSV file',
+  options: ImportUsersOptions,
+  help: { file: 'The CSV file to read', dryRun: 'Changes nothing' },
+})
+export class ImportUsersCommand implements CommandHandler<ImportUsersOptions> {
+  private readonly users = inject(UserService);
+
+  async run(options: ImportUsersOptions, args: readonly string[]): Promise<void> {
+    await this.users.import(options.file, options.batchSize, options.dryRun === true);
+  }
+}
+```
+
+```bash
+node dist/main.js import-users --file users.csv --batch-size 50 --dry-run --tags new --tags paid
+node dist/main.js --help                 # the commands and the tasks
+node dist/main.js import-users --help    # the options of one, from its DTO
+```
+
+- The class is created by the container (it injects like a service, without `@Injectable`; its
+  stereotype is `command`, its file `*.command.ts`) and registered as a task at the start, from
+  the classes the entry imports. `lifecycle.start()` then runs as for a task: the bootstrap stage,
+  `run(options, args)` in a context of kind `task`, the shutdown, and the process exits
+  (common-t2038). `leyyo run import-users --file users.csv` (`LEYYO_TASK`) runs it too, and
+  `LEYYO_TASK` wins over the arguments (common-t2039).
+- Each field of the DTO is an option, in kebab-case: `--batch-size 50` or `--batch-size=50`; a
+  boolean field is a flag (`--dry-run`, `--no-dry-run`, `--dry-run false`), a list field is
+  repeated (`--tags new --tags paid`). The values are text and go through the input pipeline of
+  the DTO like a query string: cast leniently (`"50"` is the integer 50), defaults filled, rules
+  checked, an option the DTO does not declare refused. Arguments that are no options, and all
+  after `--`, are `args` (common-t2043). Short options (`-f`) are not read.
+- Exit codes: 0 when `run` returns, 1 when it throws (logged as `task failed`, after the
+  shutdown; common-t2044), 2 for a usage error (`CommandUsageError.exitCode`): an unknown command,
+  an unknown option, an option without its value, a required option left out, a value its type or
+  a rule refuses. A usage error is found before the config is read and anything opens; its lines
+  (`Option --file is required`) and the usage of the command go to stderr, with no log line
+  (common-t2040, common-t2041). In a test (`tasks.$testRequest`) the start rejects with the
+  `CommandUsageError` (`usage`; the `ValidationError` of the DTO is its first cause).
+- `--help` (`-h`, `help`) as the first argument lists the commands and the other tasks;
+  `<command> --help` (or `help <command>`) shows the options of one: its type, `(required)`, its
+  default, `(may be repeated)` and the sentence of `help`, all asked of the DTO itself. Nothing is
+  started for it (common-t2042). `commands.list()`, `find(name)`, `usage(name?)` and
+  `parse(name, args)` give the same to code.
+- Only an application with a command reads its arguments, and only the first one: a word is the
+  command (or any task: `node dist/main.js entity.schema`), an argument that starts with `-` is
+  the application's own and starts it as usual, like no argument (common-t2046). A test runner
+  that passes its own words in `process.argv` of the test process would be read as a command;
+  Vitest's default pool (forks) passes none.
+- Developer errors of the start: `leyyo.core.command.invalid` (no kebab-case name or no
+  description, where the class is defined), `leyyo.core.command.no-run`,
+  `leyyo.core.command.invalid-options` (`options` is no DTO class),
+  `leyyo.core.command.duplicate`, `leyyo.core.command.unknown-help` (`help` names no field),
+  `leyyo.core.task.invalid-name` (`list` and `help` are the start's own; common-t2045). A command
+  class in a lazy unit is not seen by the start: import its file from the entry.
+
 ## Lazy units
 
 A unit lists classes by FQN and imports their modules on demand; a handle made with `lazyEntry`
@@ -1949,7 +2021,39 @@ export const reportSchedulerEntry: LazyEntry<ReportScheduler> = lazyRecords.regi
   the `lazyEntry` of the class. The same record registered again (the module loaded twice) gives
   the entry again; another record with the FQN is `leyyo.core.lazy.duplicate-record`, an FQN that
   is no dotted name `leyyo.core.fqn.invalid`, an isolated record without its URL
-  `leyyo.core.lazy.isolated-without-url`.
+  `leyyo.core.lazy.isolated-without-url`. A record with `unit` takes the shared unit of that FQN
+  instead (below).
+- **A unit shared by several classes.** `@Lazy({ unit: 'RentalsUnit' })` on each class of a group
+  (a feature's jobs, listeners and controllers, which always work together) makes `leyyo gen`
+  write one `defineUnit` with the files of all of them before their records, and each record
+  names it (`unit`), so the first use of one class loads them all in one go, with their providers
+  and hooks, instead of a unit and a load per class. A plain name goes under the namespace of the
+  package (`velo.shop.RentalsUnit`), a dotted one is the unit's FQN as it is; without the option
+  nothing changes (common-t2035).
+
+  ```ts
+  // src/leyyo.lazy.gen.ts
+  export const rentalsUnit = defineUnit('velo.shop.RentalsUnit', {
+    entries: {
+      'velo.shop.RentalController': () => import('./rentals/rental.controller.ts'),
+      'velo.shop.RentalScheduler': () => import('./rentals/rental.scheduler.ts'),
+    },
+  });
+
+  export const rentalSchedulerEntry: LazyEntry<RentalScheduler> = lazyRecords.register({
+    fqn: 'velo.shop.RentalScheduler',
+    unit: 'velo.shop.RentalsUnit',
+    ...
+  });
+  ```
+
+  A unit that is no name is `leyyo.core.lazy.invalid-unit` where the class is defined. A class of
+  `@Isolated()` takes no unit: a shared unit imports its classes on the main thread, where an
+  isolated class never loads (`leyyo.core.lazy.isolated-in-unit`; `leyyo gen` reports it before).
+  A record whose unit does not list its class (the module edited by hand, or a hand-written unit
+  that lists the class too) is `leyyo.core.lazy.unit-missing` (common-t2036). A loaded class that
+  names another unit than its record makes the record stale (common-t2037).
+
 - The options of a lazy class are literal values only (strings, numbers, booleans, `null`,
   arrays and objects of them): the start reads them from the record, without the class, so a
   constant or a policy imported from elsewhere cannot be read there. `leyyo gen` reports a lazy

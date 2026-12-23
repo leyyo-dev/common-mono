@@ -1,12 +1,12 @@
 import { BaseError, DeveloperError } from '../errors/base.error.ts';
 import { developerWarnings } from '../log/developer-warnings.ts';
 import { logger } from '../log/logger.ts';
-import { isValidFqn } from '../registry/fqn.ts';
+import { findByFqn, isValidFqn } from '../registry/fqn.ts';
 import { registry, type AnyClass, type DecoratorLike } from '../registry/registry.ts';
 import { catalog } from './catalog.ts';
 import { lazyEntry, type LazyEntry } from './lazy-entry.ts';
-import { lazyHashOf, lazyMode, type LazyRecord } from './lazy.ts';
-import { defineUnit } from './unit.ts';
+import { lazyDef, lazyHashOf, lazyMode, type LazyOptions, type LazyRecord } from './lazy.ts';
+import { defineUnit, type Unit } from './unit.ts';
 
 /**
  * A method of a lazy host class in its record: the member and the arguments its method decorator
@@ -54,7 +54,9 @@ export interface LazyRecords {
    * @returns The typed handle on the class (`lazyEntry`).
    * @throws {DeveloperError} `leyyo.core.fqn.invalid` for an FQN that is no dotted name;
    * `leyyo.core.lazy.duplicate-record` when another record has the FQN;
-   * `leyyo.core.lazy.isolated-without-url` for an isolated record without its URL.
+   * `leyyo.core.lazy.isolated-without-url` for an isolated record without its URL;
+   * `leyyo.core.lazy.isolated-in-unit` for an isolated record that names a shared unit;
+   * `leyyo.core.lazy.unit-missing` when the shared unit a record names does not list its class.
    */
   register<T>(record: LazyRecord): LazyEntry<T>;
   /** The records of an area (`scheduler`, ...), in the order they were registered. */
@@ -151,8 +153,24 @@ class LazyRecordsImpl implements LazyRecords {
         },
       );
     }
+    if (record.isolated === true && record.unit !== undefined) {
+      throw new DeveloperError(
+        'leyyo.core.lazy.isolated-in-unit',
+        `The isolated class ${record.fqn} cannot share the unit ${record.unit}`,
+        {
+          fqn: record.fqn,
+          unit: record.unit,
+          file: record.file,
+          hint: 'A shared unit imports the files of all its classes on the main thread at the first use of one; an isolated class (@Isolated) is never imported there, each of its calls runs in a worker that imports its file alone.',
+          fix: `Remove the unit from @Lazy on the class in ${record.file} (@Lazy() with @Isolated()), or remove @Isolated(); then run leyyo gen again.`,
+        },
+      );
+    }
     const known = catalog.$leyyo.recordOf(record.fqn);
-    if (known !== undefined && (known.hash !== record.hash || known.file !== record.file)) {
+    if (
+      known !== undefined &&
+      (known.hash !== record.hash || known.file !== record.file || known.unit !== record.unit)
+    ) {
       throw new DeveloperError(
         'leyyo.core.lazy.duplicate-record',
         `Two lazy classes are recorded as ${record.fqn}`,
@@ -167,8 +185,10 @@ class LazyRecordsImpl implements LazyRecords {
     if (known === undefined) {
       // A record forgotten by a test reset takes its unit back: the catalog keeps every unit.
       const unit =
-        catalog.$leyyo.recordUnitOf(record.fqn) ??
-        defineUnit(`${record.fqn}.lazy`, { entries: { [record.fqn]: record.load } });
+        record.unit === undefined
+          ? (catalog.$leyyo.recordUnitOf(record.fqn) ??
+            defineUnit(`${record.fqn}.lazy`, { entries: { [record.fqn]: record.load } }))
+          : this._sharedUnitOf(record, record.unit);
       catalog.$leyyo.addRecord(record, unit);
     }
     return lazyEntry<T>(record.fqn);
@@ -188,8 +208,12 @@ class LazyRecordsImpl implements LazyRecords {
 
   verify(fqn: string, data: unknown): boolean {
     const record = catalog.$leyyo.recordOf(fqn);
-    if (record === undefined || lazyHashOf(record.kind, data) === record.hash) {
+    if (record === undefined) {
       return true;
+    }
+    const isUnitKept = this._verifyUnit(record);
+    if (lazyHashOf(record.kind, data) === record.hash) {
+      return isUnitKept;
     }
     developerWarnings.warn(
       'leyyo.core.lazy.stale.record',
@@ -244,6 +268,71 @@ class LazyRecordsImpl implements LazyRecords {
       }
     }
     return { classes, failed };
+  }
+
+  /**
+   * Compares the unit the loaded class names (`@Lazy({ unit })`) with the one of its record: a
+   * plain name is the last part of the recorded FQN, a dotted one the whole. A class that is not
+   * found by its FQN (not loaded) fits.
+   * @returns `false`, with the warning `leyyo.core.lazy.stale.record`, when they differ.
+   */
+  private _verifyUnit(record: LazyRecord): boolean {
+    const cls = findByFqn(record.fqn);
+    if (typeof cls !== 'function') {
+      return true;
+    }
+    const [lazy] = registry.decoratorsOf(cls as AnyClass, { def: lazyDef });
+    if (lazy === undefined) {
+      return true;
+    }
+    const declared = (lazy.options as LazyOptions | undefined)?.unit;
+    const isKept =
+      declared === undefined
+        ? record.unit === undefined
+        : record.unit === declared || record.unit?.endsWith(`.${declared}`) === true;
+    if (!isKept) {
+      developerWarnings.warn(
+        'leyyo.core.lazy.stale.record',
+        `The record of ${record.fqn} is stale: its class names another unit`,
+        {
+          fqn: record.fqn,
+          kind: record.kind,
+          file: record.file,
+          recorded: record.unit,
+          declared,
+          hint: 'The class loaded with the unit of its record, so it came alone or with other classes than @Lazy({ unit }) says now; leyyo gen was not run after the unit of the class changed.',
+          fix: 'Run leyyo gen (npm run dev runs it on every change) and commit src/leyyo.lazy.gen.ts; leyyo gen --check in the commit hook and the CI catches it before.',
+        },
+      );
+    }
+    return isKept;
+  }
+
+  /**
+   * The shared unit a record names (`@Lazy({ unit })`): the one the generated module defined
+   * before the record, which lists the class among its entries.
+   * @throws {DeveloperError} `leyyo.core.lazy.unit-missing` when no unit of that FQN lists it.
+   */
+  private _sharedUnitOf(record: LazyRecord, fqn: string): Unit {
+    const unit = catalog.unitOf(record.fqn);
+    if (unit?.fqn !== fqn) {
+      throw new DeveloperError(
+        'leyyo.core.lazy.unit-missing',
+        `The unit ${fqn} of the lazy class ${record.fqn} does not list it`,
+        {
+          fqn: record.fqn,
+          unit: fqn,
+          listedBy: unit?.fqn,
+          file: record.file,
+          hint: 'A class of @Lazy({ unit }) loads through the unit of that name, which src/leyyo.lazy.gen.ts defines (defineUnit) with the files of all its classes before it registers their records; the record was registered without it, or another unit lists the class.',
+          fix:
+            unit === undefined
+              ? 'Run leyyo gen again and import the whole src/leyyo.lazy.gen.ts; never edit it or copy records out of it by hand.'
+              : `Remove ${record.fqn} from the entries of ${unit.fqn}, or remove the unit from @Lazy on the class in ${record.file}; then run leyyo gen again.`,
+        },
+      );
+    }
+    return unit;
   }
 
   /** The arguments of a method decorator from the options it stored (`hostDataOf`). */

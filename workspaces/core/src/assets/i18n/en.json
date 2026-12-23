@@ -5,6 +5,7 @@
     "BaseError": "An error occurred",
     "CallDeadlineError": "The deadline of the call passed {{timeoutMs}} ms after it was set",
     "ChoiceMismatchError": "Expected one of {{allowed}} at {{path}} ({{expected}})",
+    "CommandUsageError": "{{reason}}",
     "ConfigLoadError": "Config could not be loaded",
     "ConfigValueError": "{{key}}: {{problem}}",
     "ConflictError": "Conflict",

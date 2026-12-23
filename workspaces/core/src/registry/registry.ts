@@ -42,6 +42,7 @@ export const BUILTIN_CATEGORIES: readonly string[] = Object.freeze([
   'method-interceptor',
   'policy',
   'doc',
+  'command',
 ]);
 
 /**

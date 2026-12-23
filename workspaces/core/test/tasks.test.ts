@@ -1,4 +1,4 @@
-import { afterEach, describe, test, vi } from 'vitest';
+import { afterEach, describe, onTestFinished, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
 import {
   asl,
@@ -115,6 +115,33 @@ describe('tasks', () => {
     tasks.$testRequest('list');
     await testTool.lifecycle([]).start();
     assert.match(String(written.mock.calls[0]?.[0]), /tasks-test\.listed\s+Listed/);
+  });
+
+  test('[common-t2046] an application without commands never reads the arguments of the process', () => {
+    tasks.define({
+      name: 'tasks-test.by-argv',
+      description: 'Named',
+      run: () => Promise.resolve(),
+    });
+    const before = process.argv;
+    onTestFinished(() => {
+      process.argv = before;
+    });
+    process.argv = ['node', '/app/dist/main.js', 'tasks-test.by-argv'];
+    assert.equal(tasks.requested, undefined);
+    assert.equal(tasks.isTask, false);
+    // With a command of the application, a task is run by its name too.
+    tasks.define({
+      name: 'by-argv',
+      description: 'A command',
+      isCommand: true,
+      run: () => Promise.resolve(),
+    });
+    testMatch.like(tasks.requested, { name: 'tasks-test.by-argv', shouldExit: true, isArgv: true });
+    process.argv = ['node', '/app/dist/main.js', '-h'];
+    testMatch.like(tasks.requested, { name: 'help', args: [] });
+    process.argv = ['node', '/app/dist/main.js'];
+    assert.equal(tasks.requested, undefined);
   });
 
   test('[common-t1047] a failing task fails the start after shutting down', async () => {

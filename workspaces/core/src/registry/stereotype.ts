@@ -34,6 +34,7 @@ export interface StereotypeMap {
   unit: true;
   overrider: true;
   provider: true;
+  command: true;
 }
 
 /** The name of a stereotype, e.g. `service`, `error`, `provider`. */
@@ -148,6 +149,14 @@ const BUILTIN: readonly (readonly [StereotypeKind, StereotypeInfo])[] = [
   ['unit', { description: 'A unit of the catalog, loaded on demand' }],
   ['overrider', { description: 'A class that replaces another one', overrides: ['service'] }],
   ['provider', { description: 'A provider of an area; the area is its sub-kind' }],
+  [
+    'command',
+    {
+      description: "A command of the application's command line",
+      suffix: 'command',
+      overrides: ['service'],
+    },
+  ],
 ];
 
 /**

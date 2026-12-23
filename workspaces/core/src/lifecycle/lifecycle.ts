@@ -29,6 +29,8 @@ import { deployment } from '../config/deployment.ts';
 import { config as globalConfig, emitConfigWarning, type ConfigEngine } from '../config/engine.ts';
 import { settings as globalSettings, type SettingsEngine } from '../config/settings.ts';
 import { finishSetup } from './setup.ts';
+import { CommandUsageError } from './command-usage.error.ts';
+import { commands } from './commands.ts';
 import { tasks, type TaskRequest } from './tasks.ts';
 import { processHost } from './process-host.ts';
 import { $leyyoExitWhenUncaught } from '../log/uncaught.ts';
@@ -362,6 +364,16 @@ export class Lifecycle {
     try {
       // Lines written while starting wait until the log providers and format are known.
       logger.$leyyo.hold();
+      // The classes of `@Command` become tasks; what the command line asks wrongly, and its help,
+      // is answered here, before the config is read or anything opens.
+      if (commands.$leyyo.prepare(this._container)) {
+        logger.$leyyo.release();
+        this._state = 'shutdown';
+        if (tasks.requested?.shouldExit === true) {
+          processHost.exit(0);
+        }
+        return;
+      }
       const isConfigLoaded = this._config.isLoaded;
       // Every section, the drivers' demanded ones too (`.configure(X_CONFIG)`), in one pass before
       // the first driver opens: one start reports every missing key in one `ConfigLoadError`.
@@ -568,6 +580,19 @@ export class Lifecycle {
       activation.resolve(true);
     } catch (e) {
       activation.resolve(false);
+      if (e instanceof CommandUsageError) {
+        // The caller's mistake, not the application's: its message and the usage on stderr, no
+        // log line and no error report; the process ends with the exit code of a usage error.
+        logger.$leyyo.release();
+        await this._shutdownCreated();
+        this._state = 'failed';
+        if (tasks.requested?.shouldExit === true) {
+          process.stderr.write(`${e.message}\n\n${e.usage}\n`);
+          await this._within(logger.flush(), this._flushTimeoutMs(), 'log flush timed out');
+          processHost.exit(CommandUsageError.exitCode);
+        }
+        throw e;
+      }
       // The error reporters get the failed start before the shutdown lets their targets go.
       errorReportHook.report({ source: 'start', error: e, status: 500 });
       logger.$leyyo.release();

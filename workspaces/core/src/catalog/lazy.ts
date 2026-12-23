@@ -38,6 +38,25 @@ export interface LazyRecord {
    * (`isolated.entry(fqn, url)`), and the main thread never imports it.
    */
   readonly isolated?: boolean;
+  /**
+   * The FQN of the unit the class shares with others (`@Lazy({ unit: 'RentalsUnit' })`): the
+   * generated module defines it once (`defineUnit`) with the files of all its classes, before
+   * their records. Without one the class gets a unit of its own.
+   */
+  readonly unit?: string;
+}
+
+/** The options of `@Lazy`. */
+export interface LazyOptions {
+  /**
+   * The name of the unit the class loads with: every `@Lazy` class of the package with the same
+   * name shares one unit, so the first use of any of them imports the files of all, with their
+   * providers and hooks (classes that always work together: a feature's jobs, listeners and
+   * controllers). A plain name (`RentalsUnit`) is put under the namespace of the package by
+   * `leyyo gen`; a dotted one is the unit's FQN as it is. Without it the class has a unit of its
+   * own and loads alone.
+   */
+  readonly unit?: string;
 }
 
 /** The modes of `LEYYO_LAZY`. */
@@ -109,12 +128,38 @@ export function lazyHashOf(kind: string, data: unknown): string {
 
 /** The definition of `@Lazy`. */
 export const lazyDef = builtin('leyyo.core.Lazy', () =>
-  registry.$leyyo.defineSystem({
+  registry.$leyyo.defineSystem<LazyOptions>({
     fqn: 'leyyo.core.Lazy',
     targets: ['class'],
     inherit: 'none',
   }),
 );
+
+/** A unit name `@Lazy` takes: a name, or a dotted FQN (`RentalsUnit`, `velo.rentals.RentalsUnit`). */
+const UNIT_NAME = /^[A-Za-z][A-Za-z0-9]*(?:\.[A-Za-z][A-Za-z0-9]*)*$/;
+
+/**
+ * The options of `@Lazy` as they are stored.
+ * @throws {DeveloperError} `leyyo.core.lazy.invalid-unit` for a unit that is no name.
+ */
+const lazyOptionsOf = (options: LazyOptions | undefined): LazyOptions => {
+  const unit = options?.unit;
+  if (unit === undefined) {
+    return {};
+  }
+  if (typeof unit !== 'string' || !UNIT_NAME.test(unit)) {
+    throw new DeveloperError(
+      'leyyo.core.lazy.invalid-unit',
+      `The unit of @Lazy is a name: ${JSON.stringify(unit)}`,
+      {
+        unit,
+        hint: 'leyyo gen writes one defineUnit per unit name into src/leyyo.lazy.gen.ts, under the namespace of the package; the name becomes the last part of its FQN and the name of its export.',
+        fix: "Name the unit as a class is named: @Lazy({ unit: 'RentalsUnit' }), or give its whole FQN: @Lazy({ unit: 'velo.rentals.RentalsUnit' }).",
+      },
+    );
+  }
+  return { unit };
+};
 
 /**
  * Marks a class whose file stays unloaded until its first use: `leyyo gen` writes its record
@@ -126,7 +171,13 @@ export const lazyDef = builtin('leyyo.core.Lazy', () =>
  * @Scheduler({ pattern: '0 3 * * *' })
  * export class ReportScheduler extends BaseScheduler { ... }
  * ```
+ * Classes that work together share a unit by its name: `@Lazy({ unit: 'RentalsUnit' })` on each
+ * makes `leyyo gen` write one `defineUnit` with all of them, so the first use of one loads the
+ * files of all (`LazyOptions.unit`). A class of `@Isolated()` runs in a worker of its own and
+ * takes no unit.
  * A marked class that loads at start anyway (imported by other code, or without a record since
  * `leyyo gen` was not run) works as an eager one, with the warning `leyyo.core.lazy.loaded.at.start`.
  */
-export const Lazy = lazyDef.factory(() => lazyDef.decorate());
+export const Lazy = lazyDef.factory((options?: LazyOptions) =>
+  lazyDef.decorate(lazyOptionsOf(options)),
+);

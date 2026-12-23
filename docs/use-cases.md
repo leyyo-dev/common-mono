@@ -3178,3 +3178,45 @@ installed package on a target its manifest does not name (`leyyo.decorator.targe
 
 **Why this way.** The targets are already in every package's `leyyo.manifest.json`; the editor
 reads them without loading the package, so the check works for every area, not only the core.
+
+## Classes that always load together: one unit by name (2026-12-23)
+
+**Situation.** Every `@Lazy()` class gets a unit of its own, so a feature of five classes (a
+controller, two jobs, two listeners) loads in five steps, each with its own import, checks and
+hooks, though the first request to the feature needs most of them at once. Grouping them meant a
+hand-written `defineUnit` with `lazy(...)` calls, the declarations kept outside the classes.
+
+**What Leyyo offers.** `@Lazy({ unit: 'RentalsUnit' })` on each class: `leyyo gen` writes one
+`defineUnit` per unit name into `src/leyyo.lazy.gen.ts`, with the files of all its classes, and
+each record names it. The first use of one class loads the whole unit; without the option a class
+keeps a unit of its own.
+
+**Why this way.** The group is said where the class is, like everything else `leyyo gen` reads,
+and the generated module stays the one place that imports lazy files. A class of `@Isolated()`
+takes no unit (`leyyo.core.lazy.isolated-in-unit`): a shared unit would import it on the main
+thread, which an isolated class must never reach.
+
+**common-u2047** common-t2035, common-t2036, common-t2037, cli-t847, cli-t848
+
+## The application's own command line: `@Command` (2026-12-23)
+
+**Situation.** An import, a backfill or a one-off repair needs the application's config, services
+and connections, but is run by a person with arguments: `node dist/main.js import-users --file
+users.csv --dry-run`. A task (`tasks.define`) gets its arguments as plain strings, and parsing,
+validating and documenting them is written again in each one. NestJS applications reach for
+nest-commander.
+
+**What Leyyo offers.** `@Command({ name, description, options: Dto })` on a class with
+`run(options, args)`: the container creates it, the start registers it as a task, and the first
+argument of the process selects it. The options are the fields of a DTO, cast and validated by the
+same input pipeline as a request (`--batch-size 50` is an integer with its `min` and its default);
+a wrong one is a usage error on stderr with exit code 2, before anything opens. `--help` lists the
+commands, `<command> --help` its options with types, defaults and what is required, read from the
+DTO.
+
+**Why this way.** One way to describe input: the DTO a developer already writes for a body or a
+query describes the options too, with the same types and rules, and the help cannot drift from
+what is checked. A command is a task, so it runs with the bootstrap stage only (no server listens,
+no consumer takes messages) and `leyyo run` reaches it as well.
+
+**common-u2048** common-t2038, common-t2039, common-t2040, common-t2041, common-t2042, common-t2043, common-t2044, common-t2045, common-t2046

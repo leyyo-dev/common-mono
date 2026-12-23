@@ -176,8 +176,8 @@ function injectionsOf(cls: AnyClass): readonly InjectionPoint[] {
 }
 
 /**
- * Options of `@Injectable`; a host class (`@Controller`...) and a policy class (`@Policy`) are
- * injectable without it.
+ * Options of `@Injectable`; a host class (`@Controller`...), a policy class (`@Policy`) and a
+ * command class (`@Command`) are injectable without it.
  */
 function injectableOptions(cls: AnyClass): InjectableOptions | undefined {
   const entries = registry.decoratorsOf(cls);
@@ -186,7 +186,9 @@ function injectableOptions(cls: AnyClass): InjectableOptions | undefined {
     return (entry.options as InjectableOptions | undefined) ?? {};
   }
   return entries.some(
-    (e) => e.kind === 'class' && (e.def.category === 'host' || e.def.category === 'policy'),
+    (e) =>
+      e.kind === 'class' &&
+      (e.def.category === 'host' || e.def.category === 'policy' || e.def.category === 'command'),
   )
     ? {}
     : undefined;

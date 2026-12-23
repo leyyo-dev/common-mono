@@ -13,6 +13,17 @@ export {
 } from './errors/base.error.ts';
 export { DeveloperWarning } from './errors/developer-warning.ts';
 export { tasks, type TaskRequest, type Tasks, type TaskSpec } from './lifecycle/tasks.ts';
+export {
+  Command,
+  commands,
+  type CommandHandler,
+  type CommandInfo,
+  type CommandInput,
+  type CommandOptionInfo,
+  type CommandOptions,
+  type Commands,
+} from './lifecycle/commands.ts';
+export { CommandUsageError } from './lifecycle/command-usage.error.ts';
 export { shutdownSignals, type ShutdownSignals } from './lifecycle/shutdown-signals.ts';
 export {
   isolateProcessHost,
@@ -411,7 +422,13 @@ export {
   type AppGraphNode,
 } from './di/app-graph.ts';
 export { lazyEntry, type LazyEntry } from './catalog/lazy-entry.ts';
-export { Lazy, lazyMode, type LazyMode, type LazyRecord } from './catalog/lazy.ts';
+export {
+  Lazy,
+  lazyMode,
+  type LazyMode,
+  type LazyOptions,
+  type LazyRecord,
+} from './catalog/lazy.ts';
 export {
   lazyRecords,
   type LazyHostData,

@@ -5,6 +5,7 @@ import {
   Container,
   defineEndpoint,
   defineHost,
+  defineUnit,
   DeveloperError,
   Fqn,
   Lazy,
@@ -58,9 +59,9 @@ const recorded = (data: Record<string, unknown> = { pattern: '0 3 * * *' }): Rec
 };
 
 /** Defines a lazy class under the FQN, as its module does when it is imported. */
-const defineLazy = (fqn: string): AnyClass => {
+const defineLazy = (fqn: string, unit?: string): AnyClass => {
   @Fqn(fqn)
-  @Lazy()
+  @Lazy(unit === undefined ? undefined : { unit })
   class Report {}
   return Report;
 };
@@ -318,6 +319,94 @@ describe('the records of lazy classes', () => {
     // A record of a module generated before the URL was written still registers.
     lazyRecords.register(loose.record);
     assert.equal(lazyRecords.find(loose.fqn)?.url, undefined);
+  });
+});
+
+describe('lazy classes that share a unit', () => {
+  /** Two records of one shared unit, defined as `src/leyyo.lazy.gen.ts` defines it; not registered. */
+  const shared = (): { unit: string; first: Recorded; second: Recorded } => {
+    const [first, second] = [recorded(), recorded()];
+    const unit = `unit-test.lazy-records.Shared${String(sequence)}Unit`;
+    defineUnit(unit, {
+      entries: { [first.fqn]: first.record.load, [second.fqn]: second.record.load },
+    });
+    return { unit, first, second };
+  };
+
+  test('[common-t2035] the records of @Lazy({ unit }) load through the one unit the generated module defines', async () => {
+    const { unit, first, second } = shared();
+    const entry = lazyRecords.register<object>({ ...first.record, unit });
+    lazyRecords.register<object>({ ...second.record, unit });
+    assert.equal(catalog.unitOf(first.fqn)?.fqn, unit);
+    assert.equal(catalog.unitOf(second.fqn), catalog.unitOf(first.fqn));
+    assert.equal(lazyRecords.find(second.fqn)?.unit, unit);
+    testMatch.same([first.imports, second.imports], [0, 0]);
+    // The first use of one imports the files of both.
+    assert.equal((await entry.load()).name, 'Report');
+    testMatch.same([first.imports, second.imports], [1, 1]);
+    assert.equal(catalog.unitOf(second.fqn)?.state, 'ready');
+    // A record without the option keeps a unit of its own.
+    const alone = recorded();
+    lazyRecords.register(alone.record);
+    assert.equal(catalog.unitOf(alone.fqn)?.fqn, `${alone.fqn}.lazy`);
+  });
+
+  test('[common-t2036] a unit that is no name, an isolated class in a unit and a unit that does not list its class are developer errors', () => {
+    assert.equal(
+      codeOf(() => defineLazy('unit-test.lazy-records.BadUnit', 'Rentals Unit')),
+      'leyyo.core.lazy.invalid-unit',
+    );
+    assert.equal(
+      codeOf(() => defineLazy('unit-test.lazy-records.EmptyUnit', '')),
+      'leyyo.core.lazy.invalid-unit',
+    );
+    assert.equal(
+      codeOf(() => defineLazy('unit-test.lazy-records.DottedUnit', 'velo.rentals.RentalsUnit')),
+      undefined,
+    );
+    const { unit, first, second } = shared();
+    assert.equal(
+      codeOf(() =>
+        lazyRecords.register({ ...first.record, unit, isolated: true, url: 'file:///x.js' }),
+      ),
+      'leyyo.core.lazy.isolated-in-unit',
+    );
+    // Named, but never defined: the record was copied out of its module.
+    const loose = recorded();
+    assert.equal(
+      codeOf(() => lazyRecords.register({ ...loose.record, unit })),
+      'leyyo.core.lazy.unit-missing',
+    );
+    // Listed by another unit than the one the record names.
+    try {
+      lazyRecords.register({ ...second.record, unit: `${unit}Other` });
+      assert.fail('registered');
+    } catch (e) {
+      testMatch.like((e as DeveloperError).params, { unit: `${unit}Other`, listedBy: unit });
+    }
+    assert.equal(lazyRecords.find(second.fqn), undefined);
+  });
+
+  test('[common-t2037] a record whose class names another unit is stale', () => {
+    const { unit, first, second } = shared();
+    lazyRecords.register({ ...first.record, unit });
+    lazyRecords.register({ ...second.record, unit });
+    const alone = recorded();
+    lazyRecords.register(alone.record);
+    const lines = logger.$testCapture();
+    // Not loaded yet: nothing to compare.
+    assert.equal(lazyRecords.verify(first.fqn, first.record.data), true);
+    // The plain name is the last part of the unit's FQN; the whole FQN fits too.
+    defineLazy(first.fqn, unit.slice(unit.lastIndexOf('.') + 1));
+    assert.equal(lazyRecords.verify(first.fqn, first.record.data), true);
+    assert.equal(warningsOf(lines, 'leyyo.core.lazy.stale.record', first.fqn), 0);
+    defineLazy(second.fqn, 'OtherUnit');
+    assert.equal(lazyRecords.verify(second.fqn, second.record.data), false);
+    assert.equal(warningsOf(lines, 'leyyo.core.lazy.stale.record', second.fqn), 1);
+    testMatch.like(lines.at(-1)?.error?.params, { recorded: unit, declared: 'OtherUnit' });
+    // A class that took a unit after its record was written alone.
+    defineLazy(alone.fqn, 'LateUnit');
+    assert.equal(lazyRecords.verify(alone.fqn, alone.record.data), false);
   });
 });
 
