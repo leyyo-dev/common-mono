@@ -1002,13 +1002,10 @@ attached like a data source, several by name; queue and entity move onto it, ent
   - To confirm (by proposal): in a descending order, records with equal order values now come
     greater key first (smaller first before), so a descending read is the exact reverse of the
     ascending one.
-  - SQL Server and Oracle: the descending plans (`record-t87`), `record-t90` and `record-t92` were
-    not run on a server; the statements are the same code.
-  - The stores on `@leyyo/document`: the key runs with the last order term there too
-    (document-mono, 2026-12-24, by proposal; design section 13). Left: raise the floors in
-    record-mono and make `record-t61` strict; Couchbase, Cosmos DB and CouchDB were not run for it
-    (Cosmos: a container with a composite index `(path DESC, k ASC)` needs `(path ASC, k ASC)`
-    instead); DynamoDB orders nothing in the table.
+  - Oracle: the descending plans (`record-t87`), `record-t90` and `record-t92` were not run on a
+    server; the statements are the same code (SQL Server passed on 2026-12-24).
+  - Cosmos DB was not run for the key direction (a container with a composite index
+    `(path DESC, k ASC)` needs `(path ASC, k ASC)` instead); DynamoDB orders nothing in the table.
   - To confirm (by proposal, 2026-12-24; document-mono design section 13): `ensureIndex` of MongoDB
     and Couchbase ends a plain or partial index with the key. An older index of that name is kept
     and named in the warning `leyyo.document.keyless.index`; drop it in a maintenance window and
@@ -1115,12 +1112,16 @@ Postponed on 2026-11-06 while designing (see `design.md`).
 - [scheduler-10][low] **Hooks: `request` of a transport** (2026-11-08, `design.md` sections 7 and 8): the
   commands come only through `consume`; `request` is not used (no command needs an answer back
   yet).
-- [scheduler-375][low] Find why one of two schedulers that open at once on SQL Server is rejected
-  now and then: `scheduler-t293` on mssql failed once in a full run of
-  `workspaces/records/test/servers.test.ts` (2026-12-23) and passed 6 of 6 alone, on the test files
-  before and after that day's change. PostgreSQL and MySQL passed every time. The race is in the
-  creation of the collections and indexes, so the record SQL store of SQL Server is the place to
-  look, and its siblings in the same round. Level by proposal (2026-12-23).
+- [scheduler-375][low] Prove the SQL Server race of two schedulers that open at once as gone: raise
+  `@leyyo/record*` in scheduler-mono once the record packages of 2026-12-24 are published, rerun
+  `scheduler-t293` on mssql in full runs, then delete this item. Fixed in record-mono (by
+  proposal): a table, index or column that another store makes at the same moment is tried again
+  per statement, 5 times at most (`SqlDialect.isCreateRace`: SQL Server 2714, 2759, 2705, 1913,
+  1205; PostgreSQL 23505 on the catalog, 42710, 42P07); in a tight loop on real servers 22 of 100
+  starts were rejected before, 0 of 200 after.
+  - Found with it: `@leyyo/sql-sqlite` leaves SQLite's busy timeout at 0, so several processes on
+    one file fail with "database is locked" (0 errors in 300 rounds with 10 s): decide a default in
+    sql-mono.
 
 ### search
 
