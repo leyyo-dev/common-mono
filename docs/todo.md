@@ -642,6 +642,16 @@ The open work of leyyo/history-mono; the decisions are in `design.md`.
 
 #### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
+- [entity-1051][low] Take recovery and the trash list out of entity-mono (the user, 2026-12-23, rule
+  `prd.11.5`: "completely"): `repo.recover`, `listTrash`, `findTrashId`, the `<fqn>:trash`
+  permission and `TrashDeniedError`, the HTTP routes `GET /trash` and `POST /:id/recover`,
+  `TrashItem` of entity-types, `record-recovered` with its worker jobs and the `beforeRecover` /
+  `afterRecover` hooks. Soft delete stays: marking, the read filters and indexes, `purgeTrash` and
+  its loops, mark and cascade. By proposal, to confirm: `record-trashed` and `record-removed`
+  carry the record's values for a reader that asks for them (`hasValues`), so a product can keep
+  what was deleted; the `trashes` collection stays only as far as `purgeTrash` pages by it; the
+  wait before the purge stays a setting.
+
 - [history-44][low] history-mono leaves leyyo (the user, 2026-12-23, rule `prd.11`): the history
   service, its store and its reader are the product's. A copy of the repository was handed over
   on 2026-12-23. Left, waits for the user's word: deleting leyyo's history-mono (the folder, the
