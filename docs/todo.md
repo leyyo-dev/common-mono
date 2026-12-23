@@ -344,11 +344,13 @@ See `common-mono/docs/security-review-2026-11.md`.
 
 #### `leyyo dev` (user, 2026-11-18)
 
-- [cli-22][low] Run several services together with `leyyo dev`: the applications of a monorepo or the
-  services of a playbook, each with its servers (one container per server, shared), their
-  addresses given to each other (the URL of one service in the `.env` of those that call it) and
-  their logs merged in one terminal, each line with its service. v1 runs one service (design in
-  `docs/design.md`).
+- [cli-22][low] `leyyo dev` with several services, what is left (the monorepo case is built,
+  2026-12-23: servers once, ports checked, each other's addresses through the child's environment,
+  prefixed logs, one stop for all): run it on a playbook (its applications each need a `dev`
+  script; not tried on playbook-mono), a start order or readiness between services, a restart of
+  a failed service by the runner, `OTEL_SERVICE_NAME` per service, addresses of services outside
+  the run and TLS addresses, and one run with real containers and a real terminal Ctrl-C (proven on
+  a fake docker shell and injected signals only).
 
 #### From the card check against NestJS 12.5 (user, 2026-11-20)
 
