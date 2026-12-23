@@ -915,15 +915,17 @@ attached like a data source, several by name; queue and entity move onto it, ent
     text is the first 250 characters; Oracle picks the index only with histograms on its hidden
     columns; an index made with the old definition is reported at start
     (`leyyo.record.changed.index`) and needs a migration that drops it, in every consumer.
-  - flow-mono's `findStale` pages by offset over leases that other pods renew during the loop, so
-    a stale run can be skipped until the next round; file-mono's `expired` pages `completing`
-    uploads the same way.
+  - A record query cannot name the record key in a condition, so a keyset page ("after this
+    order value and this key") cannot be written; flow-mono and file-mono page by the order value
+    and drop the keys seen (2026-12-23), which leaves a gap past 1000 records of one order value.
+    Weigh a `after` (order values, key) on `RecordQuery`. On PostgreSQL an index whose field list
+    changed is not reported by `leyyo.record.changed.index` (seen with file-mono's `expiry`).
+    file-mono's `_linksOf` still pages by offset without an order.
   - document-mono: group pages of `aggregate` have no tie-break on Couchbase and MongoDB; Firestore
     Enterprise edition has no implicit `__name__` order, so the driver should append it.
-  - file-mono: the `id` term of `expired` and the third field of its `expiry` index can go; what an
-    existing two-field index of that name does was never checked.
-  - Not reviewed: the offset loops over entities (entity-mono `repo.ts` and `record-acls.ts`,
-    protect-mono `entity-key-store.ts`, flow-mono `entity-task-store.ts` and `saga-waits.ts`).
+  - Not reviewed: the offset loops over entities in entity-mono (`repo.ts`, `record-acls.ts`) and
+    protect-mono (`entity-key-store.ts`). flow-mono's range of `@leyyo/entity` starts at 2.0.106,
+    below `pageToken` and `shouldCount` of `Repo.list` (2.0.127): raise it and use them.
   - `MemoryRecordStore` breaks ties by key on every ordered find, also without a window, while
     the README promises it for a window only: make the two agree (the SQL stores without a window
     were not checked). Nine consumers were re-run on the real servers with the new stores
