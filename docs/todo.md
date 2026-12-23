@@ -261,9 +261,11 @@ See `docs/security-review-2026-11.md`.
 
 #### Stores (the user, 2026-12-07)
 
-- [broker-433][low] Decide the inbox of a consumer: drop a second copy of a message by its
-  `event-id` with a store of its own (`BrokerInboxRecords`, `docs/stores.md`) or through
-  `@Idempotent` of `@leyyo/caller-idempotency`, which reads a key from the data today. Decided by proposal (2026-12-23): a store of the broker's own, keyed by group and `event-id` (the key is in the envelope, a consumer must not need caller-mono); `@Idempotent` is not used. Being built.
+- [broker-503][low] Give the inbox of a consumer a records backend and a shared suite (the contract
+  `BrokerEventLedger` and `brokerEventLedgers.attach` are built, 2026-12-23, with memory and cache
+  ledgers): a package on `@leyyo/record` (`BrokerInboxRecords`), which needs an atomic
+  insert-if-absent with expiry and a delete-if-equal from the records contract, and a ledger suite
+  in `@leyyo/broker-testing` that every backend runs.
 
 ### bucket
 
