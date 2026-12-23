@@ -219,8 +219,8 @@ See `docs/security-review-2026-11.md`.
   of common-1892; profile the CPU of one request after it.
   - 2026-12-18: a read is level with NestJS on Express (p50 0.120 against 0.134 ms; Fastify 0.107),
     a list +3.5 µs CPU. The gap is in refused calls: a 404 takes 49.6 µs against 22.4; about 10 µs
-    and 9.5 KiB of it is the `info` "handler finished" line of every refused call (log-66; to
-    decide), the rest the stack capture, `paramTool.build` / `flatten`, `toErrorResult` and the
+    and 9.5 KiB of it is the `info` "handler finished" line of every refused call (log-66; the
+    user decided on 2026-12-23: back to `debug`, being built), the rest the stack capture, `paramTool.build` / `flatten`, `toErrorResult` and the
     masking of the error reply. Next: run the soak (nvl-66) again on the new builds.
 - [common-2084][mid] Run `npm run build && npm run test:dist` in graphql-mono and fix what is red:
   the only repository of the sweep of 2026-12-23 not checked (it had uncommitted changes of the
