@@ -1131,6 +1131,14 @@ at startup, also written to `.TODO.md` on a developer machine.
   - 2026-12-18: the first call is about 60–67 µs at 200 routes against about 20 µs later: JIT warm-up
     and the first-use plans (types.json expressions, the output plan), which `SERVER_SHOULD_WARM_UP`
     covers in production; left: re-measure the first minute in vs-nestjs with the cuts of server-532.
+  - 2026-12-23, measured in server-mono (`first-minute.bench.ts`, built, and a real 60 s over
+    node:http at 10 requests a second, one run): the minute adds only the first calls (4.0 ms the
+    first of the process, 0.76 ms a second route, 0.25 ms a third; 6.5 / 1.5 / 1.6 ms through
+    node:http) and nothing periodic: the profile is 97.5 % idle, timers and the loop watch 0.14 %,
+    RSS flat at 95–116 MB, heap 21–26 MB. Left, in `@leyyo/core`: the config section built at the
+    first `@Injectable` read (about 5 ms at import) and the first `randomUUID` (0.5 ms). The p99
+    and RSS growth of the list above were not reproduced here; rerun the comparison (nvl) on the
+    new builds before closing this.
 - [server-532][hot] Find and cut the fixed cost per request: p50 of a later request 1.47–1.52 ms against 0.99–1.19 ms (first-minute), `GET /parts/top` 0.37–0.40 against 0.20–0.29 ms (slow-client), +137 µs per list route on the first call against +78/+50 (cold-start); cut so far (2026-12-10): the correlation header read the config section on every request (1.7 µs, now 0.1 µs) and `registry.decoratorsOf` rebuilt the effective decorators on every read (now kept until the registry changes, common-t1788); the output check of 100 000 DTOs of six fields (`cast` 360 → 171 ms, `transform` 165 → 94 ms, `serialize` 155 → 82 ms, a bench of core 2.0.171 bundled as published): the bundle's `keepNames` named a closure per field of every object cast (a `defineProperty` each), `extraModeOf` read the registry three times per object, `setOwn` used `defineProperty` for every field, `transform` copied fields it then dropped and looked for `@Secret` per object, `serialize` built a path text per value; the nine `asl.bind` per call became one `asl.capture` (server 2.0.84, about 6 µs and 3.7 KiB a call); left: re-measure, the closures named per call in `compile.ts` (12, `keepNames`), and the context set-up (vs-nestjs, nvl measurements of 2026-12-10, core 2.0.168, server 2.0.78, server-node 2.0.23; the user, 2026-12-10: "geri kalanları da hot yap").
   - Profile of 2026-12-12 (core 2.0.214, server 2.0.105, the soak app, 30 000 keep-alive reads with `--cpu-prof`, 8 connections): about 30 µs of CPU a read, `writev` 4.5 of it, no leyyo function above 0.8 µs self; the `$leyyo` view of `HandlerContext` no longer makes three named closures a call (reads +4%, about 40k -> 42k req/s). Left: a re-measure against NestJS by vs-nestjs on core 2.0.214. `asl.capture` takes the core's own store, no longer `AsyncLocalStorage.snapshot` (2026-12-14, the user asked again after keeping it on 2026-12-13): 0.03 against 0.59 µs and 180 against 610 bytes a call (Node 26); the context of another library goes along through `asl.carry({ capture, run })`, which `@leyyo/app-otel` uses for the OpenTelemetry context (common-t1923, app-t207).
   - Re-measured on 2.0.82 (vs-nestjs, server 2.0.82, core 2.0.170, file-chunked 0.2.14, 2026-12-10): a normal request before the slow clients 0.44–0.51 ms against 0.27–0.32 (Express) and 0.21–0.29 (Fastify); first-minute p50 too noisy that run, repeated on core 2.0.171.
@@ -1143,6 +1151,17 @@ at startup, also written to `.TODO.md` on a developer machine.
     1.7–1.9 µs and 8.5 -> 6.8 KB, soak read 25.9 -> 23.3 KiB a request, list 35.7 -> 31.7. Left: the asl
     Map growing at the 9th key (+490 B), CALL_INSTANCES, HandlerContext, the invoke chain and the
     AbortController per call, the `_answerRoute` control closures; re-measure in vs-nestjs.
+  - 2026-12-23, server-mono's own share cut (benches `npm run bench` in server-mono, numbers in its
+    `docs/design.md`; Apple M3 Max, Node.js 26.12, loaded machine): a GET of one record through
+    the memory server 4.49 -> 3.68 µs built (-18 %), a list 5.80 -> 5.06, a POST 6.86 -> 5.88;
+    over node:http the gain is inside the noise (22–23 µs busy CPU a request, `writev` and Node's
+    HTTP most of it). server-mono is down to about 0.6 µs a request, no line of it above 0.4 %.
+    What is left is `@leyyo/core` (45 % of a memory request): read the frame once per `asl.set` /
+    `httpCall.setAll` (43 `getStore` a request, 24 from context writes), drop one of the two
+    `als.run`, give `headerAliases.find` a fast path for lowercase names, take `performance.now`
+    only when read, the correlation id's `randomUUID` (1.5 %), the header scans of
+    `viaHeader.fromInbound` / `httpPrefer.fromInbound` in common-http (about 1 %). Not measured
+    in the comparison repository.
 - [server-533][hot] Lower the cost of a route at start: start to first answer grows +654 µs per route as built and +434 µs bundled against +255/+124 µs (Express) and +301/+195 µs (Fastify), so the lead at 50 routes is gone at about 200; cut so far (2026-12-10, a profile of `main-200`): the router sorted every route again on each add (now a binary insert, server-t550) and the effective decorators were rebuilt on every read (`classesBy` at start; now kept, common-t1788); cut (2026-12-11, server 2.0.102, core 2.0.199; a vitest bench of 40 controllers and 200 routes, mount 68 → 45 ms): a route problem made a `DeveloperError` with its stack also for a route it did not close (every route without security), and `compileHandler` found the default view set by catching an error per handler; and the route warnings of a mount read one stack for their `where`, not one each (server 2.0.103, 45 → 31 ms); left: re-measure, then the input plans built per route (`compileHandler`, `parseInput`); RSS at first answer at 200 routes 9–11 % above Express (vs-nestjs, nvl measurements of 2026-12-10, core 2.0.168, server 2.0.78, server-node 2.0.23; the user, 2026-12-10: "geri kalanları da hot yap").
   - Re-measured (vs-nestjs, server 2.0.82, core 2.0.170, file-chunked 0.2.14, 2026-12-10): per route 535 / 316 µs (built / bundled) against 237 / 122 (Express) and 344 / 152 (Fastify), was 654 / 434; heap per route 48.7 / 36.7 KB against 23.5 / 17.9; at 200 routes the bundle is now level with Express (184 against 189 ms); the first GET of forty lists 27.7 / 29.0 ms against 15.2 / 15.4 (Express) and 11.4 / 12.0 (Fastify), unchanged by the fixes.
   - Also (vs-nestjs list of 2026-12-10, nest-vs-leyyo-mono b4b470f, server 2.0.82): RSS per route 159 / 142 KB against 74 / 83, RSS at 200 routes as built 136 against 127 MB; the first GET of a list costs 0.69–0.91 ms against 0.28–0.53 (the plans of a route made at its first call); the lead at 50 routes (34–100 ms) is used up at 200 by the per-route cost.
@@ -1156,6 +1175,14 @@ at startup, also written to `.TODO.md` on a developer machine.
     `planMiddleware`, `decoratorsOf` and the route checks.
   - Cut 2026-12-19: `routesOf` of common-http builds route instances with prototype getters, no
     `once()` closures a route (common-t2019); not measured yet.
+  - 2026-12-23, measured in server-mono (`start.bench.ts`, built): start to first answer 9.5 /
+    18 / 41 ms at 10 / 100 / 500 routes, so 58–93 µs a route on a floor of about 9 ms, and about
+    24 KB of heap a route. server-mono's share is about 15 µs a route (a path is now compiled
+    once for its three routers; the gain is at the edge of noise). What is left is `@leyyo/core`:
+    `fieldsOf` / `buildField` 8 µs, `compileHandler` 11.6 µs, `_checkConstraints` 3 µs and 17–30
+    µs to decorate a route; and `ProviderSetup._callerPackage`, which reads an `Error` stack at
+    every provider `create()`: 0.33 ms in a plain process, 17–30 ms at start under
+    `--enable-source-maps` or tsx (replace it with `util.getCallSites()`).
 
 ### site
 
