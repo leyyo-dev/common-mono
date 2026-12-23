@@ -549,12 +549,17 @@ Error reporting to outside trackers (leyyo/error-mono; the error classes stay in
 - [error-1][acc] Add Rollbar `@leyyo/error-rollbar` (`rollbar`, the item API) as a driver of leyyo/error-mono (`ErrorReportTarget`, beside `@leyyo/error-sentry`), tried against a real account.
 - [error-2][acc] Add Bugsnag (SmartBear Insight Hub) `@leyyo/error-bugsnag` (`@bugsnag/js`, the event API) as a driver of leyyo/error-mono (`ErrorReportTarget`, beside `@leyyo/error-sentry`), tried against a real account.
 - [error-3][acc] Add Honeybadger `@leyyo/error-honeybadger` (`@honeybadger-io/js`, the notice API) as a driver of leyyo/error-mono (`ErrorReportTarget`, beside `@leyyo/error-sentry`), tried against a real account.
-- [error-4][low] Add Airbrake `@leyyo/error-airbrake` (`@airbrake/node`, the notice API) as a driver of leyyo/error-mono (`ErrorReportTarget`, beside `@leyyo/error-sentry`), tried against a local Errbit, which takes the same API and runs from Docker (`errbit/errbit` with MongoDB, the `ly-mongo` container), so no account is needed; add it to the ly-* containers of leyyo/docker-compose.
+- [error-56][low] Run `@leyyo/error-airbrake` and `@leyyo/error-exceptionless` (built 2026-12-23, tried on
+  a fake HTTP server only) against real servers: add `ly-errbit` (`errbit/errbit`, on `ly-mongo`,
+  host port 38087) and `ly-exceptionless` (`exceptionless/exceptionless`, amd64, host port 35200) to
+  leyyo/docker-compose, then run the live tests error-t46 and error-t53. Not checked yet: that Errbit
+  takes the key as a Bearer header, and the read-back calls of both tests, which were written from
+  memory.
+
 - [error-5][acc] Add Raygun `@leyyo/error-raygun` (`raygun`, the crash reporting API) as a driver of leyyo/error-mono (`ErrorReportTarget`, beside `@leyyo/error-sentry`), tried against a real account.
 - [error-6][acc] Add AppSignal `@leyyo/error-appsignal` (`@appsignal/nodejs`, its error reporting without its own instrumentation) as a driver of leyyo/error-mono (`ErrorReportTarget`, beside `@leyyo/error-sentry`), tried against a real account.
 - [error-8][acc] Add Azure Application Insights `@leyyo/error-azure` (exception telemetry through the Azure Monitor exporter or the ingestion API) as a driver of leyyo/error-mono (`ErrorReportTarget`, beside `@leyyo/error-sentry`), tried against a real account.
 - [error-9][acc] Add Google Cloud Error Reporting `@leyyo/error-gcp` (`@google-cloud/error-reporting`, or a log entry of the reported-error form) as a driver of leyyo/error-mono (`ErrorReportTarget`, beside `@leyyo/error-sentry`), tried against a real account.
-- [error-10][low] Add Exceptionless `@leyyo/error-exceptionless` (`@exceptionless/node`) as a driver of leyyo/error-mono (`ErrorReportTarget`, beside `@leyyo/error-sentry`), tried against a local server: Exceptionless is self-hosted from its Docker image (`exceptionless/exceptionless`), so no account is needed; add it to the ly-* containers of leyyo/docker-compose.
 
 ### file
 
