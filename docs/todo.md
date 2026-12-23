@@ -706,10 +706,10 @@ See `common-mono/docs/security-review-2026-11.md`.
 - [llm-15][acc] Run rerank, the embeddings and the chat of `@leyyo/llm-cohere`, `@leyyo/llm-voyage` and
   `@leyyo/llm-jina` (built 2026-12-18, tested on fakes) against real accounts.
 
-- [llm-369][low] The tool round trips of the live Ollama suites (`llm-t80`, `llm-t86`) take 116 to 117 s
-  of the shared suite's 120 s limit on the catalog's CPU-only `ly-ollama` (`qwen2.5:1.5b`), and the
-  openai and ollama live files run against it at once, so they time out under load (2026-12-23):
-  run the two live suites one after the other, or give the round trips a budget for a CPU server.
+- [llm-376][low] Drop the 300 s `timeoutMs` of the two Ollama live files (and weigh `exclusive`) now that
+  the catalog's test model `leyyo-test` runs with 8 threads (2026-12-23: a token went from about
+  1.4 s to milliseconds; the 16 default threads of the Docker VM were the cause), after one
+  recording run with it.
 
 #### From the NestJS comparison (user, 2026-11-22)
 
@@ -744,11 +744,6 @@ A new monorepo, leyyo/lock-mono (the user, 2026-12-02): one lease and fence for 
 
 - [mqtt-6][nth] **A connection inside the broker**: services in the same process as the broker connect
   over TCP today; a driver on the broker's own `publish` / `subscribe` would skip the socket.
-
-- [mqtt-358][low] Real-server tests of `@leyyo/mqtt-aedes-redis` are flaky under machine load
-  (2026-12-23): `mqtt-t326` waits a fixed 1 s (`vi.waitFor`) and failed in several runs; `mqtt-t317`
-  and `mqtt-t328` each failed once at load around 50. Find whether t326 loses the message or only
-  gets it late, and wait on the event instead of a fixed time.
 
 ### newsql
 
