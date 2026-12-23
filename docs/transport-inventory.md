@@ -36,11 +36,11 @@ start off loopback unless the connection has `insecure: { reason }`.
   `got/src/got.ts:186`, `superagent/src/superagent.ts:219`, `undici/src/undici.ts:52` — whatever the
   native agent says — read the agent's options; report `unverified`.
 
-## util-mono, history-mono, cqrs-mono, i18n-mono, scheduler-mono, app-mono (config-client)
+## util-mono, cqrs-mono, i18n-mono, scheduler-mono, app-mono (config-client)
 
-- util-remote, history-contracts, cqrs-http, i18n-http, scheduler-http, app-config-client — P C:
+- util-remote, cqrs-http, i18n-http, scheduler-http, app-config-client — P C:
   ride `HttpClient`; examples are `http://service:port` — `remote/src/types.ts:18`,
-  `contracts/src/config/history-remote.config.ts:12`, `http/src/cqrs-http.ts:24`,
+  `http/src/cqrs-http.ts:24`,
   `http/src/http-text-reader.ts:12` (i18n), `config-client/src/config-server.ts:137` — http — inherit
   the `HttpClient` decision.
 - app-hub (hook transports) — rides the broker connection — `base/src/hook-transport.ts:107`

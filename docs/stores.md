@@ -75,7 +75,6 @@ Not in the convention:
 - **migrate**: its ledger lives in the target of each area (`sql-migrate`, `columnar-migrate`) and
   its lease in `@leyyo/lock`.
 - **template**: its cache store is a cache, not state (`TemplateCacheStore`).
-- **history**: leyyo/history-mono is a service whose `HistoryStore` is its own repository.
 
 ## 3. The records contract (the user, 2026-12-07)
 

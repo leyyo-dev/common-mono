@@ -144,8 +144,6 @@ the settings, what changes while running, and its page on the site.
     (`saga`).
   - protect-mono: the entity `protection_keys` (`entity`).
   - server-mono: `signed_link_uses` and its index (`link-sql`, `link-document`).
-  - history-mono: the table `histories` and its migrations V001 to V006
-    (`service/src/assets/migrations`).
   - The migration history `leyyo_migrations` (or the record `leyyo-migrate:history`) of the
     `migrate` workspace of sql-, document-, vector-, search-, widecolumn-, columnar-, graphdb- and
     timeseries-mono.
@@ -528,16 +526,15 @@ See `common-mono/docs/security-review-2026-11.md`. The binding of an encrypted f
   search documents sent after every write (`documentUpserted`, `documentDeleted` of `EntityHook`,
   over a transport on `entity.{event}`) and the id search answered there (`entity.search-ids`); the
   leyyo side is built. Write its site page. (the user, 2026-12-03, through leyyo-site)
-- [entity-761][imp] Once impala-rd's history product is built, connect the updates to it: there is
-  no hook set for it; the attach point is the lifecycle events every write puts in the outbox
-  (`record-updated` and the rest, with the `@InHistory` fields), which leyyo/history-mono reads
-  today from their topics; decide then whether history-mono stays as the reference service. Write its site page. (the user, 2026-12-03,
-  through leyyo-site)
-- [entity-764][imp] Once impala-rd's trash server is built, connect leyyo to it: leyyo has no hook
-  for it today; leyyo's own trash component is planned (entity-24, not built), and an outside server
-  can only read `record-trashed` / `record-removed` from the lifecycle topics; ask the user where
-  the leyyo/impala split lies when impala's side exists. Write its site page. (the user, 2026-12-03,
-  through leyyo-site)
+- [entity-761][imp] Once the history product is built, connect the updates to it: the attach
+  point is the lifecycle events a write puts in the outbox for a declared reader
+  (`entities.hook({ lifecycle: { hasValues: true } })`, with the `@InHistory` fields). Write its
+  site page. (the user, 2026-12-03, through leyyo-site; leyyo keeps no history service, rule
+  `prd.11`)
+- [entity-764][imp] Once the trash product is built, connect leyyo to it: it reads
+  `record-trashed` / `record-removed` (with the `@InHistory` values for a reader with `hasValues`)
+  and keeps and restores what was deleted itself; leyyo only marks and purges (the user,
+  2026-12-23, rule `prd.11.5`). Write its site page. (the user, 2026-12-03, through leyyo-site)
 
 #### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
@@ -634,13 +631,7 @@ maxDepth, where })`, `hasPath(from, to, { types, maxDepth })`, `ancestors` / `de
 - [grpc-12][np] Fill `peer` of `GRPC_CALL` with Connect (its handler context does not give the
   client's address).
 
-### history
-
-The open work of leyyo/history-mono; the decisions are in `design.md`.
-
-#### Later (design section 6)
-
-#### From the nvl measurements (vs-nestjs session, 2026-12-03)
+### Without a hook, nothing happens
 
 - [common-2070][low] Follow-ups of "without a hook, nothing happens" in the entity layer (built
   2026-12-23: lifecycle events only for a reader, recovery and the trash list removed, purge after
@@ -660,12 +651,6 @@ The open work of leyyo/history-mono; the decisions are in `design.md`.
   - To confirm (by proposal): an outbox relay alone declares no reader; delete events carry only
     the `@InHistory` fields for a reader with `hasValues`; the purge round runs every minute;
     `leyyo.entity.no-transactions` is still raised for a store without transactions.
-
-- [history-44][low] history-mono leaves leyyo (the user, 2026-12-23, rule `prd.11`): the history
-  service, its store and its reader are the product's. A copy of the repository was handed over
-  on 2026-12-23. Left, waits for the user's word: deleting leyyo's history-mono (the folder, the
-  GitHub repository, its packages on the local registry) and every mention of it in leyyo (the
-  site, entity-761, samples, the use cases).
 
 - [common-2069][low] Make every feature that a hook or a hub manages fully without effect when none is
   defined (the user, 2026-12-23, rule `prd.11`): history (today every entity write puts its
