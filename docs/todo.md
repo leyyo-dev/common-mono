@@ -704,11 +704,15 @@ maxDepth, where })`, `hasPath(from, to, { types, maxDepth })`, `ancestors` / `de
     the notifications inbox in `@leyyo/entity`, `configChanges.audit`, the config client and its
     test server, the i18n publisher, the error tracker drivers and analytics sinks as optional
     hook fillers, the scheduler's run history.
-  - Doctor of the cli (built 2026-12-23: config files, presets and packages loaded through
-    another package are read without running the project): a config-file value given by section
-    path is "not seen statically"; mapping it needs the section path and the `@ConfigKey` name of
-    config fields in the manifest of `@leyyo/cli-build`. Run only on generated projects with
-    hand-made `node_modules`.
+  - Doctor of the cli (built 2026-12-23/24: config files, presets and packages loaded through
+    another package are read without running the project; a config-file value by section path is
+    mapped through `configPath`, `keyCase`, `isConfigKey` and `configKey` of the manifest;
+    manifests of older builds stay "not seen statically" until their next publish). To decide:
+    whether `CallerIpConfig` (caller-mono), `PropagationConfig` and `LogConfig` (core) get a
+    `path` and `@ConfigKey`; without them no file fills `CALLER_IP_TRUSTED_PROXIES`,
+    `PROPAGATION_MAX_BYTES` or `LOG_LEVELS_CALL` by section path. Left: `dependencyManifests` of
+    `@leyyo/cli-manifest` throws on a manifest that is no JSON, and doctor fails with it; doctor's
+    run time (about 11 s on cli-mono) is not `staticProject`'s (about 1 %): measure where it goes.
   - Not tested: a late hub with the real socket libraries and lazy controllers; a late hook that
     is only a connection's own; a declared writer evicted from a bounded cache; the endpoint
     sources on real brokers.
