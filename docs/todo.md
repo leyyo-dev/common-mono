@@ -543,9 +543,6 @@ See `common-mono/docs/security-review-2026-11.md`. The binding of an encrypted f
   the leyyo/impala split lies when impala's side exists. Write its site page. (the user, 2026-12-03,
   through leyyo-site)
 
-- [entity-1021][low] `@leyyo/entity-clickhouse` on ClickHouse 25.8: `entity-t432` fails with `1 !== 0`
-  (`clickhouse.test.ts:286`) (first recording run, 2026-12-23).
-
 #### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
 #### Records contract (the user, 2026-12-07)
@@ -564,10 +561,6 @@ Error reporting to outside trackers (leyyo/error-mono; the error classes stay in
 - [error-6][acc] Add AppSignal `@leyyo/error-appsignal` (`@appsignal/nodejs`, its error reporting without its own instrumentation) as a driver of leyyo/error-mono (`ErrorReportTarget`, beside `@leyyo/error-sentry`), tried against a real account.
 - [error-8][acc] Add Azure Application Insights `@leyyo/error-azure` (exception telemetry through the Azure Monitor exporter or the ingestion API) as a driver of leyyo/error-mono (`ErrorReportTarget`, beside `@leyyo/error-sentry`), tried against a real account.
 - [error-9][acc] Add Google Cloud Error Reporting `@leyyo/error-gcp` (`@google-cloud/error-reporting`, or a log entry of the reported-error form) as a driver of leyyo/error-mono (`ErrorReportTarget`, beside `@leyyo/error-sentry`), tried against a real account.
-
-- [error-68][low] `@leyyo/error-exceptionless` on the catalog's Exceptionless: `error-t53` never sees the
-  reported event within 30 s, also after a warm-up (first recording run, 2026-12-23; the
-  catalog's `ERROR_EXCEPTIONLESS_API_KEY` may be stale, not verified).
 
 ### file
 
@@ -713,8 +706,10 @@ See `common-mono/docs/security-review-2026-11.md`.
 - [llm-15][acc] Run rerank, the embeddings and the chat of `@leyyo/llm-cohere`, `@leyyo/llm-voyage` and
   `@leyyo/llm-jina` (built 2026-12-18, tested on fakes) against real accounts.
 
-- [llm-363][low] Unit tests of llm-mono read the machine's keys: with the OpenAI keys set, `llm-t244` and
-  `llm-t313` (`openai/test/openai.test.ts`) fail on `baseUrl` (first recording run, 2026-12-23).
+- [llm-369][low] The tool round trips of the live Ollama suites (`llm-t80`, `llm-t86`) take 116 to 117 s
+  of the shared suite's 120 s limit on the catalog's CPU-only `ly-ollama` (`qwen2.5:1.5b`), and the
+  openai and ollama live files run against it at once, so they time out under load (2026-12-23):
+  run the two live suites one after the other, or give the round trips a budget for a CPU server.
 
 #### From the NestJS comparison (user, 2026-11-22)
 
