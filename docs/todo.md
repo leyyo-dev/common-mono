@@ -901,10 +901,11 @@ attached like a data source, several by name; queue and entity move onto it, ent
 - [record-60][low] Follow-ups of the paging work (built 2026-12-23: the record key ends every ordered
   find; one writer for a path's keys, so declared indexes serve condition and ascending order;
   keyset pages by `after` with `storeMatcher.position`; index drift by field list; group order):
-  - Adopt `after` in the loops that page over a changing set: flow-mono `records-run-store.ts`
-    `_all`, file-mono `records-chunk-store.ts` `expired` (their fallback leaves a gap past 1000
-    records of one order value) and file-mono's `_linksOf` (offset without an order). file-mono's
-    `expiry` index made with three fields is now reported as changed: drop it in a migration.
+  - MySQL sorts the whole rows of an ordered find although the declared index has the order:
+    with rows of about 1 MiB it stops with `ER_OUT_OF_SORTMEMORY` (seen with file-mono's chunk
+    records, 40 chunks of 1 MiB, 2026-12-23), so file-mono's `_linksOf` reads ordered only from
+    1000 chunk records on, where it is expected to fail the same way. `@leyyo/record-mysql` has to
+    read an ordered page from the index or sort without the fields the caller did not select.
   - `DocumentQuery` of `@leyyo/document` has no `after` and no condition on the key, so the
     document-backed record stores seek by reading past the place (cost grows with the records that
     share the place's first order value): add it to document-mono and use it.
