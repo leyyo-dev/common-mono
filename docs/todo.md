@@ -1118,9 +1118,13 @@ at startup, also written to `.TODO.md` on a developer machine.
 
 #### Release, more proposals (user, 2026-11-22)
 
-- [site-33][low] Record the runs against real servers per repo in `docs/real-runs.json` (the site's `/package-status/` "Last real run" column is built, 2026-11-25): `{ "runs": [ { "package": "@leyyo/graphdb-neptune", "target": "Amazon Neptune 1.4", "kind": "account", "date": "2026-11-25", "result": "pass", "tests": 41 } ] }`, append-only (the site keeps the newest line per package and target); `kind` is `account` (a cloud service or a paid plan), `server` (a real server the team runs), `container` (an image of the Docker catalog) or `emulator`; `result` is `pass` or `fail`, `date` `YYYY-MM-DD`, `tests` optional.
-  - A helper in `@leyyo/test` (or the shared suites) appends a line when a suite that needs a real server ran, only when its env keys were set, so a skipped suite writes nothing.
-  - Recorded by hand on 2026-12-16 (`docs/real-runs.json` of document-mono, widecolumn-mono and broker-mono): Couchbase 8.0.3 on `ly-couchbase` (39 tests), Azurite Table (43), the Bigtable emulator (37) and the Pub/Sub emulator (`ly-pubsub-emulator`, 14). Left: the helper.
+- [site-33][low] Adopt `vitestKit.useRealRun({ package, target, kind })` of `@leyyo/test` (built
+  2026-12-23; it writes `docs/real-runs.json` of the repo when `LEYYO_REAL_RUNS=1`, one line per
+  package, target, kind and day) in the suites that need a real server: about 410 gated `describe`s
+  in 41 repos (sms 45, sql 29, record 22, orm 21, timeseries 20, cache, payment and search 15
+  each, ...), one line under each gated `describe`, with the server's name and version as
+  `target`. Then one recording run per repo against the catalog's containers. A single gated
+  `test.skipIf` (about 100) is not covered by the helper.
 
 ### sms
 
