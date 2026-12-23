@@ -252,9 +252,16 @@ See `docs/security-review-2026-11.md`.
 
 #### Open standards (user, 2026-11-22)
 
-- [broker-11][low] Check payloads against a **schema registry** (Confluent Schema Registry, Apicurio, AWS
-  Glue): Avro, Protobuf or JSON Schema, the schema id in the message, the schema registered from
-  the event's DTO at startup or by `leyyo-build`, compatibility checked before a deploy.
+- [broker-11][low] Schema registry, second round (`@leyyo/broker-schema-registry` does JSON Schema over
+  the Confluent REST API with the id in the `schema-id` header, 2026-12-23, by proposal): the
+  Confluent wire format (magic byte and a 4-byte id) as an option of the Kafka driver so Confluent
+  serializers and deserializers interoperate, which needs a binary `WireMessage.value`; Avro and
+  Protobuf from the DTOs (a mapping and the same binary payload); AWS Glue Schema Registry (its own
+  API); registration and the compatibility check by `leyyo-build` at build time; schema references
+  and normalization so a renamed nested DTO is still compared; a health check and metrics of the
+  registry; refusing an id that does not belong to the topic's subject; validating a raw
+  `broker.publish` payload against the declared DTO; a run against Confluent's own registry and
+  against a registry with authentication (verified on Apicurio 3.4 without authentication only).
 
 #### Stores (the user, 2026-12-07)
 
