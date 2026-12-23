@@ -452,13 +452,6 @@ application attaches, tied to records; see its `docs/design.md`.
 
 #### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
-- [cli-706][low] Decide whether the start of an application lists its routes (nvl-t135): it
-  shows only a count, where NestJS logs a line per route. The manifest part is done (2026-12-16,
-  cli-manifest 2.0.93: `dist/leyyo.manifest.json` lists the routes of the rules a controller
-  extends); `leyyo list routes` reads them. The choice was: a line per route at start
-  (noise in production logs) or only on a developer machine.
-  - Decided (the user, 2026-12-23): a line per route only on a developer machine; elsewhere the count.
-
 ### doc
 
 #### From the nvl measurements (vs-nestjs session, 2026-12-03)
@@ -928,9 +921,6 @@ Same phase as playbook-1; no level yet (the user: "same phase as playbook, not n
   wrap and unwrap the data keys instead of `PROTECT_MASTER_KEYS` (the user, 2026-11-18), one driver
   package each (`@leyyo/protect-aws`, ...), chosen per application; the stored keys keep their
   format with the KMS key in `masterId`. See `design.md` section 8.
-- [protect-3][low] Authenticate the revocation in the store (a MAC of `revokedAt` by the master key), so
-  someone who may write the store cannot lift a revocation.
-  - Decided (the user, 2026-12-23): a writer of the store must not be able to lift a revocation, also not by putting the old record back; the MAC alone is not enough.
 
 - [protect-4][nth] Purge keys that are expired and revoked for a set time (`keyRing.purge(before)`),
   with a report of what it would delete first.
