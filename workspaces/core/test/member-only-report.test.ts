@@ -1,5 +1,6 @@
-import { afterEach, describe, onTestFinished, test } from 'vitest';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { afterEach, describe, onTestFinished, test, vi } from 'vitest';
+import fs, { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { strict as assert } from 'node:assert';
@@ -10,6 +11,7 @@ import {
   Field,
   Lifecycle,
   logger,
+  memberOnlyReport,
   packageAssets,
   registry,
   testResets,
@@ -41,18 +43,17 @@ function appWith(deprecations: readonly object[] | undefined): void {
   packageAssets.useAppDir(join(dir, 'dist', 'assets'));
 }
 
-/** Starts and stops an application on the global registry with debug lines; its lines. */
-async function startLines(): Promise<readonly { message: string; fields?: unknown }[]> {
+const MESSAGE = 'member-only classes not linked';
+
+/** The lines the report writes when the application calls it. */
+function reportLines(): readonly { level: string; message: string; fields?: unknown }[] {
   const lines = logger.$testCapture();
-  config.useSources(testTool.source({ LOG_LEVEL: 'debug' }, 'env'));
-  const lifecycle = new Lifecycle({ container: new Container(), registry });
-  await lifecycle.start();
-  await lifecycle.stop();
-  return lines.filter((l) => l.message === 'member-only classes not known at start');
+  memberOnlyReport.log();
+  return lines.filter((l) => l.message === MESSAGE);
 }
 
-describe('the records of member-only classes at start', () => {
-  test('[common-t1958] the classes a manifest names with a member @Deprecated that the start never linked are one debug line', async () => {
+describe('the records of member-only classes, when the application asks', () => {
+  test('[common-t1958] memberOnlyReport.log() writes the classes a manifest names with a member @Deprecated that were never linked as one info line', () => {
     class MadeLegacy {
       @Deprecated({ since: '2.7', removeIn: '3.0' })
       old(): string {
@@ -82,16 +83,17 @@ describe('the records of member-only classes at start', () => {
       // A class marked itself has a class decorator.
       { ...item, fqn: 'ClassLevel', kind: 'class' },
     ]);
-    const found = await startLines();
+    const found = reportLines();
     assert.equal(found.length, 1);
     testMatch.like(found[0], {
+      level: 'info',
       fields: { count: 2, classes: ['NotMadeLegacy', 'OtherNotMade'] },
     });
   });
 
-  test('[common-t1959] without a manifest, or with every named class linked, nothing is logged', async () => {
+  test('[common-t1959] without a manifest, or with every named class linked, memberOnlyReport.log() writes nothing', () => {
     appWith(undefined);
-    assert.equal((await startLines()).length, 0);
+    assert.equal(reportLines().length, 0);
     class Linked {
       @Deprecated({ since: '2.7', removeIn: '3.0' })
       old(): string {
@@ -110,6 +112,64 @@ describe('the records of member-only classes at start', () => {
         isDecorated: true,
       },
     ]);
-    assert.equal((await startLines()).length, 0);
+    assert.equal(reportLines().length, 0);
+  });
+
+  test('[common-t2085] the start reads no manifest and writes no line for the report, also with debug on; the call of the application does', async () => {
+    class NeverMade {
+      @Deprecated({ since: '2.7', removeIn: '3.0' })
+      old(): string {
+        return 'old';
+      }
+    }
+    assert.equal([NeverMade].length, 1);
+    appWith([
+      {
+        fqn: 'NeverMade.old',
+        kind: 'method',
+        since: '2.7',
+        removeIn: '3.0',
+        file: 'src/x.ts',
+        line: 1,
+        isDecorated: true,
+      },
+    ]);
+    const touched: string[] = [];
+    const note = (file: unknown): void => {
+      if (String(file).endsWith('leyyo.manifest.json')) {
+        touched.push(String(file));
+      }
+    };
+    const realExists = fs.existsSync;
+    const realRead = fs.readFileSync;
+    const exists = vi.spyOn(fs, 'existsSync').mockImplementation((file) => {
+      note(file);
+      return realExists(file);
+    });
+    const read = vi
+      .spyOn(fs, 'readFileSync')
+      .mockImplementation((...args: Parameters<typeof fs.readFileSync>) => {
+        note(args[0]);
+        return realRead(...args);
+      });
+    syncBuiltinESMExports();
+    onTestFinished(() => {
+      exists.mockRestore();
+      read.mockRestore();
+      syncBuiltinESMExports();
+    });
+    const lines = logger.$testCapture();
+    config.useSources(testTool.source({ LOG_LEVEL: 'debug' }, 'env'));
+    const lifecycle = new Lifecycle({ container: new Container(), registry });
+    await lifecycle.start();
+    assert.deepEqual(touched, []);
+    assert.equal(lines.filter((l) => l.logger === 'leyyo.core.MemberOnlyReport').length, 0);
+    memberOnlyReport.log();
+    // The manifests were looked for and read: the probe sees the reads the start did not make.
+    assert.ok(touched.length >= 2);
+    await lifecycle.stop();
+    const found = lines.filter((l) => l.message === MESSAGE);
+    assert.equal(found.length, 1);
+    testMatch.like(found[0], { fields: { count: 1, classes: ['NeverMade'] } });
   });
 });

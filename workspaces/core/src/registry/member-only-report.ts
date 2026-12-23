@@ -20,25 +20,28 @@ const log = logger.named('leyyo.core.MemberOnlyReport');
 
 /**
  * What the records of `leyyo gen` know of the classes whose only decorators are on members and
- * the start does not (common-1728). Such a class is linked to the registry by its first instance;
- * one not made by the start is unknown to `registry.classesBy` and to the checks built on it. The
+ * the registry does not (common-1728). Such a class is linked to the registry by its first
+ * instance; one never made is unknown to `registry.classesBy` and to the checks built on it. The
  * only records that name such members are the `deprecations` of the packages' manifests
  * (`dist/leyyo.manifest.json`, a member `@Deprecated`): the type records (`types.json`) keep the
  * `@Infer` classes and the interfaces, which a class decorator links anyway, and no record keeps a
- * class without an FQN in a form the start could import. So the start only reports them, it never
+ * class without an FQN in a form that could be imported. So the report only names them, it never
  * links them.
+ *
+ * Nothing calls it on its own (2026-12-23): the start reads no manifest and writes no line for it.
+ * The application asks for it, e.g. in a hook of its start.
  */
 export interface MemberOnlyReport {
   /**
    * The classes a manifest names with a member `@Deprecated` that `source` does not know: FQNs,
-   * or class names for a class without one, sorted, each once. Empty without manifests.
+   * or class names for a class without one, sorted, each once. Empty without manifests. A
+   * manifest it cannot read is skipped.
    */
   unlinked(source?: Registry): readonly string[];
   /**
-   * Writes the classes of `unlinked` as one `debug` line (`member-only classes not known at
-   * start`, with `count` and `classes`); nothing when there are none or `debug` is off for the
-   * logger `leyyo.core.MemberOnlyReport`, and then no manifest is read. The lifecycle calls it
-   * once the start's checks passed. Never throws: a manifest it cannot read is skipped.
+   * Writes the classes of `unlinked` as one `info` line of the logger
+   * `leyyo.core.MemberOnlyReport` (`member-only classes not linked`, with `count` and `classes`);
+   * nothing when there are none. Only the application calls it.
    */
   log(source?: Registry): void;
 }
@@ -69,18 +72,9 @@ class MemberOnlyReportImpl implements MemberOnlyReport {
   }
 
   log(source: Registry = globalRegistry): void {
-    if (!log.isEnabled('debug')) {
-      return;
-    }
-    let classes: readonly string[];
-    try {
-      classes = this.unlinked(source);
-    } catch {
-      // A diagnostic line never fails the start.
-      return;
-    }
+    const classes = this.unlinked(source);
     if (classes.length > 0) {
-      log.debug('member-only classes not known at start', { count: classes.length, classes });
+      log.info('member-only classes not linked', { count: classes.length, classes });
     }
   }
 
@@ -136,5 +130,5 @@ class MemberOnlyReportImpl implements MemberOnlyReport {
   }
 }
 
-/** The report of the member-only classes the start never linked (common-1728). */
+/** The report of the member-only classes never linked, written when the application asks (common-1728). */
 export const memberOnlyReport: MemberOnlyReport = new MemberOnlyReportImpl();

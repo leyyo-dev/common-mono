@@ -2,6 +2,7 @@ import { DeveloperError } from '../errors/base.error.ts';
 import { builtin } from './builtins.ts';
 import { deprecationCheck } from './deprecation-check.ts';
 import { deprecationMarks, type DeprecatedOptions, type Deprecation } from './deprecation-marks.ts';
+import { logger } from '../log/logger.ts';
 import { getFqn } from './fqn.ts';
 import { registry, type AnyClass } from './registry.ts';
 
@@ -156,6 +157,13 @@ export interface Deprecations {
    * @see RFC 9110 5.6.7
    */
   toHeaders(options: DeprecatedOptions): Readonly<Record<string, string>>;
+  /**
+   * Writes the objects of `list()` as one `info` line of the logger `leyyo.core.Deprecations`
+   * (`deprecated objects`, with `count` and `items`: each with its `fqn`, `kind`, `since`,
+   * `removeIn` and `use`); nothing when there are none. It reads no file: only `@Deprecated` and
+   * the registry. Nothing calls it on its own; the application does, e.g. in a hook of its start.
+   */
+  log(): void;
 }
 
 class DeprecationsImpl implements Deprecations {
@@ -221,7 +229,22 @@ class DeprecationsImpl implements Deprecations {
     }
     return headers;
   }
+
+  log(): void {
+    const items = this.list().map((d) => ({
+      fqn: d.fqn,
+      kind: d.kind,
+      since: d.since,
+      removeIn: d.removeIn,
+      ...(d.use === undefined ? {} : { use: d.use }),
+    }));
+    if (items.length > 0) {
+      logger
+        .named('leyyo.core.Deprecations')
+        .info('deprecated objects', { count: items.length, items });
+    }
+  }
 }
 
-/** The objects deprecated with `@Deprecated`: `deprecations.list()`, `deprecations.of(cls)`. */
+/** The objects deprecated with `@Deprecated`: `deprecations.list()`, `deprecations.of(cls)`, `deprecations.log()`. */
 export const deprecations: Deprecations = new DeprecationsImpl();

@@ -1078,6 +1078,7 @@ export {
 } from './registry/deprecated.ts';
 export type { DeprecatedOptions } from './registry/deprecation-marks.ts';
 export { DeprecationKindItems, type DeprecationKind } from './registry/deprecation-kind.ts';
+export { memberOnlyReport, type MemberOnlyReport } from './registry/member-only-report.ts';
 
 // The resets of the singletons above, for testResets.$testRun() of a test kit.
 import './registry/core-resets.ts';

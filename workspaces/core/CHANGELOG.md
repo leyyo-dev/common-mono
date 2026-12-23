@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.273 (2026-12-23)
+
+the member-only report and deprecations.log() run only when the application calls them; nothing at the start
+
 ## 2.0.272 (2026-12-23)
 
 tests: the suite passes against the bundle again (test:dist)

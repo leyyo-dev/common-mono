@@ -47,7 +47,6 @@ import { checkRecordRules } from '../pipeline/rules.ts';
 import { handlerTypes } from '../handler/handler-types.ts';
 import { variants } from '../pipeline/variants.ts';
 import { metadataKey } from '../registry/metadata-key.ts';
-import { memberOnlyReport } from '../registry/member-only-report.ts';
 import { injectRecords } from '../di/inject-records.ts';
 import { developerTodos } from '../log/developer-todos.ts';
 import { developerWarnings } from '../log/developer-warnings.ts';
@@ -573,8 +572,6 @@ export class Lifecycle {
       }
       printOverrides();
       log.debug('stereotypes', { counts: stereotypes.report() });
-      // The member-only classes the manifests name that the start never linked (common-1728).
-      memberOnlyReport.log(this._registry);
       log.info('application started', { durationMs: Math.round(performance.now() - started) });
       this._didStart = true;
       activation.resolve(true);

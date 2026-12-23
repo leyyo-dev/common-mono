@@ -3243,3 +3243,22 @@ only looks (the migrate host of an area, which warns that a source attached whil
 runs got no migrations and no seeds) observes instead: `observe(listener, report)` is told after
 the listeners took the item, and what it throws is reported, never a refusal (2026-12-23).
 Decided by proposal of the session that works the todo, not by the user yet.
+
+## Start reports only when the application asks (2026-12-23)
+
+**Situation.** A team wants to see, in the log of a start, which deprecated objects its service
+still loads, and which classes with only member decorators the registry never came to know. Another
+team wants neither: its start should read no extra file and write no extra line.
+
+**What Leyyo offers.** Two calls the application makes itself, e.g. in an `@OnReady()` hook:
+`deprecations.log()` writes the objects of `deprecations.list()` as one `info` line (it reads no
+file: `@Deprecated` and the registry), and `memberOnlyReport.log()` reads the `deprecations` of the
+manifests (`dist/leyyo.manifest.json`) and writes the member-only classes never linked as one
+`info` line. `deprecations.list()` and `memberOnlyReport.unlinked()` give the same as lists.
+
+**Why this shape.** Before, every start called the member-only report, behind the `debug` level of
+its logger. A start should do nothing a developer did not ask for: without the call no manifest is
+read and nothing is logged, whatever the log level. The automatic call and its `debug` gate are
+removed, not kept beside the new way. Decided by the user on 2026-12-23; the names
+(`memberOnlyReport.log()` kept, `deprecations.log()` new) and the `info` level are a proposal of the
+session that works the todo.
