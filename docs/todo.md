@@ -443,8 +443,12 @@ application attaches, tied to records; see its `docs/design.md`.
   implementation on PostgreSQL. Run it once on a real account (`DOCUMENT_COSMOS_ENDPOINT`,
   `DOCUMENT_COSMOS_KEY`): the ETag on a batch delete, the read checks by patch (`docs/design.md`
   section 3) and `BETWEEN` in parentheses were seen only there.
-- [document-5][low] **DynamoDB through indexes**: queries on a global secondary index (`Query` instead of
-  `Scan`) when a condition names its key; `ensureIndex` creates nothing until then.
+- [document-292][low] Finish the indexes of `@leyyo/document-dynamodb` (built 2026-12-23, tried on DynamoDB Local
+  only): close the window in which a process that was already writing when another created an
+  index writes without the key copies for up to `indexRefreshMs` (60 s; `fillIndexes()` repairs it
+  today), give `indexWaitMs` and `indexRefreshMs` their `DOCUMENT_DYNAMODB_*` keys, and make the fill
+  of a large table faster than one conditional update per document. The runtime role needs
+  `dynamodb:DescribeTable` since this change.
 
 ### email
 
