@@ -898,35 +898,25 @@ attached like a data source, several by name; queue and entity move onto it, ent
   - Known limit, kept on purpose: a source attached while the application runs gets no decorated
     classes (`@Listener`, `@Producer`, subscribers, workers).
 
-- [record-60][low] Follow-ups of the paging fix (built 2026-12-23: an ordered `find` with a window ends
-  its order with the record key in the SQL and memory record stores; the defect lost and repeated
-  records on SQL Server 2025, PostgreSQL 16 and MySQL 8.4; the document stores already did it):
-  - Declared indexes now serve the condition and the ascending order on the five SQL stores (one
-    writer of a path's keys, 2026-12-23, measured by plan on each). Left and to decide: a
-    descending page still sorts on MySQL, SQL Server, Oracle and SQLite; strings sort by their
-    first 250 characters (MySQL, SQL Server) or 1000 bytes (Oracle); in a unique index numbers
-    compare as doubles on MySQL and Oracle, so integers beyond 2^53 collapse, and MySQL's unique
-    text is the first 250 characters; Oracle picks the index only with histograms on its hidden
-    columns; an index made with the old definition is reported at start
-    (`leyyo.record.changed.index`) and needs a migration that drops it, in every consumer.
-  - A record query cannot name the record key in a condition, so a keyset page ("after this
-    order value and this key") cannot be written; flow-mono and file-mono page by the order value
-    and drop the keys seen (2026-12-23), which leaves a gap past 1000 records of one order value.
-    Weigh a `after` (order values, key) on `RecordQuery`. On PostgreSQL an index whose field list
-    changed is not reported by `leyyo.record.changed.index` (seen with file-mono's `expiry`).
-    file-mono's `_linksOf` still pages by offset without an order.
-  - Groups: `storeMatcher.group` (the memory record store) has no tie-break and the SQL
-    `readGroups` adds the group keys for a window only, while document-mono does it for every
-    ordered or windowed group read since 2026-12-23: make the record stores the same. Firestore: a
-    native `find` with a window and no `orderBy` is sent without an order (Enterprise edition
-    promises none); the index consequence of the written-out order was seen on the emulator only.
-  - Not reviewed: the offset loops over entities in entity-mono (`repo.ts`, `record-acls.ts`) and
-    protect-mono (`entity-key-store.ts`). flow-mono's range of `@leyyo/entity` starts at 2.0.106,
-    below `pageToken` and `shouldCount` of `Repo.list` (2.0.127): raise it and use them.
-  - The key ends every ordered find since 2026-12-23 (by proposal). Its cost: a descending find
-    without a window now sorts on MySQL (was a backward index read) and sorts ties on SQLite; SQL
-    Server and Oracle were not measured. Reverting to "a window only" is one line in `readQuery`.
-  - Not run: Oracle and Cosmos DB.
+- [record-60][low] Follow-ups of the paging work (built 2026-12-23: the record key ends every ordered
+  find; one writer for a path's keys, so declared indexes serve condition and ascending order;
+  keyset pages by `after` with `storeMatcher.position`; index drift by field list; group order):
+  - Adopt `after` in the loops that page over a changing set: flow-mono `records-run-store.ts`
+    `_all`, file-mono `records-chunk-store.ts` `expired` (their fallback leaves a gap past 1000
+    records of one order value) and file-mono's `_linksOf` (offset without an order). file-mono's
+    `expiry` index made with three fields is now reported as changed: drop it in a migration.
+  - `DocumentQuery` of `@leyyo/document` has no `after` and no condition on the key, so the
+    document-backed record stores seek by reading past the place (cost grows with the records that
+    share the place's first order value): add it to document-mono and use it.
+  - A descending page still sorts on MySQL, SQL Server, Oracle and SQLite, and on PostgreSQL a
+    descending keyset page has no seek bound. Strings sort by their first 250 characters (MySQL,
+    SQL Server) or 1000 bytes (Oracle). Oracle picks an index only with histograms on its hidden
+    columns, and its drift check does not compare paths.
+  - The key on every ordered find (by proposal) costs a sort on a descending find without a window
+    on MySQL and sorts ties on SQLite; reverting to "a window only" is one line in `readQuery`.
+  - Firestore: a native `find` with a window and no `orderBy` is sent without an order; the index
+    consequence of the written-out order was seen on the emulator only.
+  - Not run on a server: Cosmos DB.
 
 #### With the modules of later areas, at the end of the leyyo work (user, 2026-11-20)
 
