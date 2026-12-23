@@ -234,11 +234,17 @@ See `docs/security-review-2026-11.md`.
 
 #### From the SDK list (user, 2026-11-18)
 
-- [app-13][low] Run the secret stores and the analytics sinks against real servers (built 2026-12-18:
-  `@leyyo/app-config` with `config-aws`, `config-gcp`, `config-azure`, `config-vault`;
-  `@leyyo/app-analytics` with PostHog, Segment, Mixpanel, Amplitude; tested with fakes): the clouds
-  and the analytics services once an account is at hand; Vault / OpenBao and PostHog once the docker
-  catalog has their containers.
+- [app-13][acc] Run the cloud secret stores and the analytics sinks against real services, once an account
+  is at hand (`config-vault` is verified on the catalog's Vault 2.2, 2026-12-23): `config-aws`,
+  `config-gcp`, `config-azure`; `@leyyo/app-analytics` with PostHog, Segment, Mixpanel, Amplitude
+  (PostHog's self-host is a stack too heavy for the catalog). OpenBao should run the Vault suite
+  unchanged; not run.
+- [app-275][low] Follow-ups of the Vault run (2026-12-23): the fakes of `config-aws`, `config-gcp` and
+  `config-azure` answer a missing secret as an empty success, while the real SDKs throw, so their
+  not-found, denied and unreachable paths are untested; `app-t165` (otel, a collector at
+  `127.0.0.1:9`) hangs for 186 s in a clean environment (`env -i`) and passes in a normal one,
+  and `app-t92` (hub) times out beside it; decide whether a `#field` that is a number (`port:
+5432`, as AWS RDS secrets have) is taken as text instead of `SecretFormatError`.
 
 ### broker
 
