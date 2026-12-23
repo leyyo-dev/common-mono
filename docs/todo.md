@@ -633,10 +633,22 @@ The open work of leyyo/history-mono; the decisions are in `design.md`.
 
 #### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
-- [history-44][low] Offer the history store and reader as packages (history finding 1): only `@leyyo/history-contracts` and `-types` are on the registry, `@leyyo/history-service` is a private application that needs a broker; on PostgreSQL alone the handler, the table and the route are written by hand.
-  - Since 2026-12-18 (history-2) the service needs a security provider to start, and history-1 a
-    key ring of `@leyyo/protect`; decide with the boundaries how a deployment and a developer
-    machine (`leyyo start`) attach them (today only code before `lifecycle.start()` can).
+- [history-44][low] Decide with the boundaries how a deployment and a developer machine (`leyyo start`)
+  attach the IAM's security provider and the writers' key ring of `@leyyo/protect` to the history
+  service; today only code before `lifecycle.start()` can. The store and the reader are packages
+  since 2026-12-23 (`@leyyo/history-store`, `@leyyo/history-reader`, 0.1.0 experimental, design
+  section 7), and both requirements stop the start with a named error.
+  - Verify `HistoryRecorder` as a handler of a running entity outbox relay (needs `@leyyo/outbox`
+    and a record store as dev dependencies of history-mono); so far `handle(topic, data)` is called
+    directly.
+  - Compare the migrated table with the schema step's on PostgreSQL too (history-t79 compares on
+    SQLite), and answer a table of an older shape with a developer error when `SCHEMA_ON_START` is
+    on.
+- [entity-1014][low] Hand the event id to an in-process `OutboxHandler` of the entity outbox relay
+  (`handle(topic, data)` gets none; the broker path carries `event-id`), so `HistoryRecorder` of
+  `@leyyo/history-store` takes it instead of the key of the event's fields: today a record removed
+  and created again under the same id with repeating revisions keeps only the first such event
+  (found 2026-12-23).
 
 ### http
 
@@ -868,14 +880,15 @@ attached like a data source, several by name; queue and entity move onto it, ent
 
 #### hook (`workspaces/hook`)
 
-- [record-39][low] Open what is attached after a host's bootstrap hook in the remaining hosts (built
-  for `RecordStoreHost` and `SqlHost`, 2026-12-23: the pool tells the host of a late attach, the
-  host registers it with `connections` and its health check, `connectLate` fails the start on a
-  failing open, the shutdown closes it): the broker host of broker-mono (its listeners and
-  producers of a late broker are prepared only in that hook too) and the virtual layers of sql-mono
-  (a Kysely or knex instance attached after its host resolved fails with `not-resolved`). Then a
-  helper in `@leyyo/core`'s data source pools so the hosts share it, and playbook-mono's hook
-  server drops its own connect (it needs a static `import '@leyyo/sql'` for that).
+- [record-39][low] Open what is attached after a host's bootstrap hook in the remaining places (built
+  for the record, SQL, cache, document and search hosts, 2026-12-23: the pool tells the host of a
+  late attach, the host registers it with `connections` and its health check, `connectLate` fails
+  the start on a failing open, the shutdown closes it): the broker host of broker-mono (its
+  listeners and producers of a late broker are prepared only in that hook too), the virtual layers
+  of sql-mono (a Kysely or knex instance attached after its host resolved fails with
+  `not-resolved`) and the migrate hosts of document and search (a late source gets no migrations
+  in that start). Then a helper in `@leyyo/core`'s data source pools so the hosts share it, and
+  playbook-mono's hook server drops its own connect (it needs a static `import '@leyyo/sql'`).
 
 #### With the modules of later areas, at the end of the leyyo work (user, 2026-11-20)
 
