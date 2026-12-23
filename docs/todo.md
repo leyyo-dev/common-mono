@@ -222,16 +222,13 @@ See `docs/security-review-2026-11.md`.
     and 9.5 KiB of it is the `info` "handler finished" line of every refused call (log-66; to
     decide), the rest the stack capture, `paramTool.build` / `flatten`, `toErrorResult` and the
     masking of the error reply. Next: run the soak (nvl-66) again on the new builds.
-- [common-2084][mid] Run `npm run build && npm run test:dist` in every repository that has the
-  script (54 of them) and fix what is red, before its next publish. Since `@leyyo/cli-runner`
-  2.0.102 (2026-12-23) `leyyo publish` runs `test:dist` after the build and publishes nothing when
-  it fails; it ran nowhere before, so a repository may be red unnoticed.
-  - Green so far: common-mono, cli-mono, server-mono, entity-mono (published with the step).
-  - The usual cause is a test that imports an internal source module beside the built package (two
-    copies: `Decorator … is already defined`, or a spy or a read on the copy the package never
-    uses). Such a test is `test.skipIf(IS_DIST)` and loads the module with `await import(...)`
-    (`CONTRIBUTING.md` of common-mono and server-mono); a repository without `LEYYO_TEST_MODE` in
-    its `vitest.shared.ts` gets it first.
+- [common-2084][mid] Run `npm run build && npm run test:dist` in graphql-mono and fix what is red:
+  the only repository of the sweep of 2026-12-23 not checked (it had uncommitted changes of the
+  developer). `leyyo publish` runs `test:dist` after the build since `@leyyo/cli-runner` 2.0.102
+  and publishes nothing when it fails; the other 53 repositories pass. A test of an internal
+  module is `test.skipIf(IS_DIST)` with `await import(...)` (`CONTRIBUTING.md` of each repository).
+  - Not run on Oracle: the `servers.test.ts` of protect-mono (sql), scheduler-mono (records) and
+    file-mono (chunked-records), changed in the sweep; they pass on PostgreSQL, MySQL and SQL Server.
   - Level by proposal (2026-12-23).
 
 ### app
@@ -770,7 +767,6 @@ The NestJS comparison repository leyyo-dev/nest-vs-leyyo-mono (private until ley
 - [nvl-75][mid] Measure the first minute on a function-shaped machine (the user, 2026-11-27, through the vs-nestjs session: "yada ilk 1 dk, çünkü serverless'te önemli olan o"). The developer machine is measured (2026-12-10, `workspaces/first-minute` of nest-vs-leyyo-mono, `results/first-minute-2026-12-10.json`); left: the same command in a container with one vCPU and 512 MB, then 1024 MB (`docker run --cpus=1 --memory=512m ...`, `--suffix linux-512m`; the README of the topic has the command), about 80 minutes each or more, and its tables in the README and on the site. Lambda's own init and snapshotting are not measured unless a real Lambda can run.
 - [nvl-6][mid] A fourth round of scenarios for the advantages only asserted today (the user, 2026-11-27: mid, the user's "hepsine mid yaz" through the vs-nestjs session, 2026-11-27, to be set later; from the NestJS comparison, `~/.claude/orgs/leyyo/notes/nestjs-advantages-2026-11-27.md` and `nestjs-complaints-2026-11-26.md`): duplicate framework copies (`packageGuard` against two `@nestjs/core`); translated validation messages; the raw body next to the parsed JSON for a webhook signature; config validation reporting every error at once, and config apart from `process.env` in tests; the size of a test's setup (override one provider); `forRoot`/`forRootAsync` against the provider chain; an `APP_GUARD` in a feature module turning global; WS and SSE listener cleanup; a remote error revived as its class across services (Nest: a plain `HttpException` or axios error). Nest as its docs say, real processes, every disproved claim reported. Overlaps nvl-35 (two services, one using the other's SDK).
 - [nvl-7][acc] Turn on the CI of the scenarios (the schedule and push triggers commented out in `.github/workflows/scenarios.yml`) once the leyyo packages are on a registry GitHub Actions can reach (the user, 2026-11-27: mid, the user's "hepsine mid yaz" through the vs-nestjs session, 2026-11-27, to be set later; from the NestJS comparison, `~/.claude/orgs/leyyo/notes/nestjs-advantages-2026-11-27.md` and `nestjs-complaints-2026-11-26.md`). (the user, 2026-12-02: acc, needs an npm publish)
-- [nvl-822][low] Measure Kafka partitions handled at once (proposed by the vs-nestjs session, 2026-12-03, from the nvl-8 re-run: the rows A22 to A24 of `workspaces/messaging` use one key on one partition, so nothing measures broker-8's partition reader): a failing message that retries on one partition and a good one on another, is the good one handled while the first still retries, and does the order within each partition hold; Nest as documented (`@nestjs/microservices` on kafkajs) plus the usual community row; real processes on `ly-kafka-test`, a new test id.
 
 ### orm
 
@@ -1022,6 +1018,12 @@ Postponed on 2026-11-06 while designing (see `design.md`).
 - [scheduler-10][low] **Hooks: `request` of a transport** (2026-11-08, `design.md` sections 7 and 8): the
   commands come only through `consume`; `request` is not used (no command needs an answer back
   yet).
+- [scheduler-375][low] Find why one of two schedulers that open at once on SQL Server is rejected
+  now and then: `scheduler-t293` on mssql failed once in a full run of
+  `workspaces/records/test/servers.test.ts` (2026-12-23) and passed 6 of 6 alone, on the test files
+  before and after that day's change. PostgreSQL and MySQL passed every time. The race is in the
+  creation of the collections and indexes, so the record SQL store of SQL Server is the place to
+  look, and its siblings in the same round. Level by proposal (2026-12-23).
 
 ### search
 
