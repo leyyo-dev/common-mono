@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.270 (2026-12-23)
+
+attach watch: observers are told of an attach after the listeners accepted it (record-39)
+
 ## 2.0.269 (2026-12-23)
 
 core: createAttachWatch, one watch for what is attached late; every data source pool owns one (record-39)

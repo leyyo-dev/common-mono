@@ -42,6 +42,9 @@ class Work {
 const refusal = (item: FakeItem): DeveloperError =>
   new DeveloperError('leyyo.fake.late', 'Attached after the host mounted', { name: item.name });
 
+/** The key of an error an observer failed with. */
+const codeOf = (e: unknown): string => (e instanceof DeveloperError ? e.code : 'other');
+
 describe('createAttachWatch', () => {
   test('[common-t2061] tells every listener of an attached item in the order they began to watch, the same function once, and nobody without a listener', () => {
     const watch: AttachWatch<FakeItem> = createAttachWatch<FakeItem>();
@@ -253,5 +256,140 @@ describe('createAttachWatch', () => {
       'host:refused',
       'onAdd:again',
     ]);
+  });
+  // The ids sql-t457 … sql-t459 come from the sql block (record-39): the brief of this work
+  // reserved one run of ids for its tests in every repository, as the flow ids of a saga test.
+  test('[sql-t457] an observer is told once every listener took the item, in the order they began to observe, the same function once, and never of an item a listener refused', () => {
+    const watch: AttachWatch<FakeItem> = createAttachWatch<FakeItem>();
+    const told: string[] = [];
+    const reported: unknown[] = [];
+    const report = (e: unknown): void => {
+      reported.push(e);
+    };
+    const warn = (item: FakeItem): void => {
+      told.push(`warn:${item.name}`);
+    };
+    const count = (item: FakeItem): void => {
+      told.push(`count:${item.name}`);
+    };
+    // Before any listener: an observer is told all the same, there is nobody to wait for.
+    watch.observe(warn, report);
+    watch.added({ name: 'alone' });
+    watch.observe(count, report);
+    watch.observe(warn, report);
+    watch.watch((item) => {
+      told.push(`host:${item.name}`);
+      if (item.name === 'refused') {
+        throw refusal(item);
+      }
+    });
+    watch.watch((item) => {
+      told.push(`second-host:${item.name}`);
+    });
+    watch.added({ name: 'main' });
+    assert.throws(
+      () => {
+        watch.added({ name: 'refused' });
+      },
+      testMatch.error({ code: 'leyyo.fake.late' }),
+    );
+    assert.deepEqual(told, [
+      'warn:alone',
+      'host:main',
+      'second-host:main',
+      'warn:main',
+      'count:main',
+      'host:refused',
+    ]);
+    assert.deepEqual(reported, []);
+  });
+
+  test('[sql-t458] what an observer throws or rejects with goes to its own report: the attach stays, the observers after it are told, and a failing report stops nothing', async () => {
+    const told: string[] = [];
+    const reported: string[] = [];
+    const pool = dataSourcePools.create<FakeItem>({
+      errors: {
+        notFound: (name) => new DeveloperError('leyyo.fake.not-found', 'None', { name }),
+        duplicateName: (item) =>
+          new DeveloperError('leyyo.fake.duplicate-name', 'Twice', { name: item.name }),
+      },
+    });
+    const watch = pool.$leyyo.watch;
+    const work = new Work();
+    watch.begin();
+    watch.watch((item) => {
+      told.push(`host:${item.name}`);
+      watch.late(work.promise, () => undefined);
+    });
+    watch.observe(
+      (item) => {
+        throw refusal(item);
+      },
+      (e) => {
+        reported.push(`thrown:${codeOf(e)}`);
+      },
+    );
+    watch.observe(
+      async (item) => {
+        await Promise.resolve();
+        throw refusal(item);
+      },
+      (e) => {
+        reported.push(`rejected:${codeOf(e)}`);
+      },
+    );
+    watch.observe(
+      (item) => {
+        throw refusal(item);
+      },
+      () => {
+        throw new DeveloperError('leyyo.fake.report', 'The report failed');
+      },
+    );
+    watch.observe(
+      (item) => {
+        told.push(`last:${item.name}`);
+      },
+      () => undefined,
+    );
+    pool.$leyyo.add({}, { name: 'reports' });
+    assert.equal(pool.find('reports')?.name, 'reports');
+    assert.deepEqual(told, ['host:reports', 'last:reports']);
+    assert.deepEqual(reported, ['thrown:leyyo.fake.late']);
+    await testTool.until(() => reported.length === 2);
+    assert.deepEqual(reported, ['thrown:leyyo.fake.late', 'rejected:leyyo.fake.late']);
+    // The contract of the host is untouched: its late work is still the start's to wait for.
+    assert.equal(watch.isStarting, true);
+    work.pass();
+    await watch.settle();
+    assert.equal(watch.pending(), undefined);
+  });
+
+  test('[sql-t459] unwatch ends the watch of one observer and leaves the listeners; without a listener, and at the reset, the observers end too', async () => {
+    const watch = createAttachWatch<FakeItem>('leyyo.fake.observed-watch');
+    const told: string[] = [];
+    const host = (item: FakeItem): void => {
+      told.push(`host:${item.name}`);
+    };
+    const warn = (item: FakeItem): void => {
+      told.push(`warn:${item.name}`);
+    };
+    const count = (item: FakeItem): void => {
+      told.push(`count:${item.name}`);
+    };
+    watch.watch(host);
+    watch.observe(warn, () => undefined);
+    watch.observe(count, () => undefined);
+    watch.unwatch(warn);
+    watch.added({ name: 'one' });
+    assert.deepEqual(told, ['host:one', 'count:one']);
+    // The one host of an area stops: nobody is told of what is attached after it.
+    watch.unwatch();
+    watch.added({ name: 'two' });
+    assert.deepEqual(told, ['host:one', 'count:one']);
+    watch.observe(warn, () => undefined);
+    await testResets.$testRun();
+    watch.added({ name: 'three' });
+    assert.deepEqual(told, ['host:one', 'count:one']);
   });
 });

@@ -3238,5 +3238,8 @@ later hook of the start. A host that cannot serve a late one throws from its lis
 **Why this shape.** Only the part that was the same everywhere is shared: who is told, what the
 start still waits for, what is still running. What "joining" means differs per area (open, mount,
 listen, refuse) and stays in the host, with its own error texts. Several listeners are allowed so
-a second package can warn beside the host; a listener that throws refuses for everyone after it.
+a host per format can watch; a listener that throws refuses for everyone after it. A package that
+only looks (the migrate host of an area, which warns that a source attached while the application
+runs got no migrations and no seeds) observes instead: `observe(listener, report)` is told after
+the listeners took the item, and what it throws is reported, never a refusal (2026-12-23).
 Decided by proposal of the session that works the todo, not by the user yet.

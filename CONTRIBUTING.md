@@ -247,8 +247,8 @@ at its version in `HEAD` or moves the version of a package that did not change.
   after the start.
 - Several listeners, the same function once: the single-listener copies replaced their listener on
   a second `watch`; a host keeps its listener in a field (`private readonly _startLate = ...`), so a
-  second start of the same host still counts once, and a second package may watch beside it (the
-  warning of the migrate hosts, the second sub-item of record-39).
+  second start of the same host still counts once, and a second host may watch beside it (a
+  package that only looks observes instead, see "Observers beside the listeners" below).
 - `late` takes the host's `report` instead of returning whether it collected: the branch "during
   the start keep it, after it log it" was the same eleven lines in every host.
 - `settle(isLast)` ends the start in a `finally`, as the copies did. The four messaging hosts
@@ -259,3 +259,23 @@ at its version in `HEAD` or moves the version of a package that did not change.
   in a later round, each deleting its `attach-watch.ts`.
 - The migrate hosts keep their diff of the pool's list (README, "An area is told of every
   attach"): they work in passes of the start, not when something is attached.
+- Observers beside the listeners (2026-12-23, record-39, its first sub-item; decided by proposal,
+  by the session that works the todo, not by the user yet): `observe(listener, report)`. `watch`
+  already took several listeners, but every one of them may refuse (what it throws fails the
+  `attach()` and stops the listeners after it), which is the contract of the host that opens the
+  source and must not belong to a package that only looks. So the second kind got its own method
+  instead of a flag on `watch`: an observer is told after every listener took the item (never of
+  a refused one), what it throws or its promise rejects with goes to the `report` it gave (as
+  `late(work, report)` does; a failing report is swallowed), the attach stays and the observers
+  after it are told. `watch`, `added` for listeners, `late`, `settle`, `pending` are unchanged, so
+  the adopters (sql, cache, document, search, record, pub/sub, queue, broker, mqtt and the
+  provider areas) compile and behave as before. `unwatch(listener)` ends a listener or an
+  observer; `unwatch()` and `$testReset()` end the observers too: the host's stop ends the area's
+  late path, and an observer starts again with its host (`observe` in its bootstrap hook), so a
+  source attached after the shutdown is told to nobody. The migrate hosts of sql, document and
+  search observe to warn of a source attached while the application runs
+  (`leyyo.<area>.migrate.late-source`); they still work in passes during the start.
+- The tests of `observe` carry ids of the sql block (sql-t457 … sql-t459, in
+  `workspaces/core/test/attach-watch.test.ts`): the brief of that work reserved one run of ids
+  (sql-t457 … sql-t462) for its tests in every repository it touched, as the flow ids of a saga
+  test before.

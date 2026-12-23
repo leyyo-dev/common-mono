@@ -17,15 +17,24 @@ export interface AttachWatch<T> {
    */
   watch(listener: (item: T) => void): void;
   /**
-   * Ends the watch of `listener`; its host as it stops. Without one it ends every watch and
-   * forgets the late work, for the one host of an area.
+   * Adds who is told of an attached item once every listener of `watch` took it, in the order
+   * they began to observe; the same function twice counts once (its first `report` stays). For a
+   * package beside the host that neither opens nor refuses what is attached (the migrate host of
+   * an area, which warns of a source attached while the application runs). An observer is not
+   * told of an item a listener refused. What it throws, or the promise it returns rejects with,
+   * goes to `report`: the attach stays, and the observers after it are told.
    */
-  unwatch(listener?: (item: T) => void): void;
+  observe(listener: (item: T) => void | Promise<void>, report: (e: unknown) => void): void;
   /**
-   * Tells the listeners of an attached item, in the order they began to watch; the area calls it
-   * (`onAdd`, `onAttach`). Nothing without a listener. What a listener throws is thrown on, to the
-   * caller of `attach()`, and the listeners after it are not told: a host refuses a late attach
-   * this way.
+   * Ends the watch of `listener`, a listener or an observer; its host as it stops. Without one it
+   * ends every watch, the observers too, and forgets the late work, for the one host of an area.
+   */
+  unwatch(listener?: (item: T) => void | Promise<void>): void;
+  /**
+   * Tells the listeners of an attached item, in the order they began to watch, then the
+   * observers; the area calls it (`onAdd`, `onAttach`). Nothing without any. What a listener
+   * throws is thrown on, to the caller of `attach()`, and the listeners after it and the
+   * observers are not told: a host refuses a late attach this way. An observer never does.
    */
   added(item: T): void;
   /** A start begins: the late work of an earlier one is forgotten, and `late` collects again. */
@@ -52,12 +61,19 @@ export interface AttachWatch<T> {
    * that needs the late listen, a shutdown that would close in the middle of it.
    */
   pending(): Promise<void> | undefined;
-  /** Ends every watch and the start, and forgets the late work. Only for tests. */
+  /** Ends every watch, the observers too, and the start, and forgets the late work. Only for tests. */
   $testReset(): void;
+}
+
+/** Who is told after the listeners, with where its failure goes. */
+interface AttachObserver<T> {
+  readonly listener: (item: T) => void | Promise<void>;
+  readonly report: (e: unknown) => void;
 }
 
 class AttachWatchImpl<T> implements AttachWatch<T> {
   private _listeners: ((item: T) => void)[] = [];
+  private _observers: AttachObserver<T>[] = [];
   /** The late work of the start, not waited for yet. */
   private _late: Promise<unknown>[] = [];
   /** The late work that has not ended, each resolved at its end. */
@@ -74,12 +90,20 @@ class AttachWatchImpl<T> implements AttachWatch<T> {
     }
   }
 
-  unwatch(listener?: (item: T) => void): void {
+  observe(listener: (item: T) => void | Promise<void>, report: (e: unknown) => void): void {
+    if (!this._observers.some((o) => o.listener === listener)) {
+      this._observers.push({ listener, report });
+    }
+  }
+
+  unwatch(listener?: (item: T) => void | Promise<void>): void {
     if (listener !== undefined) {
       this._listeners = this._listeners.filter((l) => l !== listener);
+      this._observers = this._observers.filter((o) => o.listener !== listener);
       return;
     }
     this._listeners = [];
+    this._observers = [];
     this._late = [];
     this._running.clear();
   }
@@ -88,6 +112,30 @@ class AttachWatchImpl<T> implements AttachWatch<T> {
     // A copy: a listener that ends its watch while it is told does not skip the next one.
     for (const listener of [...this._listeners]) {
       listener(item);
+    }
+    // Every listener took it: the attach stands, whatever an observer does with the news.
+    for (const observer of [...this._observers]) {
+      this._tell(observer, item);
+    }
+  }
+
+  /** Tells one observer; what it throws or rejects with goes to its `report`, never further. */
+  private _tell(observer: AttachObserver<T>, item: T): void {
+    const report = (e: unknown): void => {
+      try {
+        observer.report(e);
+      } catch {
+        // A failing report has nowhere to go; the attach and the other observers go on.
+      }
+    };
+    try {
+      // The promise of an async observer is read here, so it is never unhandled.
+      const told = observer.listener(item);
+      if (told instanceof Promise) {
+        told.catch(report);
+      }
+    } catch (e) {
+      report(e);
     }
   }
 
