@@ -575,6 +575,12 @@ Error reporting to outside trackers (leyyo/error-mono; the error classes stay in
 
 - [file-236][mid] Lower the CPU of a chunked upload (vs-nestjs list of 2026-12-10, nest-vs-leyyo-mono 10021fe, core 2.0.175, server 2.0.86): 2.6 s / 5.4 s against tus 474 / 923 ms, about 81–84 ms of CPU a chunk against 16; a small request while chunking waits 7–8 ms against 2.
   - Profile of 2026-12-13 (12 chunks of 8 MiB, the large-upload sample): the bytes were hashed three times, the chunk's SHA-256 (the repeat check, about 3 ms a chunk), the part's MD5 (`writePart`, about 12 ms) and the MD5 of the whole object again at the completion (`writeObject`, about 11 ms). Cut (bucket-fs, bucket-t323): the completed object takes S3's multipart etag from the parts' MD5s, so the second MD5 is gone. Left: vs-nestjs to re-measure against tus.
+  - 2026-12-23, measured again by the comparison (old lock: core 2.0.236, server 2.0.112,
+    file-chunked 0.2.22; load 7–8 on 16 cores, medians of 3): Leyyo 2.0 / 3.8 s for 500 / 1000 MB
+    with 3.7 / 7.3 s of CPU, so 61–62 ms of CPU per 8 MiB chunk (was 81–84), peak RSS 349 / 379
+    MiB, a small request waits 7–8 ms; tus 434 / 797 ms, 14 ms per chunk, RSS 379 / 399 MiB, waits
+    1–2 ms. The time is 4.6–4.8 times tus (was 5.5–5.8), the CPU 4.3 times (was 5.2), RSS equal or
+    under. Left: about 47 ms of CPU per chunk above tus.
 
 #### Impala products (user, 2026-12-03)
 
