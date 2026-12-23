@@ -964,6 +964,11 @@ attached like a data source, several by name; queue and entity move onto it, ent
     the same turn as the late attach of an uploader does not wait for the opening; a
     `@ChunkedUpload` / `@DirectUpload` class loaded while the application runs gets no start
     check.
+  - Defect (found 2026-12-24): the warning of a late source throws `leyyo.core.warning.invalid-key`
+    instead of being logged, because core takes only dot-case warning keys and `late-source` is
+    kebab: rename `leyyo.<area>.<...>.late-source` in columnar, document, entity (schema), graphdb,
+    search, sql, timeseries, vector and widecolumn, with a test in each that logs it for real (the
+    present ones only look at a spy).
   - Opened as it is attached since
     2026-12-23 (fakes and memory stores only): lock (`LockHost.startLate`), protect-sql
     (`SqlKeyStoreHost.prepareLate`), delayed (a `main` attached after a start that found nothing),
@@ -998,11 +1003,12 @@ attached like a data source, several by name; queue and entity move onto it, ent
     record-mono and make `record-t61` strict; Couchbase, Cosmos DB and CouchDB were not run for it
     (Cosmos: a container with a composite index `(path DESC, k ASC)` needs `(path ASC, k ASC)`
     instead); DynamoDB orders nothing in the table.
-  - To decide: `ensureIndex` of MongoDB and Couchbase makes no index that ends with the key (`_id`,
-    `META().id`), so an ordered page on a declared index still sorts in both directions (with
-    `{..., _id: 1}` a descending page is `IXSCAN backward`, 60 keys read instead of 400, no
-    `SORT`): whether `ensureIndex` adds the key, and what happens to an existing index of that
-    name.
+  - To confirm (by proposal, 2026-12-24; document-mono design section 13): `ensureIndex` of MongoDB
+    and Couchbase ends a plain or partial index with the key. An older index of that name is kept
+    and named in the warning `leyyo.document.keyless.index`; drop it in a maintenance window and
+    run `ensureIndex` again. MongoDB pages need no sort in both directions, Couchbase only
+    ascending (it reads no index backward). Left: `DocumentIndex` has no direction, so an index for
+    descending pages on Couchbase is made natively: whether to add one.
   - Strings sort by their first 250 characters (MySQL, SQL Server) or 1000 bytes (Oracle). Oracle
     picks an index only with histograms on its hidden columns, and its drift check does not compare
     paths.
