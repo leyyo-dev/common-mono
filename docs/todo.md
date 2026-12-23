@@ -239,12 +239,11 @@ See `docs/security-review-2026-11.md`.
   `config-gcp`, `config-azure`; `@leyyo/app-analytics` with PostHog, Segment, Mixpanel, Amplitude
   (PostHog's self-host is a stack too heavy for the catalog). OpenBao should run the Vault suite
   unchanged; not run.
-- [app-275][low] Follow-ups of the Vault run (2026-12-23): the fakes of `config-aws`, `config-gcp` and
-  `config-azure` answer a missing secret as an empty success, while the real SDKs throw, so their
-  not-found, denied and unreachable paths are untested; `app-t165` (otel, a collector at
-  `127.0.0.1:9`) hangs for 186 s in a clean environment (`env -i`) and passes in a normal one,
-  and `app-t92` (hub) times out beside it; decide whether a `#field` that is a number (`port:
-5432`, as AWS RDS secrets have) is taken as text instead of `SecretFormatError`.
+- [app-275][low] Decide two points of the secret stores (found by the Vault run and the rewritten cloud
+  fakes, 2026-12-23): whether a `#field` that is a number (`port: 5432`, as AWS RDS secrets have)
+  is taken as text instead of `SecretFormatError`; and whether `GoogleSecretStore` gets a
+  `timeoutMs` option, since google-gax retries an unreachable service for 60 s by default and holds
+  the start that long (only the application's own `clientConfig` bounds it today).
 
 ### broker
 
@@ -907,7 +906,6 @@ attached like a data source, several by name; queue and entity move onto it, ent
   2026-12-23 for the record, SQL, cache, document, search, broker, pub/sub, queue and MQTT client
   hosts, the embedded MQTT broker and the provider areas `ws`, `grpc-server` (a late one joins), `api-doc` and `http-server` (a late one is refused by name), the Kysely and knex layers and the migrate hosts of sql, document and search; the ten data source hosts share `createAttachWatch` of `@leyyo/core` 2.0.269: the pool tells the host of a late attach, the host registers it with `connections` and
   its health check, `connectLate` fails the start on a failing open, the shutdown closes it):
-  - playbook-mono's hook server drops its own connect (it needs a static `import '@leyyo/sql'`).
   - A source attached while the application runs gets no migrations and no seeds, silently (the
     application calls `migrate` itself): log a warning, which needs the base attach-watch to take
     a second listener. A layer attached before its source in a later hook keeps a connection of
