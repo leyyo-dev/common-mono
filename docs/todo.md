@@ -269,11 +269,6 @@ See `docs/security-review-2026-11.md`.
   `broker.publish` payload against the declared DTO; a run against Confluent's own registry and
   against a registry with authentication (verified on Apicurio 3.4 without authentication only).
 
-- [broker-543][low] Real-server failures of broker-mono (first recording run, 2026-12-23): `broker-t245`
-  hard-codes RabbitMQ's management port 15672 (the catalog maps it to 45672, `ECONNREFUSED`); on
-  Redpanda v26.2.7 `broker-t428` fails with `KafkaJSDeleteGroupsError` (it passes on Apache Kafka
-  4.1.0).
-
 #### Stores (the user, 2026-12-07)
 
 ### bucket
@@ -925,8 +920,7 @@ attached like a data source, several by name; queue and entity move onto it, ent
   hosts, the embedded MQTT broker and the provider areas `ws`, `grpc-server` (a late one joins), `api-doc` and `http-server` (a late one is refused by name), the Kysely and knex layers and the migrate hosts of sql, document and search: the pool tells the host of a late attach, the host registers it with `connections` and
   its health check, `connectLate` fails the start on a failing open, the shutdown closes it):
   - Move the last three copies to `createAttachWatch` of `@leyyo/core` 2.0.269 (sql, cache,
-    document, search, record, pub/sub and queue use it since 2026-12-23): broker-mono and
-    mqtt-mono (client host and embedded broker), with the fix pub/sub and queue got: a leftover
+    document, search, record, pub/sub and queue use it since 2026-12-23): mqtt-mono (client host and embedded broker; broker-mono is done), with the fix pub/sub and queue got: a leftover
     source that `_assertAttached` attaches at the end of the start is awaited and fails the start.
     The provider areas (`ws`, `grpc-server`, `api-doc`, `http-server`) keep their own small watch.
   - playbook-mono's hook server drops its own connect (it needs a static `import '@leyyo/sql'`).
