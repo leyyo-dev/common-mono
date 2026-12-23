@@ -702,12 +702,13 @@ A new monorepo, leyyo/lock-mono (the user, 2026-12-02): one lease and fence for 
   services, so it waits for a need.
 - [mqtt-4][np] **Broker on MQTT 5**: Aedes speaks MQTT 3.1 and 3.1.1 only; when it supports MQTT 5, the
   in-process tests cover the headers too.
-- [mqtt-324][low] Finish the clustered embedded broker (`@leyyo/mqtt-aedes-redis`, built 2026-12-23 on
-  `@leyyo/cache-ioredis`, tried on one Redis): a health check for its three Redis connections (a
-  loss is only logged), a run on Redis Cluster and Sentinel (refused today,
-  `leyyo.mqtt.aedes-redis.topology`), and a test of what fails while Redis is away. Retained
-  messages, sessions and wills live only in Redis; whether Leyyo offers a durable persistence of
-  its own is the user's to decide.
+- [mqtt-324][low] Decide for the clustered embedded broker (`@leyyo/mqtt-aedes-redis`; its health check
+  and its outage behaviour are built and tested, 2026-12-23): whether Leyyo offers a durable
+  persistence of its own beside Redis; whether a broker that lost Redis makes the pod not ready
+  (today the check is non-critical: `DEGRADED`); and Sentinel, which is allowed but was never run
+  (the catalog of leyyo/docker-compose has no Sentinel entry: add one and test, or refuse it until
+  then). Redis Cluster stays refused: retained messages for a wildcard filter are not found, since
+  the persistence scans each primary with a client the key prefix does not reach.
 
 - [mqtt-6][nth] **A connection inside the broker**: services in the same process as the broker connect
   over TCP today; a driver on the broker's own `publish` / `subscribe` would skip the socket.
