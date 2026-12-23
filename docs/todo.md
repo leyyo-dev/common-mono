@@ -649,8 +649,7 @@ The open work of leyyo/history-mono; the decisions are in `design.md`.
   `afterRecover` hooks. Soft delete stays: marking, the read filters and indexes, `purgeTrash` and
   its loops, mark and cascade. By proposal, to confirm: `record-trashed` and `record-removed`
   carry the record's values for a reader that asks for them (`hasValues`), so a product can keep
-  what was deleted; the `trashes` collection stays only as far as `purgeTrash` pages by it; the
-  wait before the purge stays a setting.
+  what was deleted; the `trashes` collection stays only as far as `purgeTrash` pages by it; the wait before the purge is short by default (the user, 2026-12-23: "1-5 minutes, it need not be long"; 5 minutes by proposal) and stays a setting.
 
 - [history-44][low] history-mono leaves leyyo (the user, 2026-12-23, rule `prd.11`): the history
   service, its store and its reader are the product's. A copy of the repository was handed over

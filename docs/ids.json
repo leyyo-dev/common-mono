@@ -9,11 +9,11 @@
   "columnar": 263,
   "common": 2069,
   "cqrs": 71,
-  "delayed": 128,
+  "delayed": 131,
   "doc": 252,
   "document": 329,
   "email": 312,
-  "entity": 1051,
+  "entity": 1063,
   "error": 73,
   "file": 269,
   "flow": 294,
@@ -57,6 +57,6 @@
   "util": 207,
   "vector": 250,
   "webhook": 175,
-  "websocket": 227,
+  "websocket": 230,
   "widecolumn": 194
 }
