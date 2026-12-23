@@ -321,13 +321,13 @@ See `common-mono/docs/security-review-2026-11.md`.
 
 ### cli
 
+- [cli-862][low] Prove `@Command` and `@Lazy({ unit })` end to end (built 2026-12-23, core 2.0.267, cli
+  2.0.150; cli-mono's tests are static): in an application made by `leyyo new`, compile and run the
+  file and the test `leyyo g command` writes, run `node dist/main.js <command>`, and load a
+  `leyyo.lazy.gen.ts` that holds `unit:` records.
 - [cli-861][low] Check that `leyyo gen` reads the format aliases and tags of a country package
   (`@leyyo/rule-tr/types`, built 2026-12-23 with rule-10), not only those of `@leyyo/rule-types`; make
   it read them when it does not.
-- [cli-1][low] Generate the hand-written units (`defineUnit`) of `@leyyo/build` from the manifest too
-  (user, 2026-11-06); a `@Lazy()` class already gets its unit from `leyyo gen`'s
-  `leyyo.lazy.gen.ts` (common-1475, 2026-11-27).
-  - Decided (the user, 2026-12-23): `@Lazy({ unit: 'RentalsUnit' })` groups classes and `leyyo gen` writes one `defineUnit` per name into `leyyo.lazy.gen.ts`; without the option nothing changes.
 
 - [cli-2][nth] Port what is left of the legacy `@leyyo/leyyo-cli`: the package.json rule engine
   (`apply`; the rules and their sessions do it now), `init`, `assets` (`copy-assets.cjs`), `minify`
@@ -371,11 +371,6 @@ See `common-mono/docs/security-review-2026-11.md`.
 #### From the card check against NestJS 12.5 (user, 2026-11-20)
 
 #### From the NestJS comparison (user, 2026-11-22)
-
-- [cli-31][low] Let applications write CLI commands on the DI container (a command stereotype with
-  typed options from a DTO, run as `node dist/main.js <command>`), as nest-commander does; the
-  arguments of `leyyo` itself are parsed by hand (`workspaces/base/src/commands.ts` near 1144).
-  - Decided (the user, 2026-12-23): in core, `@Command({ name, description, options: Dto })` resolved from the container and registered as a task, argv cast through the DTO; cli-mono then adds `leyyo g command` and the manifest listing.
 
 #### AI-assisted development (user, 2026-11-22)
 
@@ -805,8 +800,6 @@ attached like a data source, several by name; queue and entity move onto it, ent
 - [payment-12][low] Add subscriptions and billing (the scope of Laravel Cashier): Stripe Billing, Paddle
   Billing, Mollie subscriptions, and the billing services Chargebee, Recurly, Zuora, Maxio,
   Lago, Orb and Polar (plans, trials, coupons, invoices, dunning), as an area of its own.
-- [payment-13][low] Add payouts (Stripe payouts, PayPal Payouts, Adyen transfers, Razorpay X).
-  - Decided (the user, 2026-12-23): third parties only (PayPal Payouts, Razorpay X), in a package of its own; settling the own balance (Stripe payouts) is left out.
 
 - [payment-14][low] Add marketplaces and split payments (Stripe Connect, Adyen for Platforms, PayPal
   partner payments, Mangopay, Craftgate and iyzico sub-merchants).
@@ -831,11 +824,6 @@ attached like a data source, several by name; queue and entity move onto it, ent
   events of payments to every account (`lines` built 2026-12-18).
   - Note 2026-12-19: Mollie's page lists the `payment.*` events as supported on all accounts but still
     recommends classic webhooks for payments; look at a live Dashboard before dropping the path.
-- [payment-22][low] `@leyyo/payment-braintree`: one connection for several merchant accounts (a map from
-  the currency to `merchantAccountId`; the config shape is the user's), and the mapping of
-  `transaction_settled`, `transaction_settlement_declined` and `transaction_disbursed` (`verify`
-  built 2026-12-18).
-  - Decided (the user, 2026-12-23): `merchantAccounts: { EUR: 'id', USD: 'id' }`, env `PAYMENT_BRAINTREE_MERCHANT_ACCOUNTS=EUR:id,USD:id`, `currency` + `merchantAccountId` stay the default pair, a currency outside the map is refused.
 
 - [payment-23][acc] `@leyyo/payment-razorpay`: Orders with a `client` action for `checkout.js`, and its S2S
   payment APIs if they open without Razorpay's approval; check three-decimal currencies (KWD, BHD,
@@ -1007,19 +995,6 @@ at startup, also written to `.TODO.md` on a developer machine.
 
 #### From the audit (user, 2026-11-16)
 
-- [server-28][low] Let the GCP functions take the trace through `@leyyo/app-otel` / the core propagation
-  instead of parsing `traceparent` themselves (`workspaces/gcp/src/functions.ts`, y:inf).
-  - Looked at 2026-12-16: the provider reads the trace id only to use it as the correlation id of a
-    call that has none (`correlateTraceId`), before a context exists. Core cannot answer that today:
-    `tracing.extract` keeps an opaque parent in the running context and `CallTracer` has no way to
-    name its ids, nothing works without a tracer plugged in, and the W3C propagator of
-    `@leyyo/app-otel` does not read `X-Cloud-Trace-Context`. Needs first: `tracing.idsOf(headers)`
-    in core (with `CallTracer.idsOf`), and a decision whether the correlation by trace id stays
-    without `@leyyo/app-otel` (then the two patterns stay here as the fallback).
-  - Built 2026-12-19: `tracing.idsOf(headers)` with the optional `CallTracer.idsOf` in core, and the
-    GCP provider asks it first (server-t653). `@leyyo/app-otel` implements `idsOf` with the global propagator (2026-12-19). Left: decide
-    whether the W3C `traceparent` parse moves into core as the no-tracer fallback (proposed) or
-    correlation by trace id needs app-otel.
 - [server-34][low] Finish the **platform catalog** in the CLI (`@leyyo/platform` with `platformCatalog`,
   the presets `@leyyo/platform/fly`, `/heroku`, `/railway`, `/render` and the start warning
   `leyyo.platform.preset.missing` are done, 2026-12-17): `leyyo doctor` runs the same check from
