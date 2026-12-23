@@ -694,9 +694,15 @@ maxDepth, where })`, `hasPath(from, to, { types, maxDepth })`, `ancestors` / `de
     Firestore, DynamoDB or CouchDB; MongoDB's server write conflict (code 112) that outlives the
     driver's `withTransaction` is unmapped (`@leyyo/document-mongodb` would map it to
     `DocumentConflictError`).
-  - entity-mono on DynamoDB Local: four graphql tests fail with a duplicate `graphql` realm (t439,
-    t444, t452, t842; also without the abort work) and `upgrade.test.ts` times out; find whether
-    the lock update to `@leyyo/record` 0.1.19 brought it.
+  - On DynamoDB a new index settles 65 s before its fill, one after the other
+    (`@leyyo/document-dynamodb` since `ensureIndex`; 4 indexes took 260 s on empty tables), so a
+    first start or schema task with about ten new indexes should reach the 10 minutes of
+    `EntitySchemaHost` (from the code and the timing, not run). In document-mono: create the
+    indexes of a table in turn, let their settle waits overlap and fill once; in record-mono a
+    store capability for concurrent `ensureIndex`; then `entitySchema.apply()` uses it.
+  - `vitestConditions.of` of `@leyyo/test` drops `module` without adding `module-sync`, so a test
+    can load two copies of `graphql` (fixed in entity-mono's own setup, 2026-12-24): fix it in
+    test-mono; about 25 repos use it.
   - Couchbase: a lookup right after a write reads "not found" (relations tests, worker t646) and
     `stores.ts` races `CREATE PRIMARY INDEX`; Oracle: entity-t720 returns no rows. Not run: Cosmos
     DB, CouchDB (no opener in `stores.ts`), ClickHouse (entity-t431).
@@ -1313,9 +1319,9 @@ at startup, also written to `.TODO.md` on a developer machine.
   `docs/real-runs.json` when `LEYYO_REAL_RUNS=1`):
   - Recording runs are done in 35 repos against the catalog's containers (2026-12-23); the suites
     that need LocalStack, a Service Bus emulator, Temporal or an account are unrun.
-  - entity-mono's base tests through `test/stores.ts` (`openStores`) have no gate: they run on the
-    memory store or on the first server whose keys are set, so a run on Couchbase or PostgreSQL
-    records nothing; it needs a call per file with the target of the chosen opener.
+  - entity-mono's base tests record through `useStoreRun()` (2026-12-24: PostgreSQL, MySQL,
+    MongoDB, Firestore emulator, DynamoDB Local); recording runs on Couchbase, SQL Server, Oracle
+    and Cosmos DB are left.
   - About 100 single `test.skipIf` tests are outside the helper (48 in search-mono).
   - Targets still loose: the local stand-ins of Redshift, MongoDB Atlas and Cosmos DB are
     `emulator` also when the keys point at an account; images on `latest` carry no version (the
