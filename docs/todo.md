@@ -592,6 +592,15 @@ Error reporting to outside trackers (leyyo/error-mono; the error classes stay in
     and a wait of 1.1-1.5 ms. What stays is structural: every byte is written twice (part, then
     object) against tus's one appended file, and the major GCs of the buffers.
 
+  - 2026-12-24, built and published (`@leyyo/bucket` 2.0.50, `@leyyo/bucket-fs` 2.0.34: part
+    hashes off the event loop, a completion copies with one buffer; file-mono: one part buffer per
+    upload): 35-39 ms of CPU per 8 MiB chunk in file-mono's bench (62 at the start), a small
+    request waits about 2 ms (7 before), RSS 283-310 MiB (355-384). What stays is structural, not
+    a cut: with a folder store and a folder bucket every byte is written three times (chunk file,
+    part file, object), tus once. Left: vs-nestjs measures against tus again (tus 14 ms); decide
+    whether a path without the chunk store in between (a chunk straight to the bucket) is worth a
+    design.
+
 #### Impala products (user, 2026-12-03)
 
 - Measured with the sample's store (vs-nestjs, server 2.0.82, core 2.0.170, file-chunked 0.2.14, 2026-12-10): tus is about five times faster (1000 MB in 942 ms against 5.3 s; per 8 MiB chunk about 44 ms and 80 ms of CPU against 8 ms and 16 ms) and 117–129 MiB lower at the peak; find where the time of a chunk goes (copies, the checksum, the store's writes).
@@ -939,7 +948,13 @@ attached like a data source, several by name; queue and entity move onto it, ent
   - The migrate hosts of columnar, graphdb, timeseries, vector and widecolumn only warn: they have
     one pass and no late pass as sql, document and search have, so a source attached between the
     migrate and the seed pass gets its seeds unmigrated.
-  - Still silent for a store attached late: the file hooks. Opened as it is attached since
+  - The file hooks are opened as attached since 2026-12-24 (fakes and memory stores only):
+    `fileHooks` (`FileHookHost.startLate`) and the chunked uploaders with their chunk store and
+    sweep (`ChunkedUploadHost.startLate`); `DirectUploadHost` opens nothing. Left there: a call in
+    the same turn as the late attach of an uploader does not wait for the opening; a
+    `@ChunkedUpload` / `@DirectUpload` class loaded while the application runs gets no start
+    check.
+  - Opened as it is attached since
     2026-12-23 (fakes and memory stores only): lock (`LockHost.startLate`), protect-sql
     (`SqlKeyStoreHost.prepareLate`), delayed (a `main` attached after a start that found nothing),
     the flow engine's run store (`FlowEngineHost.openLate`); outbox did so already and now makes
