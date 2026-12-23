@@ -165,12 +165,11 @@ the settings, what changes while running, and its page on the site.
   unmarked. A value that never changes is a constant in code, one changed while running is a
   `@Settings` value; a value of the pod (`HOSTNAME`, a StatefulSet ordinal) comes from Kubernetes,
   not the values. Secret or ConfigMap comes from `@Secret` already (the user, 2026-11-25).
-- [cli-879][low] Make `leyyo g remote` write `extends remoteContract.of(XApi)` (`@leyyo/http`, built
-  2026-12-23 with common-1338: a remote declared so takes plain values where the contract has
-  branded inputs), so a generated remote no longer asks for `as Email`; then tell leyyo-site that
-  the casts of the rentals tutorial can go. Open beside it: `Unbranded` strips every brand of a
-  primitive, a project's own ids (`UserId`) included; a variant that strips only `Format` brands
-  would live in `@leyyo/rule-types`. Payloads of `Producer` and `Publisher` have the same question.
+- [cli-879][low] Decide what `Unbranded` of `@leyyo/http` strips (built 2026-12-23: a remote declared
+  with `remoteContract.of(XApi)` takes plain values, and `leyyo g remote` writes it): today every
+  brand of a primitive, a project's own ids (`UserId`) included; a variant that strips only
+  `Format` brands would live in `@leyyo/rule-types`. Payloads of `Producer` and `Publisher` have
+  the same question.
 
 #### Security review (common-221, 2026-11-27)
 
