@@ -913,15 +913,22 @@ attached like a data source, several by name; queue and entity move onto it, ent
   - Known limit, kept on purpose: a source attached while the application runs gets no decorated
     classes (`@Listener`, `@Producer`, subscribers, workers).
 
-- [record-60][low] Paged `find` without a unique order skips and repeats records (found on SQL Server
-  2025 by file-259, 2026-12-23: `OFFSET … FETCH` pages are stable only when the `ORDER BY` is
-  unique): `readQuery` of `record-mono/workspaces/sql/src/sql-store.ts` builds the order from
-  `orderBy` alone, while `claimDue` already appends the key. Append the key as the last order term
-  of every ordered `find`, in every record store, and state it in `RecordCollection.find`; then
-  check the stores that page with `orderBy` and `offset`: the records stores of webhook-mono,
-  scheduler-mono, flow-mono, delayed-mono and playbook-mono's hook stores. Also: file-mono's
-  `expiry` index gained a field (`state, expiresAtMs, id`) without a migration; what an existing
-  two-field index of that name does is not checked.
+- [record-60][low] Follow-ups of the paging fix (built 2026-12-23: an ordered `find` with a window ends
+  its order with the record key in the SQL and memory record stores; the defect lost and repeated
+  records on SQL Server 2025, PostgreSQL 16 and MySQL 8.4; the document stores already did it):
+  - No declared index serves an `ORDER BY` of a record store: the generated order expressions do
+    not match the index expressions (measured on PostgreSQL, MySQL and SQL Server; on MySQL and SQL
+    Server the `eq` condition did not use the declared index either).
+  - flow-mono's `findStale` pages by offset over leases that other pods renew during the loop, so
+    a stale run can be skipped until the next round; file-mono's `expired` pages `completing`
+    uploads the same way.
+  - document-mono: group pages of `aggregate` have no tie-break on Couchbase and MongoDB; Firestore
+    Enterprise edition has no implicit `__name__` order, so the driver should append it.
+  - file-mono: the `id` term of `expired` and the third field of its `expiry` index can go; what an
+    existing two-field index of that name does was never checked.
+  - Not reviewed: the offset loops over entities (entity-mono `repo.ts` and `record-acls.ts`,
+    protect-mono `entity-key-store.ts`, flow-mono `entity-task-store.ts` and `saga-waits.ts`).
+  - Not run: Oracle and Cosmos DB.
 
 #### With the modules of later areas, at the end of the leyyo work (user, 2026-11-20)
 
