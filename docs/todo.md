@@ -664,8 +664,6 @@ maxDepth, where })`, `hasPath(from, to, { types, maxDepth })`, `ancestors` / `de
   - Not tested: a late hub with the real socket libraries and lazy controllers; a late hook that
     is only a connection's own; a declared writer evicted from a bounded cache; the endpoint
     sources on real brokers.
-  - `npm run test:dist` of common-mono fails five files also on the untouched sources
-    (`Decorator "leyyo.core.ErrorDef" is already defined`, common-t1837, common-t1902).
 
 ### http
 
