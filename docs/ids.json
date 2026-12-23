@@ -11,13 +11,13 @@
   "cqrs": 71,
   "delayed": 128,
   "doc": 246,
-  "document": 275,
+  "document": 291,
   "email": 312,
   "entity": 1013,
-  "error": 39,
+  "error": 55,
   "file": 258,
   "flow": 285,
-  "graphdb": 215,
+  "graphdb": 231,
   "graphql": 260,
   "grpc": 193,
   "history": 75,
@@ -50,7 +50,7 @@
   "site": 50,
   "sms": 1107,
   "sql": 436,
-  "template": 100,
+  "template": 116,
   "test": 165,
   "text": 37,
   "timeseries": 215,
@@ -58,5 +58,5 @@
   "vector": 250,
   "webhook": 175,
   "websocket": 221,
-  "widecolumn": 171
+  "widecolumn": 187
 }
