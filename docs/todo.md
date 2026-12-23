@@ -1594,10 +1594,6 @@ check of received ones; see its `docs/design.md`. Nothing is open (2026-11-26).
 
 ### widecolumn
 
-- [widecolumn-1][low] **Versions and timestamps**: reading older versions of a cell, writing with a timestamp,
-  the number of versions a family keeps (one today, set by `createTable`).
-- [widecolumn-2][low] **TTL**: a time to live per cell or per family (Cassandra `USING TTL`, the GC rules of
-  Bigtable, `TTL` of an HBase family); Azure Table Storage has none.
 - [widecolumn-7][acc] **Real accounts**: Bigtable has run only on the emulator, Azure only on Azurite,
   Cassandra only on ScyllaDB; run their suites once credentials or a cluster exist
   (`WIDECOLUMN_BIGTABLE_PROJECT_ID` and `_INSTANCE_ID` without `_API_ENDPOINT`,
