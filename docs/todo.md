@@ -505,12 +505,19 @@ Postponed on 2026-11-01 while designing (see `design.md`).
 
 - [entity-746][acc] Run `recordStoreSuite` of `@leyyo/record-testing` and the feature store suites on it (webhook, lock, caller idempotency and sessions, scheduler, delayed, file-chunked, flow) on Cosmos DB, Firestore and DynamoDB once an account is at hand (`DOCUMENT_COSMOS_*`, the Firestore and DynamoDB keys); memory, PostgreSQL, MySQL, SQL Server, Oracle, MongoDB and Couchbase pass (2026-12-02). Then drop their "not yet run" notes in the READMEs of the record stores. (Was entity-712.)
 
-- [entity-648][low] Finish the edge side of entity-mono's loops and stores (built 2026-12-23, by
-  proposal: on `isolateBackgroundWorkHost` started loops run only through `tick`, which every
-  `EntityLoop` has): which entity adapters run `request` (with common-218), whether `RecordStoreHost`
-  opens a request-scoped store per request (with sql-23), the relay loop of `@leyyo/outbox`
-  (`OutboxHost`, outbox-mono) under the isolate host, and `EntityWorker`'s `encryptsStored`, which
-  still starts as a job that is not awaited and may be frozen midway on an edge host.
+- [entity-648][low] Finish the edge side of the stores and the relay (entity-mono's own loops are
+  done: the stored-encryption job of `EntityWorker` runs at ticks under `isolateBackgroundWorkHost`
+  and resumes by keyset, 2026-12-23):
+  - Make the relay loop of `@leyyo/outbox` (`OutboxHost.start`, `relay.ts`, outbox-mono) tick-only
+    under `isolateBackgroundWorkHost`, as entity-mono's loops are.
+  - To decide: which `@leyyo/record-<database>` drivers run `connectionScope: 'request'`
+    (`PooledRecordStore.connectionScopes`, with common-218), and whether `RecordStoreHost` of
+    `@leyyo/record` opens a request-scoped store per request or only the driver's connection does.
+  - To decide: whether the stored-encryption job needs a stored resume place for isolates that
+    never live to the end of the job (in memory today, by proposal: nothing is kept without a
+    reader, `prd.11`).
+  - Not run on a real store or a real edge runtime: the resume of `encryptStored` and `reindex`
+    (`BulkOptions.progress`), tested on the memory store only.
 
 #### Later
 
