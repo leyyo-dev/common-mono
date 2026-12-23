@@ -415,6 +415,10 @@ See `common-mono/docs/security-review-2026-11.md`.
 - [columnar-9][nth] **ClickHouse `affected`**: the summary of a command has `written_rows`; mutations
   (`ALTER ... UPDATE`) run in the background and tell nothing.
 
+- [columnar-257][low] `@leyyo/columnar-clickhouse` on ClickHouse 25.8: a timed-out statement is
+  `ColumnarUnavailableError` instead of `ColumnarTimeoutError` (`columnar-t93`) (first recording
+  run, 2026-12-23).
+
 #### Docs out of date (user, 2026-11-17)
 
 Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
@@ -446,6 +450,10 @@ application attaches, tied to records; see its `docs/design.md`.
   implementation on PostgreSQL. Run it once on a real account (`DOCUMENT_COSMOS_ENDPOINT`,
   `DOCUMENT_COSMOS_KEY`): the ETag on a batch delete, the read checks by patch (`docs/design.md`
   section 3) and `BETWEEN` in parentheses were seen only there.
+
+- [document-312][low] Cosmos DB emulator: a second insert of a key is `DocumentStoreError` instead of
+  `DocumentExistsError` (`document-t22`), and `@leyyo/record-cosmos` inherits it (`entity-t84`
+  expects `StoreExistsError`) (first recording run, 2026-12-23).
 
 ### email
 
@@ -741,6 +749,11 @@ A new monorepo, leyyo/lock-mono (the user, 2026-12-02): one lease and fence for 
   included: CockroachDB's advisory lock across nodes, Spanner's lease row and schema changes on a
   real instance.
 
+- [newsql-148][low] `@leyyo/newsql-cockroachdb` through knex on a real CockroachDB: `newsql-t145` fails
+  with `"1" is not 1` (a count or integer comes back as a string), and that `knex` describe has no
+  `vitestKit.useRealRun`, so the package's line says `pass` although the run failed (first
+  recording run, 2026-12-23).
+
 ### nvl
 
 The NestJS comparison repository leyyo-dev/nest-vs-leyyo-mono (private until leyyo is on npm).
@@ -897,6 +910,10 @@ attached like a data source, several by name; queue and entity move onto it, ent
   - Known limit, kept on purpose: a source attached while the application runs gets no decorated
     classes (`@Listener`, `@Producer`, subscribers, workers).
 
+- [record-53][low] `@leyyo/record` on Couchbase 8.0.3: `entity-t806` of `servers.test.ts` fails with
+  `RecordConflictError` ("Record a in leyyo_suite_tx_view is not at the revision the write was
+  based on") (first recording run, 2026-12-23).
+
 #### With the modules of later areas, at the end of the leyyo work (user, 2026-11-20)
 
 Same phase as playbook-1; no level yet (the user: "same phase as playbook, not now").
@@ -992,6 +1009,11 @@ Postponed on 2026-11-06 while designing (see `design.md`).
 
 - [search-13][acc] Test `search-t258` fails on a real Atlas cluster, also at HEAD; fix it and rerun the suite
   on the account (deep audit).
+
+- [search-430][low] Real-server failures of search-mono (first recording run, 2026-12-23):
+  `@leyyo/search-couchbase` on Couchbase 8.0.3 cannot create its index (`search-t65`, `t66`, `t96`,
+  `t102`, `t183`: `SearchQueryError` on `ensure-index`, cause `invalid_argument (3)`), and
+  `@leyyo/search-redis` on Redis 8 finds nothing with a typo (`search-t104`).
 
 #### Docs out of date (user, 2026-11-17)
 
@@ -1578,6 +1600,10 @@ regions stands under the first and names the others. Left out: the providers tha
 - [sql-3][np] **Parameter rewriting**: one placeholder style for every database, if it is ever needed;
   today every database keeps its own (`design.md` section 7).
 
+- [sql-450][low] `@leyyo/sql-migrate` on Firebird 5: `sql-t407` fails on the real server with
+  `SqlDeadlockError` ("pod-a stopped the statement for a deadlock") (first recording run,
+  2026-12-23, `docs/real-runs.json` of sql-mono says `fail`).
+
 #### Docs out of date (user, 2026-11-17)
 
 Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
@@ -1597,6 +1623,9 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 - [timeseries-5][nth] **VictoriaMetrics export**: `/api/v1/export` answers JSON lines with a JSON content
   type, which `HttpClient` cannot parse; raw samples are read with a range selector (`m[30d]`) for
   now.
+
+- [timeseries-216][low] `@leyyo/timeseries-victoria` on VictoriaMetrics: the range reads return nothing
+  (`timeseries-t26`, `t27`, `t28`, `t186`: "length 0 is not 2") (first recording run, 2026-12-23).
 
 #### Docs out of date (user, 2026-11-17)
 
@@ -1663,6 +1692,9 @@ check of received ones; see its `docs/design.md`. Nothing is open (2026-11-26).
   statuses and texts HBase gives for an unknown family and an empty scan are what the fake
   assumes, not yet seen.
 - [widecolumn-9][nth] **Alibaba Cloud Tablestore**: `@leyyo/widecolumn-aliyun` when a project needs it.
+
+- [widecolumn-188][low] `@leyyo/widecolumn-hbase` on a real HBase: `widecolumn-t46` fails with "length 3 is
+  not 2" (first recording run, 2026-12-23; the driver was verified on its fake REST server only).
 
 ## Phase 2: after the launch (1.0 on npm)
 
