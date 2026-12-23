@@ -660,10 +660,15 @@ maxDepth, where })`, `hasPath(from, to, { types, maxDepth })`, `ancestors` / `de
     invisible to the writing process: today the writing service declares
     `entities.hook({ lifecycle }, { models })`. To decide: the reading service announces its need
     over the hub instead.
-  - An event only a call brings (`events:` of a write, `ctx.notify`) fails on a SQL store without
-    a relay, on the missing outbox table: a clear developer error or a lazy ensure.
-  - Untested in entity: a store's own transaction abort (Firestore `ABORTED`, SQL Server 1205)
-    reaching the conflict retry loop.
+  - To confirm (by proposal, built 2026-12-23): an event only a call brings without its outbox
+    collection is the developer error `leyyo.entity.outbox.no-collection` (checked on the
+    collection, not on the relay of the process; no lazy ensure, no silent skip). Open: on a store
+    that makes collections by itself such events are still written without any relay.
+  - A store's own abort (`SqlDeadlockError`, `DocumentConflictError`) is tried again by the
+    conflict loop, also with a revision (built 2026-12-23, by proposal; a real deadlock on
+    PostgreSQL and MySQL). Left: `insert` and the worker's bulk jobs are not tried again (to
+    decide); a `StoreAbortedError` of `@leyyo/record` would replace the check by class name
+    (record-mono); not run on SQL Server, Oracle, Couchbase, Cosmos.
   - Couchbase: a lookup right after a write reads "not found" (relations tests, worker t646) and
     `stores.ts` races `CREATE PRIMARY INDEX`; Oracle: entity-t720 returns no rows. Not run: Cosmos
     DB, CouchDB (no opener in `stores.ts`), ClickHouse (entity-t431).
@@ -920,9 +925,13 @@ attached like a data source, several by name; queue and entity move onto it, ent
   - The migrate hosts of columnar, graphdb, timeseries, vector and widecolumn only warn: they have
     one pass and no late pass as sql, document and search have, so a source attached between the
     migrate and the seed pass gets its seeds unmigrated.
-  - Still silent for a store attached late: entity-mono's schema host, outbox, lock, protect-sql,
+  - Still silent for a store attached late: outbox, lock, protect-sql,
     delayed, the file hooks and the flow engine host. A layer attached before its source in a
     later hook keeps a connection of its own.
+  - entity-mono's schema host makes a late pass at ready and verify and warns
+    `leyyo.entity.schema.late-source` for what comes while the application runs (built 2026-12-23,
+    on SQLite only); in a schema task a late store still stops `applyEarly`; not verified with the
+    late open of `@leyyo/record` 0.1.18 (entity-mono's lock holds 0.1.8).
   - The twelve hosts of the second round ran on fake and memory drivers only.
   - Known limit, kept on purpose: a source attached while the application runs gets no decorated
     classes (`@Listener`, `@Producer`, subscribers, workers).
