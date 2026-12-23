@@ -356,13 +356,14 @@ See `common-mono/docs/security-review-2026-11.md`.
 
 #### `leyyo dev` (user, 2026-11-18)
 
-- [cli-22][low] `leyyo dev` with several services, what is left (the monorepo case is built,
-  2026-12-23: servers once, ports checked, each other's addresses through the child's environment,
-  prefixed logs, one stop for all): run it on a playbook (its applications each need a `dev`
-  script; not tried on playbook-mono), a start order or readiness between services, a restart of
-  a failed service by the runner, `OTEL_SERVICE_NAME` per service, addresses of services outside
-  the run and TLS addresses, and one run with real containers and a real terminal Ctrl-C (proven on
-  a fake docker shell and injected signals only).
+- [cli-22][low] `leyyo dev` with several services, what is left (built 2026-12-23: the monorepo case,
+  the start order by the calls with a wait on the port, `--restart`, `--no-wait`,
+  `OTEL_SERVICE_NAME` per service, the remotes outside the run named with their env key): a run
+  on playbook-mono (its applications each need a `dev` script); one run with real containers and a
+  real terminal Ctrl-C (proven on fake processes and injected signals only); addresses the runner
+  finds itself for services of another repository (needs a decision on a registry); `https`
+  addresses once a server has a dev TLS setting; an interactive restart key (needs stdin). Known
+  weakness: a port already held by something else counts as ready at once.
 
 #### From the card check against NestJS 12.5 (user, 2026-11-20)
 
