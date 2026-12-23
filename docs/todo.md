@@ -313,7 +313,7 @@ See `docs/security-review-2026-11.md`.
 
 #### From the NestJS comparison, part 2 (user, 2026-11-22)
 
-- [caller-392][low] Drop the fallbacks for what was stored before 2026-12-14, once the longest session lifetime has passed after the update is deployed: `shouldReadRawIds` of `@leyyo/caller-session-records` (unhashed session keys, caller-216; every `set` costs one more read meanwhile) and `CALLER_COOKIE_SHOULD_READ_UNBOUND_SIGNATURES` of `@leyyo/caller-cookie` (`s:` cookies signed over the value only, caller-215).
+- [caller-392][acc] Drop the fallbacks for what was stored before 2026-12-14, once the longest session lifetime has passed after the update is deployed: `shouldReadRawIds` of `@leyyo/caller-session-records` (unhashed session keys, caller-216; every `set` costs one more read meanwhile) and `CALLER_COOKIE_SHOULD_READ_UNBOUND_SIGNATURES` of `@leyyo/caller-cookie` (`s:` cookies signed over the value only, caller-215).
 
 #### Security review (common-221, 2026-11-27)
 
@@ -365,11 +365,11 @@ See `common-mono/docs/security-review-2026-11.md`.
 
 #### AI-assisted development (user, 2026-11-22)
 
-- [cli-418][low] Publish a Leyyo plugin for Claude Code (skills over the same `llms.md` content and `leyyo mcp`), and look at the other agents' equivalents.
+- [cli-418][acc] Publish a Leyyo plugin for Claude Code (skills over the same `llms.md` content and `leyyo mcp`), and look at the other agents' equivalents.
 
 #### Release, more proposals (user, 2026-11-22)
 
-- [cli-419][low] Add the first release codemod to the `codemods` registry of `@leyyo/cli`
+- [cli-419][acc] Add the first release codemod to the `codemods` registry of `@leyyo/cli`
   (`workspaces/base/src/local/codemods.ts`) with the first breaking release: `leyyo update` runs the
   codemods whose release its raises cross (built 2026-12-19, cli 2.0.148, `--no-codemods` skips);
   the registry holds only `formats`, without a release.
@@ -832,12 +832,12 @@ attached like a data source, several by name; queue and entity move onto it, ent
 
 #### Drivers (2026-11-21)
 
-- [payment-17][low] `@leyyo/payment-adyen`: allow a manual capture on hosted sessions once Adyen's docs
+- [payment-17][acc] `@leyyo/payment-adyen`: allow a manual capture on hosted sessions once Adyen's docs
   confirm it (refused now).
 - [payment-18][low] `@leyyo/payment-checkoutcom`: check its error codes `payment_not_found` and
   `idempotency_key_reused` on an account (the digits of each currency and the refund's reason are
   built, 2026-12-18).
-- [payment-21][low] `@leyyo/payment-mollie`: drop the classic webhook path once Mollie opens next-gen
+- [payment-21][acc] `@leyyo/payment-mollie`: drop the classic webhook path once Mollie opens next-gen
   events of payments to every account (`lines` built 2026-12-18).
   - Note 2026-12-19: Mollie's page lists the `payment.*` events as supported on all accounts but still
     recommends classic webhooks for payments; look at a live Dashboard before dropping the path.
@@ -945,7 +945,7 @@ See `common-mono/docs/security-review-2026-11.md`. The unauthenticated revocatio
 
 #### Named properties and scopes
 
-- [rule-1][low] Add nested scopes (items of items) to the rules, once leyyo/core has them.
+- [rule-1][acc] Add nested scopes (items of items) to the rules, once leyyo/core has them.
 
 #### Validators on zod
 
@@ -953,7 +953,7 @@ See `common-mono/docs/security-review-2026-11.md`. The unauthenticated revocatio
 
 #### Texts
 
-- [rule-5][low] Add the texts in other languages.
+- [rule-5][acc] Add the texts in other languages.
   - Decided (the user, 2026-12-23): English first; other languages wait. Nothing to build until a language is named.
 
 #### Format types (user, 2026-11-15)
@@ -984,7 +984,7 @@ Postponed on 2026-11-06 while designing (see `design.md`).
 
 #### Later
 
-- [scheduler-10][low] **Hooks: `request` of a transport** (2026-11-08, `design.md` sections 7 and 8): the
+- [scheduler-10][acc] **Hooks: `request` of a transport** (2026-11-08, `design.md` sections 7 and 8): the
   commands come only through `consume`; `request` is not used (no command needs an answer back
   yet).
 
@@ -1178,12 +1178,12 @@ which`HttpClient`cannot send;`messagebird` npm 4.0.1 unmaintained since 2023-01)
 
 #### Features (2026-11-21)
 
-- [sms-290][low] Read the delivery reports of Mutlucell, Mobildev and Yandex with `reportsOf` once each has a
+- [sms-290][acc] Read the delivery reports of Mutlucell, Mobildev and Yandex with `reportsOf` once each has a
   posted report: Mutlucell and Mobildev document only a report query, Yandex Cloud Notification Service
   only logs to Cloud Logging (checked 2026-12-20; every other driver reads its reports).
-- [sms-15][low] Let `@leyyo/sms-mutlucell` send to numbers outside Turkey once Mutlucell documents
+- [sms-15][acc] Let `@leyyo/sms-mutlucell` send to numbers outside Turkey once Mutlucell documents
   their form.
-- [sms-16][low] Send Plivo's bulk `dst` (up to 1,000 numbers, `<`-joined) in one call once Plivo
+- [sms-16][acc] Send Plivo's bulk `dst` (up to 1,000 numbers, `<`-joined) in one call once Plivo
   documents that the uuids follow the order of the numbers.
 
 #### Accounts (2026-11-21)
@@ -1198,7 +1198,7 @@ which`HttpClient`cannot send;`messagebird` npm 4.0.1 unmaintained since 2023-01)
 
 #### Drivers (2026-11-22)
 
-- [sms-19][low] Move `@leyyo/sms-mobildev` to Mobildev's JSON API (`/v1/transactional/send`, an API
+- [sms-19][acc] Move `@leyyo/sms-mobildev` to Mobildev's JSON API (`/v1/transactional/send`, an API
   key and an HMAC-SHA256 signature in `X-Signature`, a `signer` of `HttpClient`) once Mobildev
   settles its request and answer (its document shows both XML and JSON examples and placeholder
   answers).
