@@ -943,11 +943,14 @@ attached like a data source, several by name; queue and entity move onto it, ent
     2026-12-23 (fakes and memory stores only): lock (`LockHost.startLate`), protect-sql
     (`SqlKeyStoreHost.prepareLate`), delayed (a `main` attached after a start that found nothing),
     the flow engine's run store (`FlowEngineHost.openLate`); outbox did so already and now makes
-    the table of a late outbox where the schema on start says so. Left: delayed states no drain
-    budget (`drainNeeds`) for a runner started late and starts none for the memory `main` a first
-    use makes after the start; a flow call in the same turn as the late attach of its run store
-    does not wait for the opening; protect-entity was not looked at. None of the five keeps a
-    connection of its own for a layer attached before its source.
+    the table of a late outbox where the schema on start says so. Closed 2026-12-24 (fakes and
+    memory stores only): delayed states its drain budget for every runner, early or late, starts
+    the runner of the memory `main` a first use makes after the start, and forgets a start that
+    found nothing at the drain; a flow call made while a late run store opens waits for it. Left:
+    protect-entity was not looked at; `@DelayedJob` classes loaded after the start are unknown to
+    the runner's container; a flow call that waited for a late opening that failed goes on
+    unopened (the engine opens no store itself); the records stores of delayed and flow were not
+    run with a late attach.
   - entity-mono's schema host makes a late pass at ready and verify and warns
     `leyyo.entity.schema.late-source` for what comes while the application runs (built 2026-12-23,
     on SQLite only); in a schema task a late store still stops `applyEarly`; not verified with the
