@@ -328,14 +328,6 @@ See `common-mono/docs/security-review-2026-11.md`.
 
 ### cli
 
-- [cli-862][low] Prove `@Command` and `@Lazy({ unit })` end to end (built 2026-12-23, core 2.0.267, cli
-  2.0.150; cli-mono's tests are static): in an application made by `leyyo new`, compile and run the
-  file and the test `leyyo g command` writes, run `node dist/main.js <command>`, and load a
-  `leyyo.lazy.gen.ts` that holds `unit:` records.
-- [cli-861][low] Check that `leyyo gen` reads the format aliases and tags of a country package
-  (`@leyyo/rule-tr/types`, built 2026-12-23 with rule-10), not only those of `@leyyo/rule-types`; make
-  it read them when it does not.
-
 - [cli-2][nth] Port what is left of the legacy `@leyyo/leyyo-cli`: the package.json rule engine
   (`apply`; the rules and their sessions do it now), `init`, `assets` (`copy-assets.cjs`), `minify`
   (terser, javascript-obfuscator) and the changelog writer.
@@ -364,9 +356,6 @@ See `common-mono/docs/security-review-2026-11.md`.
 
 #### From the notes (user, 2026-11-17)
 
-- [cli-10][low] Decide the topic-name check (nam.9) per driver: MQTT topics use `/`, Pub/Sub has
-  topics and subscriptions (`~/.claude/notes/leyyo-cli.md`, transport kinds). Decided by proposal (2026-12-23): the check validates the logical name, the same for every transport; the driver owns the wire form (MQTT levels with `/`, a Pub/Sub subscription named like a consumer group). Being built.
-
 #### `leyyo dev` (user, 2026-11-18)
 
 - [cli-22][low] Run several services together with `leyyo dev`: the applications of a monorepo or the
@@ -389,10 +378,6 @@ See `common-mono/docs/security-review-2026-11.md`.
   (`workspaces/base/src/local/codemods.ts`) with the first breaking release: `leyyo update` runs the
   codemods whose release its raises cross (built 2026-12-19, cli 2.0.148, `--no-codemods` skips);
   the registry holds only `formats`, without a release.
-- [cli-420][low] Add the `events` template to `leyyo new --template` (`crud`, `scheduler` and `serverless`
-  are built, 2026-12-19). Decide first how it runs at once: the memory broker is a test helper that
-  `main.ts` never imports, so it needs either an exception to that rule or a broker in a container
-  (NATS) for `npm run dev`. Decided by proposal (2026-12-23): the memory broker stays out of `main.ts`; the template runs on the catalog's NATS container and says so when it is not running. Being built.
 
 #### From an outside review of the site (user, 2026-11-24)
 
