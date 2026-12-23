@@ -253,22 +253,22 @@ See `docs/security-review-2026-11.md`.
 
 #### Open standards (user, 2026-11-22)
 
-- [broker-11][low] Schema registry, third round (`@leyyo/broker-schema-registry`; second round built
-  2026-12-23, design 29, by proposal: foreign ids refused, payloads checked before they are sent,
-  the health check `broker-schema-registry-<name>` and the `broker_schema_registry_*` metrics,
-  schemas without class names, `normalize=true`, the Confluent wire format as
-  `shouldFrameSchemaId` of the Kafka driver): Avro and Protobuf from the DTOs (a mapping, and a
-  binary `WireMessage.value`, which the JSON wire format did not need); AWS Glue Schema Registry
-  (its own API); registration and the compatibility check by `leyyo-build` at build time; a run
+- [broker-11][low] Schema registry, fourth round (`@leyyo/broker-schema-registry`; third round built
+  2026-12-23, design 30, by proposal: the health check stays never critical, a `@Publish` payload is
+  checked once through `BrokerCheckedPayload.checkedType`, about 9.9 -> 6.1 µs a message): map the
+  DTOs to Avro and Protobuf (a mapping, and a binary `WireMessage.value`); add AWS Glue Schema
+  Registry (its own API); register and check compatibility by `leyyo-build` at build time; run
   against Confluent's own registry (`normalize=true`, `/schemas/ids/{id}/subjects`,
   `/schemas/types`) and with Confluent's own JSON Schema serializer and deserializer against
-  `shouldFrameSchemaId` (verified with the documented bytes on Apache Kafka 4.1 and Apicurio 3.4.1
-  only); a registry with authentication (fake only). To decide: whether the health check turns
-  critical while a declared event has no kept id and the registry is down (built as never
-  critical); whether a `@Publish` payload skips the second check on publish (needs a flag on
-  `BrokerCheckedPayload` of the base). Housekeeping: `leyyo.since.json` of both packages and the
-  generated lists of the Kafka README for `shouldFrameSchemaId`; the producers section of the
-  `@leyyo/broker` README says `Unbranded<Dto>` of `@leyyo/rule-types` (cli-884).
+  `shouldFrameSchemaId`; run against a registry with real authentication (fake only so far).
+  - To confirm (by proposal): the skip trusts that the DTO's rules (`@Input`) and the JSON Schema of
+    the same DTO agree; a rule only the schema has no longer stops a `@Publish` payload at the
+    publisher (a consumer with `shouldValidate` still refuses it).
+  - Find or write the command that generates the `lists:start` block of the driver READMEs and run
+    it: the Kafka list lacks `BROKER_KAFKA_SHOULD_FRAME_SCHEMA_ID` and about ten other keys; no
+    generator was found on 2026-12-23.
+  - Not tested: the isolated-worker path of the skip (a relayed `@Publish` is still checked by the
+    registry; by code reading only).
 
 #### Stores (the user, 2026-12-07)
 
