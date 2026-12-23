@@ -706,11 +706,6 @@ See `common-mono/docs/security-review-2026-11.md`.
 - [llm-15][acc] Run rerank, the embeddings and the chat of `@leyyo/llm-cohere`, `@leyyo/llm-voyage` and
   `@leyyo/llm-jina` (built 2026-12-18, tested on fakes) against real accounts.
 
-- [llm-376][low] Drop the 300 s `timeoutMs` of the two Ollama live files (and weigh `exclusive`) now that
-  the catalog's test model `leyyo-test` runs with 8 threads (2026-12-23: a token went from about
-  1.4 s to milliseconds; the 16 default threads of the Docker VM were the cause), after one
-  recording run with it.
-
 #### From the NestJS comparison (user, 2026-11-22)
 
 #### Open standards (user, 2026-11-22)
