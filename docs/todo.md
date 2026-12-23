@@ -873,10 +873,12 @@ Same phase as playbook-1; no level yet (the user: "same phase as playbook, not n
 
 #### Keys
 
-- [protect-1][low] Add master keys in a KMS: AWS KMS, Google Cloud KMS, Azure Key Vault and Vault Transit
-  wrap and unwrap the data keys instead of `PROTECT_MASTER_KEYS` (the user, 2026-11-18), one driver
-  package each (`@leyyo/protect-aws`, ...), chosen per application; the stored keys keep their
-  format with the KMS key in `masterId`. See `design.md` section 8.
+- [protect-115][low] Run the master-key drivers against real services (`@leyyo/protect-aws`, `-gcp`, `-azure`,
+  `-vault`, built 2026-12-23 and tried only on fakes that encode what the driver assumes of each
+  service): add `ly-vault` (or OpenBao) to leyyo/docker-compose and `kms` to the `SERVICES` of
+  `ly-localstack`, then give `protect-vault` and `protect-aws` real-server tests; Cloud KMS and Key
+  Vault need accounts. Also: KMS-sized `masterId` and `wrapped` values through `@leyyo/protect-sql`
+  and `@leyyo/protect-entity` on real databases, and the CRC32C fields of Cloud KMS.
 
 - [protect-4][nth] Purge keys that are expired and revoked for a set time (`keyRing.purge(before)`),
   with a report of what it would delete first.
