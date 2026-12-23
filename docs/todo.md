@@ -917,9 +917,14 @@ attached like a data source, several by name; queue and entity move onto it, ent
 - [record-60][low] Follow-ups of the paging fix (built 2026-12-23: an ordered `find` with a window ends
   its order with the record key in the SQL and memory record stores; the defect lost and repeated
   records on SQL Server 2025, PostgreSQL 16 and MySQL 8.4; the document stores already did it):
-  - No declared index serves an `ORDER BY` of a record store: the generated order expressions do
-    not match the index expressions (measured on PostgreSQL, MySQL and SQL Server; on MySQL and SQL
-    Server the `eq` condition did not use the declared index either).
+  - Declared indexes now serve the condition and the ascending order on the five SQL stores (one
+    writer of a path's keys, 2026-12-23, measured by plan on each). Left and to decide: a
+    descending page still sorts on MySQL, SQL Server, Oracle and SQLite; strings sort by their
+    first 250 characters (MySQL, SQL Server) or 1000 bytes (Oracle); in a unique index numbers
+    compare as doubles on MySQL and Oracle, so integers beyond 2^53 collapse, and MySQL's unique
+    text is the first 250 characters; Oracle picks the index only with histograms on its hidden
+    columns; an index made with the old definition is reported at start
+    (`leyyo.record.changed.index`) and needs a migration that drops it, in every consumer.
   - flow-mono's `findStale` pages by offset over leases that other pods renew during the loop, so
     a stale run can be skipped until the next round; file-mono's `expired` pages `completing`
     uploads the same way.
