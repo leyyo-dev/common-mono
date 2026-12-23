@@ -910,14 +910,6 @@ attached like a data source, several by name; queue and entity move onto it, ent
 - [record-60][low] Follow-ups of the paging work (built 2026-12-23: the record key ends every ordered
   find; one writer for a path's keys, so declared indexes serve condition and ascending order;
   keyset pages by `after` with `storeMatcher.position`; index drift by field list; group order):
-  - MySQL sorts the whole rows of an ordered find although the declared index has the order:
-    with rows of about 1 MiB it stops with `ER_OUT_OF_SORTMEMORY` (seen with file-mono's chunk
-    records, 40 chunks of 1 MiB, 2026-12-23), so file-mono's `_linksOf` reads ordered only from
-    1000 chunk records on, where it is expected to fail the same way. `@leyyo/record-mysql` has to
-    read an ordered page from the index or sort without the fields the caller did not select.
-  - `DocumentQuery` of `@leyyo/document` has no `after` and no condition on the key, so the
-    document-backed record stores seek by reading past the place (cost grows with the records that
-    share the place's first order value): add it to document-mono and use it.
   - A descending page still sorts on MySQL, SQL Server, Oracle and SQLite, and on PostgreSQL a
     descending keyset page has no seek bound. Strings sort by their first 250 characters (MySQL,
     SQL Server) or 1000 bytes (Oracle). Oracle picks an index only with histograms on its hidden
@@ -926,6 +918,10 @@ attached like a data source, several by name; queue and entity move onto it, ent
     on MySQL and sorts ties on SQLite; reverting to "a window only" is one line in `readQuery`.
   - Firestore: a native `find` with a window and no `orderBy` is sent without an order; the index
     consequence of the written-out order was seen on the emulator only.
+  - MySQL (by proposal, 2026-12-23): an ordered find that fails with error 1038 is resent in two
+    steps; on a new table without statistics every page pays the failed try. Not measured: a
+    raised `sort_buffer_size`, concurrent claimers with big rows.
+  - A `StoreCollection` written outside the repo that ignores `after` is not refused.
   - Not run on a server: Cosmos DB.
 
 #### With the modules of later areas, at the end of the leyyo work (user, 2026-11-20)
