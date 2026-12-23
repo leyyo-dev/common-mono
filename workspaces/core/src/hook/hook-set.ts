@@ -1,3 +1,4 @@
+import { attachSignal } from './attach-signal.ts';
 import { MultipleError } from '../errors/multiple.error.ts';
 import { attachGuard } from '../provider/attach-guard.ts';
 import { logger } from '../log/logger.ts';
@@ -103,11 +104,13 @@ export class HookSet<H extends object> {
       ? { transport: value, ...common }
       : { hook: value, ...common };
     this._entries = [...this._entries, entry];
+    attachSignal.changed();
   }
 
   /** Only for tests: forgets every hook. */
   $testReset(): void {
     this._entries = [];
+    attachSignal.changed();
   }
 
   /**
@@ -122,7 +125,7 @@ export class HookSet<H extends object> {
           this._emit(event, build, scope);
         },
         deliver: (event, build, scope) => this._deliver(event, build, scope),
-        isIdle: (scope) => this._targets(scope).length === 0,
+        isIdle: (scope) => this._isIdle(scope),
         get transports(): readonly HookTransport[] {
           return entries()
             .map((e) => e.transport)
@@ -131,6 +134,31 @@ export class HookSet<H extends object> {
       };
     }
     return this._leyyo;
+  }
+
+  /**
+   * Whether `_targets` would be empty, without building it: a connection's own hooks always take
+   * the event (they or the overrides above them), so only the defaults and this set are asked.
+   */
+  private _isIdle(scope: HookEmitScope<H> | undefined): boolean {
+    if (this._entries.length > 0) {
+      return false;
+    }
+    if (scope === undefined) {
+      return true;
+    }
+    if (scope.own !== undefined && scope.own._entries.length > 0) {
+      return false;
+    }
+    const defaults = scope.defaults;
+    if (defaults !== undefined) {
+      for (const set of defaults) {
+        if (set._entries.length > 0) {
+          return false;
+        }
+      }
+    }
+    return true;
   }
 
   /**

@@ -751,6 +751,24 @@ isPattern?, reason?, details?, kind, at }`. One record per target; the central a
 - The kinds give three warnings: declared and never used, used and never declared, stale.
 - Reporting never waits or fails the work: it goes through the hook set and is dropped on failure;
   the next refresh sends it again. A message costs one boolean write (`messagingHookTool.observer`).
+- While no hook would take an endpoint's events (none on the area's set, on every source's or on
+  the connection's own) nothing happens (the leyyo `prd.11` rule, 2026-12-23): `declared`,
+  `assigned` and the marker of `observer` keep no endpoint and start no timer; a message costs one
+  number compare (`attachSignal.epoch`), and the check for a hook builds nothing. Until then the
+  endpoint was remembered and the weekly timer started although nothing took the events. A hook
+  attached late takes what is declared, assigned and used from then on (a marker made before it
+  reports at the first message after the attach). A refresh forgets the endpoints whose hooks are
+  gone and ends the timer when none is left. The hub's transport for `sources` is such a hook
+  (`hub.use`).
+  - Of what was declared before a hook only the area (its hook set) is kept, never the endpoints.
+    When a hook for it is attached (the area's `hook(...)`, `sourceHooks.hook`, `hub.use`), the
+    area is read again if its base gave a source:
+    `messagingHookTool.registerSource(hooks, () => endpoints)`; its readers and writers are
+    declared then. An area without a source is named in the developer warning
+    `leyyo.core.hub.endpoints.early`. Without a hook ever attached nothing is read or logged. No
+    base registers a source yet.
+  - Decided by proposal, by the session that works the todo, not by the user yet (as in
+    section 9): the areas' own registries instead of a memory in the core, a flag per area.
 
 ### 7.2 Stage 2: topic policy
 
@@ -859,7 +877,34 @@ reports them through the transport of the hub's area `calls` (or the default):
   `target` is a template, never a concrete URL: an HTTP path with its `:param` segments and the
   context path, a gRPC method (`orders.OrderService/GetOrder`), a WebSocket path. A client gives
   the service it calls as `remote` when it knows it, and its connection as `source`.
-- An endpoint declared before the hub has a transport is sent when the hub starts.
+- Without a transport for the area `calls` (or the default) nothing happens (the leyyo `prd.11`
+  rule, 2026-12-23): `declare` and the marker of `observer` keep no endpoint, send nothing and
+  start no timer; a call costs one number compare (`attachSignal.epoch`, which goes up with every
+  attach of a hub transport or a hook). The consumer of the memory is that transport and nothing
+  else. Until then every declared and observed endpoint was remembered "for when the hub gets a
+  transport", the first one started the weekly timer, and the declared ones were sent when the
+  hub started.
+  - A transport attached late takes what is declared and used from then on: a marker made before
+    it reports its endpoint at the first call after the attach.
+  - Of what was declared before the transport only its area and role are kept (`http server`,
+    `grpc client`: a handful of words, never the endpoints). When the transport is attached
+    (`hub.use`), each such area and role is read again from its own registry, if its package gave
+    one: `callEndpointTool.registerSource(area, role, () => endpoints)`; the routes and clients
+    it keeps anyway are declared then, once. An area and role without a source is named in one
+    developer warning, `leyyo.core.hub.endpoints.early` (fix: attach the hub before the routes
+    are mounted and the clients are made). Without a transport ever attached nothing is read and
+    nothing is logged. No package registers a source yet.
+  - The weekly timer exists only while an endpoint is remembered. It ends when the hub stops
+    (`HubArea.halt`, new: the hub calls it at `stop` for an area with a transport) and runs again
+    when the hub starts; a refresh that finds no transport any more forgets the endpoints and ends
+    the timer.
+  - Decided by proposal, by the session that works the todo, not by the user yet: the areas'
+    own registries instead of a memory in the core (`registerSource`, on the tool and not on
+    `HubArea`, since http, grpc and websocket are no hub areas: they report through `calls`); a
+    flag per area and role instead of one per tool, so an area that can be read again is not
+    warned about because another cannot; `HubArea.halt` as the way an area's own timer ends
+    with the hub; the timer does not start again for an endpoint that appears between the hub's
+    stop and its next start.
 - A process remembers at most 10,000 endpoints (call and messaging endpoints each, for the weekly
   refresh). Templates never come near it; only targets filled in per call (a topic per tenant or
   device) do. Beyond it a new endpoint is reported once and not remembered, counted and logged at

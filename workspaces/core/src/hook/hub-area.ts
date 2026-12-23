@@ -49,4 +49,9 @@ export interface HubArea {
    * section 6.12). An own key only separates areas that different publishers publish.
    */
   signingKeys?(): HubSigningKeys | undefined;
+  /**
+   * Ends the area's own background work (a refresh timer) when the hub stops; called only for an
+   * area that has a transport. What it throws is logged.
+   */
+  halt?(): void;
 }

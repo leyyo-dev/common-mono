@@ -267,7 +267,7 @@ describe('reader commands', () => {
 });
 
 describe('call endpoints', () => {
-  test('[common-t717] a declared endpoint goes up once, or at the start when the hub had no transport', async () => {
+  test('[common-t717] a declared endpoint goes up once; one declared before the transport never does', async () => {
     config.load({ sources: [testTool.source({})] });
     const route = { area: 'http', tech: 'memory', role: 'server', method: 'GET' } as const;
     callEndpointTool.declare({ ...route, target: '/orders-api/orders/:orderId' });
@@ -281,7 +281,7 @@ describe('call endpoints', () => {
         .map((s) => (s.data as { target: string }).target);
     testMatch.same(declared(), ['/orders-api/orders']);
     await hub.start();
-    testMatch.same(declared(), ['/orders-api/orders', '/orders-api/orders/:orderId']);
+    testMatch.same(declared(), ['/orders-api/orders']);
     testMatch.like(central.sent.findLast((s) => s.channel === 'http.endpoint-declared')?.data, {
       service: systemInfo.serviceName ?? 'unknown',
       pod: systemInfo.hostname,
@@ -298,7 +298,7 @@ describe('call endpoints', () => {
       ).serviceVersion,
       systemInfo.version,
     );
-    assert.equal(callEndpointTool.declared.length, 2);
+    assert.equal(callEndpointTool.declared.length, 1);
   });
 
   test('[common-t718] the first call is observed; the refresh sends the declared and the used ones again', () => {
@@ -347,6 +347,7 @@ describe('call endpoints', () => {
       role: 'client' as const,
       method: 'GET',
     };
+    hub.use(testTool.transport());
     for (let index = 0; index < 10_050; index += 1) {
       callEndpointTool.declare({ ...route, target: `/orders-api/orders/${String(index)}` });
     }
@@ -356,6 +357,152 @@ describe('call endpoints', () => {
     );
     assert.equal(full.length, 1);
     testMatch.like(full[0]?.fields, { kept: 10_000, dropped: 1, area: 'http' });
+  });
+
+  test('[common-t2071] without a transport nothing is remembered, logged or timed', () => {
+    vi.useFakeTimers();
+    const lines = logger.$testCapture();
+    const timers = vi.getTimerCount();
+    const route = { area: 'http', tech: 'memory', role: 'server', method: 'GET' } as const;
+    for (let index = 0; index < 10_050; index += 1) {
+      callEndpointTool.declare({ ...route, target: `/orders-api/orders/${String(index)}` });
+    }
+    const called = callEndpointTool.observer({ ...route, target: '/orders-api/orders' });
+    called();
+    called();
+    testMatch.same(callEndpointTool.declared, []);
+    assert.equal(vi.getTimerCount(), timers);
+    testMatch.same(
+      lines.filter((l) => l.message.startsWith('endpoint memory is full')),
+      [],
+    );
+  });
+
+  test('[common-t2072] with a transport the refresh timer runs weekly; it ends with the hub and starts again with it', async () => {
+    config.load({ sources: [testTool.source({})] });
+    vi.useFakeTimers();
+    const timers = vi.getTimerCount();
+    const central = testTool.transport();
+    hub.use(central);
+    await hub.start();
+    assert.equal(vi.getTimerCount(), timers);
+    const route = { area: 'http', tech: 'memory', role: 'server', method: 'GET' } as const;
+    callEndpointTool.declare({ ...route, target: '/orders-api/orders' });
+    assert.equal(vi.getTimerCount(), timers + 1);
+    const declared = (): number =>
+      central.sent.filter((s) => s.channel === 'http.endpoint-declared').length;
+    assert.equal(declared(), 1);
+    await vi.advanceTimersByTimeAsync(7 * 24 * 60 * 60 * 1000);
+    assert.equal(declared(), 2);
+    await hub.stop();
+    assert.equal(vi.getTimerCount(), timers);
+    callEndpointTool.declare({ ...route, target: '/orders-api/orders/:orderId' });
+    assert.equal(vi.getTimerCount(), timers);
+    await hub.start();
+    assert.equal(vi.getTimerCount(), timers + 1);
+    assert.equal(callEndpointTool.declared.length, 2);
+  });
+
+  test('[common-t2073] a transport attached late takes what is declared and used from then on only', async () => {
+    config.load({ sources: [testTool.source({})] });
+    const route = { area: 'http', tech: 'memory', role: 'server', method: 'GET' } as const;
+    callEndpointTool.declare({ ...route, target: '/orders-api/early' });
+    const called = callEndpointTool.observer({ ...route, target: '/orders-api/orders' });
+    called();
+    const central = testTool.transport();
+    hub.use(central);
+    await hub.start();
+    const endpoints = (): string[] =>
+      central.sent
+        .filter((s) => s.channel.startsWith('http.endpoint-'))
+        .map((s) => `${s.channel} ${(s.data as { target: string }).target}`);
+    testMatch.same(endpoints(), []);
+    called();
+    called();
+    callEndpointTool.declare({ ...route, target: '/orders-api/late' });
+    testMatch.same(endpoints(), [
+      'http.endpoint-observed /orders-api/orders',
+      'http.endpoint-declared /orders-api/late',
+    ]);
+    testMatch.same(
+      callEndpointTool.declared.map((d) => d.target),
+      ['/orders-api/late'],
+    );
+  });
+
+  test('[common-t2076] a refresh that finds no transport any more forgets the endpoints and ends the timer', async () => {
+    vi.useFakeTimers();
+    const timers = vi.getTimerCount();
+    hub.use(testTool.transport());
+    const route = { area: 'http', tech: 'memory', role: 'server', method: 'GET' } as const;
+    callEndpointTool.declare({ ...route, target: '/orders-api/orders' });
+    assert.equal(vi.getTimerCount(), timers + 1);
+    hub.$testReset();
+    await vi.advanceTimersByTimeAsync(7 * 24 * 60 * 60 * 1000);
+    testMatch.same(callEndpointTool.declared, []);
+    assert.equal(vi.getTimerCount(), timers);
+  });
+
+  test('[common-t2077] endpoints declared before the transport are warned about once when it comes, never without one', () => {
+    const lines = logger.$testCapture();
+    const early = (): LogRecord[] =>
+      lines.filter((l) => l.error?.code === 'leyyo.core.hub.endpoints.early');
+    const route = { area: 'http', tech: 'memory', role: 'server', method: 'GET' } as const;
+    callEndpointTool.declare({ ...route, target: '/orders-api/orders' });
+    callEndpointTool.declare({ ...route, target: '/orders-api/orders/:orderId' });
+    callEndpointTool.declare({
+      ...route,
+      area: 'grpc',
+      role: 'client',
+      target: 'orders.Orders/Get',
+    });
+    testMatch.same(callEndpointTool.declared, []);
+    assert.equal(early().length, 0);
+    const central = testTool.transport();
+    hub.use(central, { areas: ['config'] });
+    assert.equal(early().length, 0);
+    hub.use(central);
+    assert.equal(early().length, 1);
+    testMatch.like(early()[0], { level: 'warn' });
+    assert.match(early()[0]?.error?.message ?? '', /grpc client, http server/);
+    callEndpointTool.declare({ ...route, target: '/orders-api/late' });
+    hub.use(central, { areas: ['i18n'] });
+    assert.equal(early().length, 1);
+    testMatch.same(central.sent.filter((s) => s.channel.endsWith('.endpoint-declared')).length, 1);
+  });
+
+  test('[common-t2078] an area that can be read again declares its early endpoints when the transport comes', () => {
+    const lines = logger.$testCapture();
+    const route = { area: 'http', tech: 'memory', role: 'server', method: 'GET' } as const;
+    const routes = [
+      { ...route, target: '/orders-api/orders' },
+      { ...route, target: '/orders-api/orders/:orderId' },
+    ];
+    let reads = 0;
+    callEndpointTool.registerSource('http', 'server', () => {
+      reads += 1;
+      return routes;
+    });
+    for (const input of routes) {
+      callEndpointTool.declare(input);
+    }
+    assert.equal(reads, 0);
+    testMatch.same(callEndpointTool.declared, []);
+    const central = testTool.transport();
+    hub.use(central);
+    assert.equal(reads, 1);
+    testMatch.same(
+      central.sent
+        .filter((s) => s.channel === 'http.endpoint-declared')
+        .map((s) => (s.data as { target: string }).target),
+      ['/orders-api/orders', '/orders-api/orders/:orderId'],
+    );
+    testMatch.same(
+      lines.filter((l) => l.error?.code === 'leyyo.core.hub.endpoints.early'),
+      [],
+    );
+    hub.use(central, { areas: ['i18n'] });
+    assert.equal(reads, 1);
   });
 });
 

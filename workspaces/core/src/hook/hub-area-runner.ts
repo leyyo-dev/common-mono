@@ -52,6 +52,23 @@ export class HubAreaRunner {
     }
   }
 
+  /** Tells the areas that have a transport that the hub stops (`HubArea.halt`). */
+  haltAreas(
+    areas: Iterable<HubArea>,
+    transportOf: (area: string) => HookTransport | undefined,
+  ): void {
+    for (const area of areas) {
+      if (area.halt === undefined || transportOf(area.name) === undefined) {
+        continue;
+      }
+      try {
+        area.halt();
+      } catch (e) {
+        log.warn('a hub area could not be halted', BaseError.cast(e), { area: area.name });
+      }
+    }
+  }
+
   /** Drops the background tries; what is listened to stays until `close`. */
   halt(): void {
     this._generation += 1;

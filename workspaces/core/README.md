@@ -1552,7 +1552,8 @@ cancel();
 - A loop whose last run has not ended when the next is due skips that turn; two runs of one loop
   never overlap (common-t1542).
 - A `StopWork` called twice does nothing.
-- The core's own loops and retries run on it: the refresh of the hub endpoints, the hub's retries,
+- The core's own loops and retries run on it: the refresh of the hub endpoints (only while a hub
+  transport or a hook takes them, 2026-12-23; `docs/hooks.md`, sections 7.1 and 9), the hub's retries,
   the tries of a connection that is down, the watch of the asset files, the report of dropped log
   lines, and the warnings it loads lazily.
 

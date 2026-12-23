@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.271 (2026-12-23)
+
+endpoint memory keeps nothing without a consumer; a late consumer reads the areas again or is told (prd.11)
+
 ## 2.0.270 (2026-12-23)
 
 attach watch: observers are told of an attach after the listeners accepted it (record-39)

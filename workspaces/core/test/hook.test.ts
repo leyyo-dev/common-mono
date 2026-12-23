@@ -1,6 +1,8 @@
-import { afterEach, describe, onTestFinished, test } from 'vitest';
+import { afterEach, describe, onTestFinished, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
 import {
+  developerWarnings,
+  logger,
   asl,
   BaseError,
   callLanguage,
@@ -75,10 +77,12 @@ class FakeDriver {
 const KEY = { id: 'k1', secret: 'hook-test-key' };
 
 afterEach(() => {
+  vi.useRealTimers();
   config.$testReset();
   sourceHooks.$testReset();
   hub.$testReset();
   messagingHookTool.$testReset();
+  developerWarnings.$testReset();
 });
 
 describe('digests', () => {
@@ -621,6 +625,123 @@ describe('messaging endpoints', () => {
         'broker.endpoint-declared orders.order-created',
         'broker.endpoint-observed orders.order-paid',
       ],
+    );
+  });
+
+  test('[common-t2074] without a hook no messaging endpoint is remembered and no timer runs', async () => {
+    vi.useFakeTimers();
+    const timers = vi.getTimerCount();
+    const area = new HookSet<MessagingHook>('broker', '@leyyo/core');
+    const input = {
+      area: 'broker',
+      tech: 'kafka',
+      source: 'main',
+      role: 'reader',
+      target: 'orders.order-created',
+    } as const;
+    messagingHookTool.declared(area, input);
+    messagingHookTool.assigned(area, { ...input, details: { partitions: [0] } });
+    const mark = messagingHookTool.observer(area, input);
+    mark();
+    assert.equal(vi.getTimerCount(), timers);
+    // Nothing was kept: a hook attached afterwards gets nothing from a refresh.
+    const sent: { channel: string; data: object }[] = [];
+    sourceHooks.hook(testTool.transport(sent));
+    messagingHookTool.$testRefresh();
+    await vi.advanceTimersByTimeAsync(10);
+    testMatch.same(sent, []);
+    assert.equal(vi.getTimerCount(), timers);
+  });
+
+  test('[common-t2075] a hook attached late takes the endpoints declared and used from then on', async () => {
+    vi.useFakeTimers();
+    const timers = vi.getTimerCount();
+    const area = new HookSet<MessagingHook>('broker', '@leyyo/core');
+    const input = {
+      area: 'broker',
+      tech: 'kafka',
+      source: 'main',
+      role: 'reader',
+      target: 'orders.order-created',
+    } as const;
+    const mark = messagingHookTool.observer(area, input);
+    mark();
+    const sent: { channel: string; data: object }[] = [];
+    sourceHooks.hook(testTool.transport(sent));
+    mark();
+    mark();
+    messagingHookTool.declared(area, { ...input, target: 'orders.order-paid' });
+    await vi.advanceTimersByTimeAsync(10);
+    testMatch.same(
+      sent.map((s) => `${s.channel} ${(s.data as { target: string }).target}`),
+      [
+        'broker.endpoint-observed orders.order-created',
+        'broker.endpoint-declared orders.order-paid',
+      ],
+    );
+    assert.equal(vi.getTimerCount(), timers + 1);
+    // The hook goes: the next refresh forgets the endpoints and ends the timer.
+    sourceHooks.$testReset();
+    await vi.advanceTimersByTimeAsync(7 * 24 * 60 * 60 * 1000);
+    assert.equal(vi.getTimerCount(), timers);
+  });
+
+  test('[common-t2079] messaging endpoints declared before a hook are warned about once when it comes, never without one', () => {
+    const lines = logger.$testCapture();
+    const early = (): typeof lines =>
+      lines.filter((l) => l.error?.code === 'leyyo.core.hub.endpoints.early');
+    const area = new HookSet<MessagingHook>('broker', '@leyyo/core');
+    const other = new HookSet<MessagingHook>('queue', '@leyyo/core');
+    const input = {
+      area: 'broker',
+      tech: 'kafka',
+      source: 'main',
+      role: 'reader',
+      target: 'orders.order-created',
+    } as const;
+    messagingHookTool.declared(area, input);
+    messagingHookTool.declared(area, { ...input, target: 'orders.order-paid' });
+    // A hook of another area takes nothing of this one.
+    other.add({});
+    assert.equal(early().length, 0);
+    const sent: { channel: string; data: object }[] = [];
+    area.add(testTool.transport(sent));
+    assert.equal(early().length, 1);
+    testMatch.like(early()[0], { level: 'warn' });
+    assert.match(early()[0]?.error?.message ?? '', /broker/);
+    sourceHooks.hook(testTool.transport());
+    assert.equal(early().length, 1);
+    testMatch.same(sent, []);
+  });
+
+  test('[common-t2080] a messaging area that can be read again declares its early endpoints when a hook comes', async () => {
+    const lines = logger.$testCapture();
+    const area = new HookSet<MessagingHook>('broker', '@leyyo/core');
+    const input = {
+      area: 'broker',
+      tech: 'kafka',
+      source: 'main',
+      role: 'reader',
+      target: 'orders.order-created',
+    } as const;
+    let reads = 0;
+    messagingHookTool.registerSource(area, () => {
+      reads += 1;
+      return [input];
+    });
+    messagingHookTool.declared(area, input);
+    assert.equal(reads, 0);
+    const sent: { channel: string; data: object }[] = [];
+    sourceHooks.hook(testTool.transport(sent));
+    await testTool.settle();
+    assert.equal(reads, 1);
+    testMatch.same(
+      sent.map((s) => `${s.channel} ${(s.data as { target: string }).target}`),
+      ['broker.endpoint-declared orders.order-created'],
+    );
+    testMatch.same(
+      lines.filter((l) => l.error?.code === 'leyyo.core.hub.endpoints.early'),
+      [],
     );
   });
 });

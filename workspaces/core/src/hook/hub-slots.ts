@@ -1,4 +1,5 @@
 import { DeveloperError } from '../errors/base.error.ts';
+import { attachSignal } from './attach-signal.ts';
 
 /** The key of the default in the map. */
 const DEFAULT = '';
@@ -53,10 +54,12 @@ export class HubSlots<T> {
     for (const key of keys) {
       this._values.set(key, value);
     }
+    attachSignal.changed();
   }
 
   /** Forgets every value. */
   clear(): void {
     this._values = new Map();
+    attachSignal.changed();
   }
 }

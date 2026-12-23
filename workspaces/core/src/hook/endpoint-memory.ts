@@ -17,6 +17,11 @@ export interface EndpointResend<K extends RememberedEndpoint> {
   declared(known: K): void;
   /** Sends an observed endpoint that was used since the last refresh. */
   observed(known: K): void;
+  /**
+   * Whether something still takes the reports of the endpoint (a hub transport, a hook). A
+   * refresh forgets the endpoints nothing takes any more; without it every endpoint is kept.
+   */
+  isConsumed?(known: K): boolean;
 }
 
 /** The refresh of declared and used endpoints: once a week. */
@@ -42,11 +47,14 @@ const log = logger.named('leyyo.core.EndpointMemory');
 /**
  * The endpoints a hook tool reported (call endpoints, messaging endpoints), by key, with the
  * weekly refresh that sends them again, so a central registry that lost them learns them back.
- * Shared by `callEndpointTool` and `messagingHookTool`.
+ * Shared by `callEndpointTool` and `messagingHookTool`, which remember an endpoint only while
+ * something takes its reports (the leyyo `prd.11` rule): a memory nobody fills keeps nothing and
+ * has no timer.
  */
 export class EndpointMemory<K extends RememberedEndpoint> {
   private readonly _known = new Map<string, K>();
   private _stopRefresh: StopWork | undefined;
+  private _isPaused = false;
   private _dropped = 0;
   private _droppedLoggedAt: number | undefined;
 
@@ -82,35 +90,32 @@ export class EndpointMemory<K extends RememberedEndpoint> {
         return known;
       }
       this._known.set(joined, known);
-      this._stopRefresh ??= backgroundWork.every(
-        'leyyo.core.EndpointMemory.refresh',
-        REFRESH_MS,
-        () => this.refresh(),
-      );
+      this._startRefresh();
     }
     return known;
   }
 
-  /**
-   * The marker of a remembered endpoint, called with every use: the first use calls `first`
-   * (which reports it as observed), the others only mark it used.
-   */
-  observer(known: K, first: () => void): () => void {
-    return () => {
-      known.isUsed = true;
-      if (!known.isObserved) {
-        known.isObserved = true;
-        first();
-      }
-    };
+  /** Ends the refresh timer and keeps the endpoints, until `resume` (the hub stopped). */
+  pause(): void {
+    this._isPaused = true;
+    this._stopRefresh?.();
+    this._stopRefresh = undefined;
+  }
+
+  /** Lets the refresh timer run again, at once when the memory holds an endpoint. */
+  resume(): void {
+    this._isPaused = false;
+    this._startRefresh();
   }
 
   /**
    * Sends the declared endpoints again, and the observed ones used since the last refresh: the
    * first `REFRESH_BATCH` at once, the next ones a batch a second, so a central registry is never
-   * flooded. Resolves when the last batch went out; a memory cleared meanwhile stops it.
+   * flooded. Resolves when the last batch went out; a memory cleared meanwhile stops it. The
+   * endpoints nothing takes any more are forgotten first, and a memory left empty ends its timer.
    */
   async refresh(): Promise<void> {
+    this._forgetUnconsumed();
     const all = [...this._known.values()];
     for (let start = 0; start < all.length; start += REFRESH_BATCH) {
       if (start > 0) {
@@ -140,6 +145,35 @@ export class EndpointMemory<K extends RememberedEndpoint> {
     this._droppedLoggedAt = undefined;
     this._stopRefresh?.();
     this._stopRefresh = undefined;
+    this._isPaused = false;
+  }
+
+  /** The timer exists only while the memory holds an endpoint and is not paused. */
+  private _startRefresh(): void {
+    if (this._isPaused || this._known.size === 0) {
+      return;
+    }
+    this._stopRefresh ??= backgroundWork.every(
+      'leyyo.core.EndpointMemory.refresh',
+      REFRESH_MS,
+      () => this.refresh(),
+    );
+  }
+
+  private _forgetUnconsumed(): void {
+    const isConsumed = this._resend.isConsumed?.bind(this._resend);
+    if (isConsumed === undefined) {
+      return;
+    }
+    for (const [key, known] of this._known) {
+      if (!isConsumed(known)) {
+        this._known.delete(key);
+      }
+    }
+    if (this._known.size === 0) {
+      this._stopRefresh?.();
+      this._stopRefresh = undefined;
+    }
   }
 
   private _drop(key: readonly string[]): void {

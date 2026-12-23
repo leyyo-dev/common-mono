@@ -90,7 +90,10 @@ export interface Hub {
    * would take downstream messages without a signature; a key that is too short or not Ed25519.
    */
   start(): Promise<void>;
-  /** Stops listening; the lifecycle calls it before the drain hooks. */
+  /**
+   * Stops listening and ends the background work of the areas (`HubArea.halt`); the lifecycle
+   * calls it before the drain hooks.
+   */
   stop(): Promise<void>;
   /**
    * Forgets the transports, the topic sources, the needs and the listening; the areas stay. Only
@@ -213,6 +216,7 @@ class HubImpl implements Hub {
   async stop(): Promise<void> {
     this._isStarted = false;
     this._runner.halt();
+    this._runner.haltAreas(this._areas.values(), (area) => this.transportOf(area));
     await this._topics.close();
     await this._runner.close();
   }

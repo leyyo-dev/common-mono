@@ -1,5 +1,9 @@
 import { systemInfo } from '../config/system.ts';
+import { BaseError } from '../errors/base.error.ts';
+import { developerWarnings } from '../log/developer-warnings.ts';
+import { logger } from '../log/logger.ts';
 import { testResets } from '../registry/test-resets.ts';
+import { attachSignal } from './attach-signal.ts';
 import type { HookEmitScope, HookSet } from './hook-set.ts';
 import type { HookConsumeOptions } from './hook-transport.ts';
 import type { MessagingKind } from './messaging-kind.ts';
@@ -82,16 +86,30 @@ export interface MessagingEndpointInput {
 }
 
 /**
- * Reports the endpoints of the messaging areas; their bases call it. Nothing is built while no
- * hook would take it, and nothing ever waits or fails the work.
+ * Reports the endpoints of the messaging areas; their bases call it. While no hook would take an
+ * endpoint nothing happens (the leyyo `prd.11` rule): nothing is built, the endpoint is not
+ * remembered and no refresh timer runs; a hook attached later takes what is declared and used from
+ * then on, never what came before it. Nothing ever waits or fails the work.
  */
 export interface MessagingHookTool {
-  /** Reports a declared endpoint once per process; it is sent again every 7 days. */
+  /**
+   * Reports a declared endpoint once per process; it is sent again every 7 days. Without a hook
+   * the endpoint is not kept; only that its area declared early is. A hook attached later reads
+   * those endpoints again from the area (`registerSource`), or warns once that they were lost
+   * (`leyyo.core.hub.endpoints.early`).
+   */
   declared(hooks: HookSet<MessagingHook>, input: MessagingEndpointInput): void;
+  /**
+   * Registers where the endpoints an area declared can be read again (its readers and writers,
+   * which its base keeps anyway), so a hook attached after they were declared still learns them:
+   * the tool reads it once, when a hook for the area comes, and never without one. An area
+   * without it gets the warning instead. One per hook set; the last one wins.
+   */
+  registerSource(hooks: HookSet<MessagingHook>, read: () => Iterable<MessagingEndpointInput>): void;
   /**
    * The marker of an endpoint, called with every message it reads or writes: the first call
    * reports it as observed, the others only mark it used (one boolean write), so the refresh
-   * sends it again only when it was used.
+   * sends it again only when it was used. Without a hook a message costs one number compare.
    */
   observer(hooks: HookSet<MessagingHook>, input: MessagingEndpointInput): () => void;
   /** Reports a new assignment of a reader (its `details`) when it differs from the last one. */
@@ -121,6 +139,8 @@ interface Known extends RememberedEndpoint {
   details: string | undefined;
 }
 
+const log = logger.named('leyyo.core.MessagingEndpoints');
+
 let everySource: HookSet<MessagingHook> | undefined;
 
 /**
@@ -132,6 +152,12 @@ export function useEverySource(set: HookSet<MessagingHook>): void {
 }
 
 class MessagingHookToolImpl implements MessagingHookTool {
+  /** The areas (their hook sets, with their names) that declared without a hook; never the endpoints. */
+  private readonly _early = new Map<HookSet<MessagingHook>, string>();
+  private readonly _sources = new Map<
+    HookSet<MessagingHook>,
+    () => Iterable<MessagingEndpointInput>
+  >();
   private readonly _memory = new EndpointMemory<Known>({
     declared: (known) => {
       this._send(known, 'endpointDeclared', 'declared');
@@ -139,9 +165,15 @@ class MessagingHookToolImpl implements MessagingHookTool {
     observed: (known) => {
       this._send(known, 'endpointObserved', 'observed');
     },
+    isConsumed: (known) => this._isConsumed(known.hooks, known.input),
   });
 
   declared(hooks: HookSet<MessagingHook>, input: MessagingEndpointInput): void {
+    if (!this._isConsumed(hooks, input)) {
+      // Not the endpoint: only that this area declared before a hook came.
+      this._early.set(hooks, input.area);
+      return;
+    }
     const known = this._remember(hooks, input);
     if (!known.isDeclared) {
       known.isDeclared = true;
@@ -150,13 +182,82 @@ class MessagingHookToolImpl implements MessagingHookTool {
   }
 
   observer(hooks: HookSet<MessagingHook>, input: MessagingEndpointInput): () => void {
-    const known = this._remember(hooks, input);
-    return this._memory.observer(known, () => {
-      this._send(known, 'endpointObserved', 'observed');
-    });
+    // With a hook the endpoint is remembered now, as before; without one only when a message
+    // finds that something was attached since, so nothing is kept for a hook that never comes.
+    let known = this._isConsumed(hooks, input) ? this._remember(hooks, input) : undefined;
+    let epoch = attachSignal.epoch;
+    return () => {
+      if (known === undefined) {
+        if (epoch === attachSignal.epoch) {
+          return;
+        }
+        epoch = attachSignal.epoch;
+        if (!this._isConsumed(hooks, input)) {
+          return;
+        }
+        known = this._remember(hooks, input);
+      }
+      known.isUsed = true;
+      if (!known.isObserved) {
+        known.isObserved = true;
+        this._send(known, 'endpointObserved', 'observed');
+      }
+    };
+  }
+
+  registerSource(
+    hooks: HookSet<MessagingHook>,
+    read: () => Iterable<MessagingEndpointInput>,
+  ): void {
+    this._sources.set(hooks, read);
+  }
+
+  /**
+   * Something was attached: the areas that declared endpoints before a hook took them and have
+   * one now are read again; those that cannot be read are warned about.
+   */
+  late(): void {
+    if (this._early.size === 0) {
+      return;
+    }
+    const lost: string[] = [];
+    for (const [hooks, area] of [...this._early]) {
+      if (hooks.$leyyo.isIdle(this._scopeOf(undefined))) {
+        continue;
+      }
+      this._early.delete(hooks);
+      const read = this._sources.get(hooks);
+      if (read === undefined) {
+        lost.push(area);
+        continue;
+      }
+      try {
+        for (const input of read()) {
+          this.declared(hooks, input);
+        }
+      } catch (e) {
+        log.warn('the declared messaging endpoints could not be read again', BaseError.cast(e), {
+          area,
+        });
+      }
+    }
+    if (lost.length > 0) {
+      developerWarnings.warn(
+        'leyyo.core.hub.endpoints.early',
+        `Messaging endpoints were declared before a hook took them: ${lost.sort().join(', ')}`,
+        {
+          endpoints: lost,
+          hint: 'Without a hook nothing is kept, so the readers and writers declared before it are never sent as declared; the central application sees them as used and never declared.',
+          fix: 'Attach the hub or the hook before the connections subscribe: call hub.use(transport) or the hook(...) of the area first in the startup code of the application.',
+        },
+      );
+    }
   }
 
   assigned(hooks: HookSet<MessagingHook>, input: MessagingEndpointInput): void {
+    if (!this._isConsumed(hooks, input)) {
+      return;
+    }
     const known = this._remember(hooks, input);
     const details = detailsKey(input.details ?? {});
     if (details !== known.details) {
@@ -192,10 +293,7 @@ class MessagingHookToolImpl implements MessagingHookTool {
     event: 'endpointPaused' | 'endpointResumed',
     kind: MessagingKind,
   ): void {
-    const scope: HookEmitScope<MessagingHook> = {
-      own: input.own,
-      defaults: everySource === undefined ? [] : [everySource],
-    };
+    const scope = this._scopeOf(input);
     if (hooks.$leyyo.isIdle(scope)) {
       return;
     }
@@ -208,7 +306,18 @@ class MessagingHookToolImpl implements MessagingHookTool {
 
   $testReset(): void {
     this._memory.clear();
+    this._early.clear();
     messagingPolicyTool.$testReset();
+  }
+
+  /** The hooks an endpoint's events go to: its connection's own, or the area's and every source's. */
+  private _scopeOf(input: MessagingEndpointInput | undefined): HookEmitScope<MessagingHook> {
+    return { own: input?.own, defaults: everySource === undefined ? [] : [everySource] };
+  }
+
+  /** Whether a hook would take the endpoint's events: the one thing that reads the memory. */
+  private _isConsumed(hooks: HookSet<MessagingHook>, input: MessagingEndpointInput): boolean {
+    return !hooks.$leyyo.isIdle(this._scopeOf(input));
   }
 
   private _remember(hooks: HookSet<MessagingHook>, input: MessagingEndpointInput): Known {
@@ -228,10 +337,7 @@ class MessagingHookToolImpl implements MessagingHookTool {
     event: 'endpointDeclared' | 'endpointObserved' | 'endpointAssigned',
     kind: MessagingKind,
   ): void {
-    const scope: HookEmitScope<MessagingHook> = {
-      own: known.input.own,
-      defaults: everySource === undefined ? [] : [everySource],
-    };
+    const scope = this._scopeOf(known.input);
     if (known.hooks.$leyyo.isIdle(scope)) {
       return;
     }
@@ -254,8 +360,15 @@ class MessagingHookToolImpl implements MessagingHookTool {
   }
 }
 
+const messagingHookToolImpl = new MessagingHookToolImpl();
+
 /** Reports the endpoints of the messaging areas (`docs/hooks.md`, section 7). */
-export const messagingHookTool: MessagingHookTool = new MessagingHookToolImpl();
+export const messagingHookTool: MessagingHookTool = messagingHookToolImpl;
+
+// A hook attached after endpoints were declared: read them again, or warn.
+attachSignal.onChange(() => {
+  messagingHookToolImpl.late();
+});
 
 // Back to the start in a test: testResets.$testRun().
 testResets.register('leyyo.core.messaging-hook-tool', () => {
