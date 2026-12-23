@@ -799,7 +799,7 @@ attached like a data source, several by name; queue and entity move onto it, ent
 
 - [payment-14][low] Add marketplaces and split payments (Stripe Connect, Adyen for Platforms, PayPal
   partner payments, Mangopay, Craftgate and iyzico sub-merchants).
-- [payment-15][low] Disputes, what is left after 2026-12-23 (read and answer: Stripe, Checkout.com, Square,
+- [payment-15][acc] Disputes, what is left after 2026-12-23 (read and answer: Stripe, Checkout.com, Square,
   Braintree, PayPal, Razorpay, Amazon Pay; events: Adyen, Paddle, Mercado Pago; all against fakes
   only). Each point needs an account or a provider's change:
   - Mollie: its Disputes API and the `chargeback.*` / `dispute.*` events once they leave the private
@@ -815,7 +815,7 @@ attached like a data source, several by name; queue and entity move onto it, ent
   - iyzico, PayTR: no dispute API or notification in their docs. Craftgate: its docs need a login.
     WeChat Pay: consumer complaints are no disputes; nothing to build.
 
-- [payment-16][low] Saved customers and methods, what is left after 2026-12-23 (built: Stripe, Square,
+- [payment-16][acc] Saved customers and methods, what is left after 2026-12-23 (built: Stripe, Square,
   Braintree, PayPal methods, Mollie customers, Checkout.com, Adyen methods under the merchant's own
   shopper id, Mercado Pago customers and cards; all against fakes only):
   - iyzico: listing and deleting stored cards and paying with `cardUserKey` / `cardToken`, once
