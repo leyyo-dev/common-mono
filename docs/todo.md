@@ -552,22 +552,6 @@ Postponed on 2026-11-01 while designing (see `design.md`).
 
 See `common-mono/docs/security-review-2026-11.md`. The binding of an encrypted field to its record id found there is protect-5.
 
-- [entity-715][low] Take the fallback read of `entity.<FQN>.<field>` out of `open` and `reseal`
-  (`workspaces/base/src/encrypted-fields.ts`) once no record holds such a payload (written before
-  2026-12-02; `encryptStored` / `reseal` rebinds them). The history value is a chain since
-  2026-12-19 (`entity` > `history` > FQN > field, entity 2.0.123; history-mono's `HistoryReveal`
-  reads the old one text as a fallback), so a swap is only possible with history values written
-  before that day.
-  - Decided (the user, 2026-12-23): remove both fallbacks outright; leyyo is unpublished and only development data predates the change.
-
-- [entity-731][low] Decide whether the texts by field of a search (`{index}_fields`) are written
-  always or only with a warning: today only while a security package is installed
-  (`fieldGuard.hasHook`). The rest is built (2026-12-19, entity 2.0.123: a multi-word text of a
-  caller with hidden fields is searched word by word, at most 8 words, candidates from the first
-  1000 documents of the rarest word; a field-limited query in `@leyyo/search` would do it in one
-  search).
-  - Decided (the user, 2026-12-23): keep it as it is, and log one developer warning when a narrowed search meets an entity whose records have `parts: 0`, pointing to `repo.reindex()`.
-
 #### Impala products (user, 2026-12-03)
 
 - [entity-760][imp] Once impala-rd's search product is built, connect the entities to it: the
@@ -586,9 +570,6 @@ See `common-mono/docs/security-review-2026-11.md`. The binding of an encrypted f
   through leyyo-site)
 
 #### From the nvl measurements (vs-nestjs session, 2026-12-03)
-
-- [entity-778][low] Write several records in one transaction, and change many records in one write (nvl-t647, nvl-t649): after a failed second write the first stays with its history entry; a discount is a loop of `update`.
-  - Decided (the user, 2026-12-23): `repositories.transaction(async (tx) => ...)` over one store, and `repo.updateMany(filter, patch)` as a bulk job with one event per record.
 
 - [entity-779][low] Decide what the history keeps of a changed field without `@InHistory` (nvl-t645): it is named in `fields` with no values, and the created entry leaves it out.
   - Proposed (2026-12-19): keep naming it in `fields` without values (it says "changed" without
@@ -1107,7 +1088,7 @@ at startup, also written to `.TODO.md` on a developer machine.
     commands need none: a delayed job is stored, not in transit, and skips itself
     (`findSkipReason`); a scheduler command comes through a transport's consume, with that
     transport's deadline. Left: the AWS and Azure broker suites and QStash were not run.
-  - Needs the user: one rule for a late message? Today queue ends it `failed`
+  - Decided by proposal (2026-12-23, the user: go on with the proposal): the rule below. It was asked as: one rule for a late message? Today queue ends it `failed`
     (`QueueJobExpiredError`, own counter), mqtt acknowledges and drops (result `expired`), pubsub
     drops (`dropped` and an own counter), broker dead-letters it untried (`BrokerDeadlinePassedError`;
     a replay leaves late letters in the DLQ). And whether mqtt sets the MQTT 5 Message Expiry Interval
