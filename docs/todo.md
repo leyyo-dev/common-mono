@@ -270,8 +270,6 @@ See `docs/security-review-2026-11.md`.
 
 - [broker-11][low] Schema registry, what is left (`@leyyo/broker-schema-registry`; fourth round built
   2026-12-24, broker-mono design 31, by proposal: Avro and Protobuf, AWS Glue, `schemaRegistryBuild`):
-  - `leyyo-build` (cli-mono) calls `schemaRegistryBuild.run({ broker, mode })`, writes the schemas and
-    fails the build when one is incompatible.
   - Run against Confluent's own registry (`normalize=true`, `/schemas/ids/{id}/subjects`,
     `/schemas/types`; not in the container catalog yet) and with Confluent's own JSON Schema, Avro and
     Protobuf serializers and deserializers (JSON against `shouldFrameSchemaId`); run against a
@@ -572,42 +570,6 @@ Error reporting to outside trackers (leyyo/error-mono; the error classes stay in
 
 ### file
 
-- [file-236][mid] Lower the CPU of a chunked upload (vs-nestjs list of 2026-12-10, nest-vs-leyyo-mono 10021fe, core 2.0.175, server 2.0.86): 2.6 s / 5.4 s against tus 474 / 923 ms, about 81–84 ms of CPU a chunk against 16; a small request while chunking waits 7–8 ms against 2.
-  - Profile of 2026-12-13 (12 chunks of 8 MiB, the large-upload sample): the bytes were hashed three times, the chunk's SHA-256 (the repeat check, about 3 ms a chunk), the part's MD5 (`writePart`, about 12 ms) and the MD5 of the whole object again at the completion (`writeObject`, about 11 ms). Cut (bucket-fs, bucket-t323): the completed object takes S3's multipart etag from the parts' MD5s, so the second MD5 is gone. Left: vs-nestjs to re-measure against tus.
-  - 2026-12-23, measured again by the comparison (old lock: core 2.0.236, server 2.0.112,
-    file-chunked 0.2.22; load 7–8 on 16 cores, medians of 3): Leyyo 2.0 / 3.8 s for 500 / 1000 MB
-    with 3.7 / 7.3 s of CPU, so 61–62 ms of CPU per 8 MiB chunk (was 81–84), peak RSS 349 / 379
-    MiB, a small request waits 7–8 ms; tus 434 / 797 ms, 14 ms per chunk, RSS 379 / 399 MiB, waits
-    1–2 ms. The time is 4.6–4.8 times tus (was 5.5–5.8), the CPU 4.3 times (was 5.2), RSS equal or
-    under. Left: about 47 ms of CPU per chunk above tus.
-
-  - 2026-12-23, profiled in file-mono (`workspaces/chunked-files/bench/upload.bench.ts`; core
-    2.0.276, server 2.0.141, bucket-fs 2.0.32, 24 chunks of 8 MiB, loaded machine): 62 ms of CPU a
-    chunk, a small request waits 7 ms. Cut in file-mono: parts read straight into their buffer
-    (`ChunkStore.read`) and a write per batch in `appendStream`: 54 ms (-14 %), wait unchanged.
-    Left, in `@leyyo/bucket-fs` (measured on a patched copy; being built): hash a part off the
-    event loop in `writePart` (wait 7.0 -> 1.2 ms, 50 -> 44 ms); copy the parts in pieces of 1 MiB
-    in `completeParts` (completion of 192 MiB 380 -> 225 ms); `putPart` promises not to keep the
-    bytes, then `partCutter` reuses its buffer (-6.5 %, -50 MiB of RSS). Both bucket changes: 40 ms
-    and a wait of 1.1-1.5 ms. What stays is structural: every byte is written twice (part, then
-    object) against tus's one appended file, and the major GCs of the buffers.
-
-  - 2026-12-24, built and published (`@leyyo/bucket` 2.0.50, `@leyyo/bucket-fs` 2.0.34: part
-    hashes off the event loop, a completion copies with one buffer; file-mono: one part buffer per
-    upload): 35-39 ms of CPU per 8 MiB chunk in file-mono's bench (62 at the start), a small
-    request waits about 2 ms (7 before), RSS 283-310 MiB (355-384). What stays is structural, not
-    a cut: with a folder store and a folder bucket every byte is written three times (chunk file,
-    part file, object), tus once.
-
-  - 2026-12-24, measured by the comparison (core 2.0.277, file-chunked 0.2.30, file-chunked-files
-    0.1.9, bucket-fs 2.0.34; load 3-4, three runs): Leyyo 1.1 / 2.3 s for 500 MB / 1 GB with
-    1.7 / 3.7 s of CPU (about 28-31 ms per 8 MiB chunk), RSS 261 / 325 MiB, a small request waits
-    1 ms; tus 387 / 769 ms, CPU 791 ms / 1.6 s (about 13 ms per chunk), RSS 368 / 412 MiB, 2 ms.
-    Wait and memory are ahead of tus; the time is about 3.0 times tus (was 4.6-4.8), the CPU
-    about 2.2 times (was 4.3).
-  - Decided by proposal (2026-12-24): a path without the chunk store in between (a chunk straight to
-    the bucket) is tried and kept only if it measures at least 10 % less CPU; being built.
-
 #### Impala products (user, 2026-12-03)
 
 - Measured with the sample's store (vs-nestjs, server 2.0.82, core 2.0.170, file-chunked 0.2.14, 2026-12-10): tus is about five times faster (1000 MB in 942 ms against 5.3 s; per 8 MiB chunk about 44 ms and 80 ms of CPU against 8 ms and 16 ms) and 117–129 MiB lower at the peak; find where the time of a chunk goes (copies, the checksum, the store's writes).
@@ -879,22 +841,18 @@ attached like a data source, several by name; queue and entity move onto it, ent
 
 #### Later phases (2026-11-21)
 
-- [payment-12][low] Subscriptions and billing, what is left (built 2026-12-24 as `@leyyo/billing` with
-  Stripe Billing, Paddle Billing and Mollie subscriptions, against fakes only; payment-mono
-  `docs/design.md`, decision 27, by proposal): usage-based prices in the Stripe checkout (it always
-  sends a quantity) and usage records; a webhook decorator for `@leyyo/server`. The billing services
-  Chargebee, Recurly, Zuora, Maxio, Lago, Orb and Polar come as they are asked for, like the
-  providers of payment-6.
+- [payment-12][low] Subscriptions and billing, what is left: the billing services Chargebee, Recurly,
+  Zuora, Maxio, Lago, Orb and Polar as they are asked for, like the providers of payment-6.
   - The live tests payment-t530 to payment-t532 wait for sandboxes: `BILLING_STRIPE_SECRET_KEY`;
     `BILLING_PADDLE_API_KEY` with `BILLING_PADDLE_TEST_PRICE_ID`; `BILLING_MOLLIE_API_KEY` with
     `BILLING_MOLLIE_TEST_CUSTOMER_ID` (a customer with a mandate). Mollie does not explain its status
     `suspended`; it is mapped to `unpaid`.
 
 - [payment-14][low] Marketplaces, what is left after 2026-12-24 (splits: Stripe, Adyen, PayPal,
-  Craftgate, iyzico; release: Craftgate, iyzico; all against fakes only): Mangopay (a new provider),
-  several sellers in one payment on Stripe (transfers after the charge and their reversals) and on
-  PayPal (an order that completes in part), PayPal's delayed disbursement and its release, taking an
-  approval back (iyzico, Craftgate).
+  Craftgate, iyzico; release and hold: Stripe with several sellers, Craftgate, iyzico; all against
+  fakes only): Mangopay (a new provider), several sellers in one payment on PayPal (an order that
+  completes in part: HTTP 207, `PARTIALLY_COMPLETED`), PayPal's delayed disbursement and its release
+  (its guide shows no fields of the release's answer).
   - To confirm (by proposal, 2026-12-24): a refund or a partial capture without `splits` follows the
     provider's own rule instead of being refused: on Stripe the platform pays the whole refund, on
     Adyen a partial capture is booked to the platform, on iyzico a partial refund comes out of the
@@ -1186,6 +1144,10 @@ at startup, also written to `.TODO.md` on a developer machine.
     in favour of Leyyo, bundled equal). NestJS stays ahead at 512 MB: RSS at 60 s 4-5 % more on
     Leyyo on every row, p99 at 60 s of the eager plain row 1.24 against 1.05 ms (was 5.17-5.77
     against 4.12-4.57), "time answering at 30 s" from a bundle 7-8 % longer.
+  - 2026-12-24, 1 vCPU / 512 MB again (vs-nestjs, core 2.0.279, server 2.0.145): p99 at 60 s level
+    on every row but the plain eager one (1.24 against 1.08 ms), bundled level on all; RSS 3–7 % more,
+    level on the bundled `@Lazy()` row only; the heap is equal (45.1 MB both). Left:
+    the RSS outside the heap, and the p99 of the plain eager row.
 - [server-532][hot] Find and cut the fixed cost per request: p50 of a later request 1.47–1.52 ms against 0.99–1.19 ms (first-minute), `GET /parts/top` 0.37–0.40 against 0.20–0.29 ms (slow-client), +137 µs per list route on the first call against +78/+50 (cold-start); cut so far (2026-12-10): the correlation header read the config section on every request (1.7 µs, now 0.1 µs) and `registry.decoratorsOf` rebuilt the effective decorators on every read (now kept until the registry changes, common-t1788); the output check of 100 000 DTOs of six fields (`cast` 360 → 171 ms, `transform` 165 → 94 ms, `serialize` 155 → 82 ms, a bench of core 2.0.171 bundled as published): the bundle's `keepNames` named a closure per field of every object cast (a `defineProperty` each), `extraModeOf` read the registry three times per object, `setOwn` used `defineProperty` for every field, `transform` copied fields it then dropped and looked for `@Secret` per object, `serialize` built a path text per value; the nine `asl.bind` per call became one `asl.capture` (server 2.0.84, about 6 µs and 3.7 KiB a call); left: re-measure, the closures named per call in `compile.ts` (12, `keepNames`), and the context set-up (vs-nestjs, nvl measurements of 2026-12-10, core 2.0.168, server 2.0.78, server-node 2.0.23; the user, 2026-12-10: "geri kalanları da hot yap").
   - Profile of 2026-12-12 (core 2.0.214, server 2.0.105, the soak app, 30 000 keep-alive reads with `--cpu-prof`, 8 connections): about 30 µs of CPU a read, `writev` 4.5 of it, no leyyo function above 0.8 µs self; the `$leyyo` view of `HandlerContext` no longer makes three named closures a call (reads +4%, about 40k -> 42k req/s). Left: a re-measure against NestJS by vs-nestjs on core 2.0.214. `asl.capture` takes the core's own store, no longer `AsyncLocalStorage.snapshot` (2026-12-14, the user asked again after keeping it on 2026-12-13): 0.03 against 0.59 µs and 180 against 610 bytes a call (Node 26); the context of another library goes along through `asl.carry({ capture, run })`, which `@leyyo/app-otel` uses for the OpenTelemetry context (common-t1923, app-t207).
   - Re-measured on 2.0.82 (vs-nestjs, server 2.0.82, core 2.0.170, file-chunked 0.2.14, 2026-12-10): a normal request before the slow clients 0.44–0.51 ms against 0.27–0.32 (Express) and 0.21–0.29 (Fastify); first-minute p50 too noisy that run, repeated on core 2.0.171.
@@ -1248,6 +1210,11 @@ at startup, also written to `.TODO.md` on a developer machine.
     under `--enable-source-maps`, 26 -> 8 µs plain. What is left is flat in the profile (no
     function above 1.5 µs a route). Rerun the start comparison (nvl) on the new builds before
     closing this.
+  - 2026-12-24, rerun on those builds (vs-nestjs, core 2.0.279, server 2.0.145, load 4–5): a route
+    costs 397 / 212 µs of start (built / bundled) against 239 / 103 (Express) and 271 / 186
+    (Fastify), was 654 / 434 at the beginning. Leyyo answers first at 200 routes too: 210 against 256
+    ms built, 148 against 173 ms bundled (Express); by the per-route costs the lead ends at about 490
+    routes built and 430 bundled. The answer time does not grow with the routes.
 
 ### site
 
