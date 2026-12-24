@@ -184,7 +184,7 @@ round)` and `scheduledRounds.run({ at, cron, deadline, waitUntil })` → `Schedu
 - **Deferred, so the stop waits**: the scheduler's beat takeovers, heartbeat writes and grace
   closes; the delayed and webhook rounds; the flow timer wakes; the sweeps of `@leyyo/bucket-fs`,
   `@leyyo/caller-session` and `@leyyo/file-chunked`; the watched-error reports of
-  `@leyyo/app-hub`; the logger-level expiry of `@leyyo/playbook-hook`; the faiss flushes; the
+  `@leyyo/app-hub`; the faiss flushes; the
   background moves of large record ACL subtrees (`resume` finishes the rest); the firestore
   terminates.
 - **On `backgroundWork`, not deferred** (idle, or about to be closed anyway): the HTTP hook

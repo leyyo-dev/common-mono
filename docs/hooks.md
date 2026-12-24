@@ -220,8 +220,7 @@ sqls.hook(transport, { digestKey }); // any area takes a transport as it takes a
     not change the answer.
   - **Acknowledgement** (2026-11-20). A `shared` poll adds `ack=on` to ask for it. A server that
     keeps it answers `ids`, the delivery id of each item in the order of `items`, and keeps the
-    items leased for a lease time (the reference server of leyyo/playbook-mono will keep it with
-    `HOOK_ACK_LEASE_MS`, 30 s, and `HOOK_MAX_DELIVERIES`, 5, in its later phase; until then it
+    items leased for a lease time (the sample receiver of leyyo/playbook-mono keeps none and
     answers no `ids`). The transport acknowledges the items whose handler ran with
     `POST {path}/{channel}/ack`, body `{ group, instance, ids }` (204); an item not acknowledged
     when its lease ends goes to the next poll of the group, from any instance, before the new
@@ -703,8 +702,8 @@ change itself swallowed because it was written after the change, or `errors.watc
   resyncs the core sends. Before, with `HUB_REPORT_KEY` set, the central application refused them
   as unsigned and the config results and watched errors were lost silently. A key too short to
   sign with fails only the report, logged as a failed send.
-- **The hook server** of leyyo/playbook-mono (the central application over HTTP, audit 3, 5.1,
-  2026-11-15) reserves the channels it writes itself, the commands (`scheduler.stop-all`, ...):
+- **The sample receiver** of leyyo/playbook-mono (the central application over HTTP, audit 3, 5.1,
+  2026-11-15; a sample since 2026-12-24) reserves the channels it writes itself, the commands (`scheduler.stop-all`, ...):
   a service's post to one is refused (`HookChannelReservedError`, 403), so no service can slip a
   command into them for the others to poll. Only an operator credential (`HOOK_OPERATOR_TOKENS`,
   `HOOK_OPERATOR_API_KEYS`; the panel) passes the routes that queue a command; the services' own
