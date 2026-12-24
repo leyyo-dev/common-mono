@@ -709,12 +709,14 @@ maxDepth, where })`, `hasPath(from, to, { types, maxDepth })`, `ancestors` / `de
     Firestore, DynamoDB or CouchDB; MongoDB's server write conflict (code 112) that outlives the
     driver's `withTransaction` is unmapped (`@leyyo/document-mongodb` would map it to
     `DocumentConflictError`).
-  - On DynamoDB a new index settles 65 s before its fill, one after the other
-    (`@leyyo/document-dynamodb` since `ensureIndex`; 4 indexes took 260 s on empty tables), so a
-    first start or schema task with about ten new indexes should reach the 10 minutes of
-    `EntitySchemaHost` (from the code and the timing, not run). In document-mono: create the
-    indexes of a table in turn, let their settle waits overlap and fill once; in record-mono a
-    store capability for concurrent `ensureIndex`; then `entitySchema.apply()` uses it.
+  - On DynamoDB the settle waits of new indexes overlap since 2026-12-24 (10 indexes on two empty
+    tables 652 -> 69 s). Left: the indexes of one table are still created one at a time and may
+    need minutes each on AWS (not measured), so many new indexes on one table may outlast the 10
+    minutes of `EntitySchemaHost` (the next run goes on); `RecordCollection._ensureOnce`
+    (record-mono) and `EntityOutboxStore.applySchema` (entity-mono) still ask for their indexes
+    one by one (`hasConcurrentIndexes`); an index deleted by hand and made again under the same
+    name still counts as filled, since the table's ready marker lists it (read, not run). Idea:
+    declare the indexes in `CreateTable`.
   - 33 repositories build the import conditions of their tests from `defaultServerConditions`
     themselves instead of `vitestConditions.of` of `@leyyo/test`, which adds `module-sync` since
     2026-12-24 (without it a test can load two copies of a package, seen with `graphql` 17): move
@@ -993,11 +995,11 @@ attached like a data source, several by name; queue and entity move onto it, ent
     `@ChunkedUpload` / `@DirectUpload` class loaded while the application runs gets no start
     check.
   - The warning of a late source had a key core refuses (`late-source`, only dot case is taken), so
-    it was lost: `late.source` since 2026-12-24 in columnar, graphdb, search, sql, timeseries,
-    vector and widecolumn; document and entity follow. So that it is caught in every repository:
-    turn on `leyyo/developer-warning-key` of `@leyyo/cli-eslint` in the 45 `eslint.config.ts`
-    files that have only `leyyo/decorator-own-line` (the wrappers with a variable key in
-    graphql-mono and grpc-mono need a disable with its reason).
+    it was lost; in entity the first write of a late repository even failed: `late.source` since
+    2026-12-24 in all nine repositories. So that it is caught in every repository: turn on
+    `leyyo/developer-warning-key` of `@leyyo/cli-eslint` in the 45 `eslint.config.ts` files that
+    have only `leyyo/decorator-own-line` (the wrappers with a variable key in graphql-mono and
+    grpc-mono need a disable with its reason).
   - Opened as it is attached since
     2026-12-23 (fakes and memory stores only): lock (`LockHost.startLate`), protect-sql
     (`SqlKeyStoreHost.prepareLate`), delayed (a `main` attached after a start that found nothing),
