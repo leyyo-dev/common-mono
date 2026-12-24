@@ -501,7 +501,8 @@ Postponed on 2026-11-01 while designing (see `design.md`).
     (`PooledRecordStore.connectionScopes`, with common-218), and whether `RecordStoreHost` of
     `@leyyo/record` opens a request-scoped store per request or only the driver's connection does.
   - Decided by proposal (2026-12-24): the stored-encryption job keeps no resume place in a store; an
-    isolate that ends starts over, records already encrypted are passed over, and a big table is run
+    isolate that ends starts over, records already
+    encrypted are read again but not written, and a big table is run
     once from a Node process.
   - Not run on a real edge runtime: the resume of `encryptStored` and `reindex`
     (`BulkOptions.progress`); both resumed on real stores 2026-12-24 (entity-t1101, entity-t1103).
