@@ -355,17 +355,6 @@ See `common-mono/docs/security-review-2026-11.md`.
 
 #### `leyyo dev` (user, 2026-11-18)
 
-- [cli-22][low] `leyyo dev` with several services, what is left (built 2026-12-23: the monorepo case,
-  the order with a wait on the port, `--restart`, `--no-wait`, `OTEL_SERVICE_NAME`, the remotes
-  outside the run, a port held before the start named as `portHeld`, a real SIGINT proven on real
-  processes (cli-t960), a Ctrl-C typed in a terminal on playbook-mono 2026-12-24 (cli-t997), the `.env.example` named when two services share a port):
-  - To decide: where the addresses of services of another repository come from (a registry).
-  - Hand out `https` addresses once a server has a dev TLS setting (server-mono has none).
-  - To decide: an interactive restart key (it needs stdin in raw mode, which changes how Ctrl-C
-    arrives).
-  - Known weakness: a server that listens before its connections are up counts as ready too early
-    (needs a health path in the manifest).
-
 #### From the card check against NestJS 12.5 (user, 2026-11-20)
 
 #### From the NestJS comparison (user, 2026-11-22)
