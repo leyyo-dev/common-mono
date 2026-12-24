@@ -719,12 +719,14 @@ maxDepth, where })`, `hasPath(from, to, { types, maxDepth })`, `ancestors` / `de
     themselves instead of `vitestConditions.of` of `@leyyo/test`, which adds `module-sync` since
     2026-12-24 (without it a test can load two copies of a package, seen with `graphql` 17): move
     them to the kit, graphql-mono and cli-mono first; entity-mono then drops its own lines.
-  - SQLite with several processes on one file (`@leyyo/sql-sqlite` waits 5 s for a lock since
-    2026-12-24, `busyTimeoutMs`, by proposal; the wait blocks the event loop): a second process
-    that migrates at the same time still fails at once, since the migrate transaction reads
-    before it takes the lock (create the history outside the transaction, take the lock first);
-    a write after a read in a plain `BEGIN` fails at once too (an immediate transaction as an
-    option); two connections of one process to one file wait for each other until the timeout.
+  - SQLite with several processes on one file, what is left (built 2026-12-24 in sql-mono, to
+    confirm, by proposal: a wait of 5 s for a lock, `BEGIN IMMEDIATE` by default and a plain
+    `BEGIN` only with `isReadOnly`, a second connection of one process that would block it refused
+    at once as `leyyo.sql.sqlite.second-connection`): check the transactions of the SQLite drivers
+    of orm-mono (Drizzle, MikroORM, Prisma, Sequelize, TypeORM) for a write after a read under a
+    plain `BEGIN`; not known to the driver are write transactions of knex, Kysely, a lease or
+    `native`, and outside WAL a commit still freezes for the timeout behind a reader of the same
+    process. `@leyyo/vector-sqlite` was read: its transactions start with a write.
   - Couchbase: a lookup right after a write reads "not found" (relations tests, worker t646) and
     `stores.ts` races `CREATE PRIMARY INDEX`; Oracle: entity-t720 returns no rows. Not run: Cosmos
     DB, CouchDB (no opener in `stores.ts`), ClickHouse (entity-t431).
