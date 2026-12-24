@@ -316,17 +316,6 @@ See `docs/security-review-2026-11.md`.
 - [cache-3][nth] Take **cache-aside revisions from Redis** instead of the pods' clocks, so clock skew
   between pods can't keep an old value: a counter per key bumped inside the compare-and-set
   script, the source record's own version, or at least Redis `TIME` inside the script.
-- [cache-224][low] Redis Sentinel in the Redis drivers, found with mqtt-324 (level by proposal,
-  2026-12-24; the container `ly-redis-sentinel` of the catalog runs it):
-  - `@leyyo/cache-ioredis` claims Sentinel through `.native({ sentinels, name })` without a test:
-    with `sentinels` default `failoverDetector: true` and `sentinelCommandTimeout` (an idle
-    connection stayed on the frozen primary), refuse empty `sentinels` or a missing `name`, and
-    check the transport policy on the sentinels' addresses, not on `url`, which ioredis ignores
-    then: a loopback `url` with remote plaintext sentinels passes today.
-  - `@leyyo/cache-redis` says "One server or Sentinel" but calls only `createClient` of node-redis,
-    while Sentinel needs `createSentinel` (read, not run): build it or correct the claim, also in
-    the pubsub, search, timeseries and vector packages for Redis that repeat it.
-  - `@leyyo/queue-bullmq` has Sentinel only through a shared `CacheIoredis`: say so, with a test.
 
 ### caller
 
@@ -727,7 +716,7 @@ maxDepth, where })`, `hasPath(from, to, { types, maxDepth })`, `ancestors` / `de
     declare the indexes in `CreateTable`.
   - The import conditions of the tests come from `vitestConditions.of` of `@leyyo/test` in every
     repository since 2026-12-24 (common-mono writes them itself, the kit is built on core), except
-    timeseries-mono, graphql-mono (first in line: it has `graphql` 17, where a test can load two
+    graphql-mono (first in line: it has `graphql` 17, where a test can load two
     copies without `module-sync`; the user's uncommitted edit is in the way) and
     nest-vs-leyyo-mono.
   - SQLite with several processes on one file, what is left (built 2026-12-24 in sql-mono and
@@ -1005,8 +994,7 @@ attached like a data source, several by name; queue and entity move onto it, ent
   - The warning of a late source had a key core refuses (`late-source`, only dot case is taken), so
     it was lost; in entity the first write of a late repository even failed: `late.source` since
     2026-12-24 in all nine repositories. Since 2026-12-24 `leyyo/developer-warning-key` catches such a key while it is
-    written, in every repository but cache, pubsub, search, timeseries, vector and queue (work in
-    progress there), graphql-mono (the user's edit) and nest-vs-leyyo-mono.
+    written, in every repository but graphql-mono (the user's edit) and nest-vs-leyyo-mono.
   - Opened as it is attached since
     2026-12-23 (fakes and memory stores only): lock (`LockHost.startLate`), protect-sql
     (`SqlKeyStoreHost.prepareLate`), delayed (a `main` attached after a start that found nothing),
