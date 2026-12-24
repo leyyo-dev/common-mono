@@ -141,9 +141,16 @@ class TextsImpl implements Texts {
     text: (key, locale) => {
       this._ensure();
       const at = key.lastIndexOf('.');
-      return at <= 0
+      if (at <= 0) {
+        return undefined;
+      }
+      const root = `${key.slice(0, at)}.error`;
+      const name = key.slice(at + 1);
+      const found = this.languageOf(root, name, { language: locale });
+      this._noteErrorText(root, name, locale, found);
+      return found === undefined
         ? undefined
-        : this._lookup(`${key.slice(0, at)}.error`, key.slice(at + 1), locale);
+        : this._merged.get(found)?.get(`${root}${SEPARATOR}${name}`);
     },
   };
 
@@ -188,12 +195,47 @@ class TextsImpl implements Texts {
     return this.find(root, key, { ...options, language: locale }) ?? key;
   }
 
+  /**
+   * Warns once per text and language that an error is told in another language than the call's:
+   * its text is found in a language of the fallback chain other than the call's, or it is in no
+   * language of the chain but in another file (the error's own message in code is told then). An
+   * error with a text in no file is not warned about: its message in code is its text.
+   */
+  private _noteErrorText(
+    root: string,
+    key: string,
+    locale: string,
+    found: string | undefined,
+  ): void {
+    const language = locale.split('-')[0] ?? locale;
+    if (found !== undefined) {
+      if ((found.split('-')[0] ?? found) !== language) {
+        this._warnMissing(root, key, language, found);
+      }
+      return;
+    }
+    const at = `${root}${SEPARATOR}${key}`;
+    for (const texts of this._merged.values()) {
+      if (texts.has(at)) {
+        this._warnMissing(
+          root,
+          key,
+          language,
+          undefined,
+          'The message of the error class is shown.',
+        );
+        return;
+      }
+    }
+  }
+
   /** Warns once per text and language that `show` gives the key or another language's text. */
   private _warnMissing(
     root: string,
     key: string,
     language: string,
     found: string | undefined,
+    missingHint = 'The key itself is shown.',
   ): void {
     const seen = `${root}${SEPARATOR}${key}${SEPARATOR}${language}`;
     if (this._untranslated.has(seen)) {
@@ -205,7 +247,7 @@ class TextsImpl implements Texts {
       key,
       language,
       ...(found === undefined ? {} : { shownIn: found }),
-      hint: found === undefined ? 'The key itself is shown.' : `The ${found} text is shown.`,
+      hint: found === undefined ? missingHint : `The ${found} text is shown.`,
       fix: `Add "${key}" under "${root}" to src/assets/i18n/${language}.json (or to the text server).`,
     });
   }

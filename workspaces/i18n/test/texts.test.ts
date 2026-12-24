@@ -39,7 +39,10 @@ beforeEach(() => {
   packageAssets.useAppDir(join(root, 'app', 'assets'));
   write('package', 'en', {
     'test.shop.OrderStatus': { open: 'Open', closed: 'Closed', 'open#hint': 'Not paid yet' },
-    'test.shop.error': { OrderMissingError: 'Order {{id}} was not found' },
+    'test.shop.error': {
+      OrderMissingError: 'Order {{id}} was not found',
+      OrderGoneError: 'Order {{id}} is gone',
+    },
   });
   write('package', 'tr', { 'test.shop.OrderStatus': { open: 'Açık' } });
 });
@@ -212,6 +215,33 @@ describe('errors', () => {
       'ord_7 numaralı sipariş kilitli',
       'Order ord_7 is locked',
       'ord_7 numaralı sipariş kilitli',
+    ]);
+  });
+  test('[common-t2133] an error told in another language than the call is warned about once per text and language; one with no text in any file is not', () => {
+    @ErrorDef({ fqn: 'test.shop.OrderGoneError', message: 'order gone' })
+    class OrderGoneError extends NotFoundError {}
+    @ErrorDef({ fqn: 'test.shop.OrderLateError', message: 'order late' })
+    class OrderLateError extends NotFoundError {}
+    const lines = logger.$testCapture();
+    onTestFinished(() => {
+      logger.$testReset();
+    });
+    const warned = (): unknown[][] =>
+      lines
+        .filter((l) => l.message === 'a text is missing in the language of the call')
+        .map((l) => [l.fields?.['key'], l.fields?.['language'], l.fields?.['shownIn']]);
+    const missing = new OrderGoneError({ id: 9 });
+    assert.equal(errorTexts.localize(missing, 'tr'), 'order gone');
+    assert.equal(errorTexts.localize(missing, 'tr'), 'order gone');
+    assert.equal(errorTexts.localize(missing, 'en'), 'Order 9 is gone');
+    assert.equal(errorTexts.localize(new OrderLateError(), 'tr'), 'order late');
+    testMatch.same(warned(), [['OrderGoneError', 'tr', undefined]]);
+    texts.useFallback((language) => [language, 'en']);
+    assert.equal(errorTexts.localize(missing, 'de-DE'), 'Order 9 is gone');
+    assert.equal(errorTexts.localize(missing, 'de'), 'Order 9 is gone');
+    testMatch.same(warned(), [
+      ['OrderGoneError', 'tr', undefined],
+      ['OrderGoneError', 'de', 'en'],
     ]);
   });
 });
