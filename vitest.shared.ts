@@ -40,10 +40,13 @@ interface LeyyoTestFiles {
  */
 export function defineLeyyoConfig(files: LeyyoTestFiles): ReturnType<typeof defineConfig> {
   return defineConfig(({ mode }): ViteUserConfig => {
-    const conditions =
-      mode === 'dist'
-        ? [...defaultServerConditions]
-        : ['@leyyo/source', ...defaultServerConditions];
+    // The conditions Node itself has, so a test loads the file an application loads: without the
+    // bundler's `module`, with Node's `module-sync`. Without it Vite takes the CommonJS file of a
+    // package whose ES module Node gives to the packages in node_modules: two copies in one test.
+    // Written here and not taken from @leyyo/test (`vitestConditions`): that package is built from
+    // @leyyo/core, so using it here would be a cycle.
+    const server = [...defaultServerConditions.filter((c) => c !== 'module'), 'module-sync'];
+    const conditions = mode === 'dist' ? server : ['@leyyo/source', ...server];
     return {
       oxc: false,
       plugins: [tc39Decorators],
