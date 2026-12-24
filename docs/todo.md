@@ -230,14 +230,11 @@ See `docs/security-review-2026-11.md`.
   - 2026-12-24, the same soak: p99 2.0 / 1.8 ms (was 3.3 / 2.9) against 1.2 / 1.1 (NestJS on
     Express) and 1.0 (Fastify). Left: about 0.8 ms of p99; next suspect is the collection of the
     garbage of common-1892 (trace the GC pauses against the slow requests).
-- [common-2084][mid] Run `npm run build && npm run test:dist` in graphql-mono and fix what is red:
-  the only repository of the sweep of 2026-12-23 not checked (it had uncommitted changes of the
-  developer). `leyyo publish` runs `test:dist` after the build since `@leyyo/cli-runner` 2.0.102
-  and publishes nothing when it fails; the other 53 repositories pass. A test of an internal
-  module is `test.skipIf(IS_DIST)` with `await import(...)` (`CONTRIBUTING.md` of each repository).
-  - Not run on Oracle: the `servers.test.ts` of protect-mono (sql), scheduler-mono (records) and
-    file-mono (chunked-records), changed in the sweep; they pass on PostgreSQL, MySQL and SQL Server.
-  - Level by proposal (2026-12-23).
+- [common-2084][mid] Bring graphql-mono, the only repository the sweep of 2026-12-23 left out (it
+  has an uncommitted change of the developer), to the current packages once that change is in.
+  Checked on 2026-12-24 on a copy outside the repository, with the change: `npm run check`, the
+  build and `test:dist` pass (220 tests), on its installed `@leyyo/core` 2.0.189 and `@leyyo/test`
+  2.0.37; left: the same on the current ones.
 
 ### app
 
@@ -733,7 +730,7 @@ maxDepth, where })`, `hasPath(from, to, { types, maxDepth })`, `ancestors` / `de
     run the same migration twice and the second fails; Sequelize ignores `isReadOnly` and opens the
     file for writing.
   - Couchbase: a lookup right after a write reads "not found" (relations tests, worker t646) and
-    `stores.ts` races `CREATE PRIMARY INDEX`; Oracle: entity-t720 returns no rows. Not run: Cosmos
+    `stores.ts` races `CREATE PRIMARY INDEX`; Not run: Cosmos
     DB, CouchDB (no opener in `stores.ts`), ClickHouse (entity-t431).
   - To confirm (by proposal): an outbox relay alone declares no reader; delete events carry only
     the `@InHistory` fields for a reader with `hasValues`; the purge round runs every minute;
@@ -982,9 +979,6 @@ attached like a data source, several by name; queue and entity move onto it, ent
   graphdb, legacy, llm, payment, scanner, sms, timeseries, vector and widecolumn, all on
   `createAttachWatch` of `@leyyo/core`; the provider areas, the Kysely and knex layers and the
   migrate hosts warn `leyyo.<area>.migrate.late-source`):
-  - The migrate hosts of columnar, graphdb, timeseries, vector and widecolumn only warn: they have
-    one pass and no late pass as sql, document and search have, so a source attached between the
-    migrate and the seed pass gets its seeds unmigrated.
   - The file hooks are opened as attached since 2026-12-24 (fakes and memory stores only):
     `fileHooks` (`FileHookHost.startLate`) and the chunked uploaders with their chunk store and
     sweep (`ChunkedUploadHost.startLate`); `DirectUploadHost` opens nothing. Left there: a call in
@@ -1008,9 +1002,13 @@ attached like a data source, several by name; queue and entity move onto it, ent
     unopened (the engine opens no store itself); the records stores of delayed and flow were not
     run with a late attach.
   - entity-mono's schema host makes a late pass at ready and verify and warns
-    `leyyo.entity.schema.late-source` for what comes while the application runs (built 2026-12-23,
+    `leyyo.entity.schema.late.source` for what comes while the application runs (built 2026-12-23,
     on SQLite only); in a schema task a late store still stops `applyEarly`; not verified with the
     late open of `@leyyo/record` 0.1.18 (entity-mono's lock holds 0.1.8).
+  - The migrate hosts of columnar, graphdb, timeseries, vector and widecolumn have the late pass of
+    sql, document and search since 2026-12-24 (`createStartRuns` of `@leyyo/migrate` 2.0.31; memory
+    drivers only). sql and document still have a copy of it each (`start-runs.ts`); move them when
+    they are touched; search first needs it to know optional engines that are down.
   - The twelve hosts of the second round ran on fake and memory drivers only.
   - Known limit, kept on purpose: a source attached while the application runs gets no decorated
     classes (`@Listener`, `@Producer`, subscribers, workers).
@@ -1022,8 +1020,6 @@ attached like a data source, several by name; queue and entity move onto it, ent
   - To confirm (by proposal): in a descending order, records with equal order values now come
     greater key first (smaller first before), so a descending read is the exact reverse of the
     ascending one.
-  - Oracle: the descending plans (`record-t87`), `record-t90` and `record-t92` were not run on a
-    server; the statements are the same code (SQL Server passed on 2026-12-24).
   - Cosmos DB was not run for the key direction (a container with a composite index
     `(path DESC, k ASC)` needs `(path ASC, k ASC)` instead); DynamoDB orders nothing in the table.
   - To confirm (by proposal, 2026-12-24; document-mono design section 13): `ensureIndex` of MongoDB
@@ -1338,10 +1334,10 @@ at startup, also written to `.TODO.md` on a developer machine.
   - entity-mono's base tests record through `useStoreRun()` (2026-12-24: PostgreSQL, MySQL,
     MongoDB, Firestore emulator, DynamoDB Local); recording runs on Couchbase, SQL Server, Oracle
     and Cosmos DB are left.
-  - About 100 single `test.skipIf` tests are outside the helper (48 in search-mono).
-  - Targets still loose: the local stand-ins of Redshift, MongoDB Atlas and Cosmos DB are
-    `emulator` also when the keys point at an account; images on `latest` carry no version (the
-    catalog pins none); Mercado Pago's test cannot tell a test user's token from a real one.
+  - Targets still loose: `@leyyo/record-cosmos` and `@leyyo/vector-mongo` record `emulator` also
+    when the keys point at an account (their siblings in document, search and columnar read the
+    address since 2026-12-24); images on `latest` carry no version (the catalog pins none); Mercado
+    Pago's test cannot tell a test user's token from a real one.
 
 ### sms
 
