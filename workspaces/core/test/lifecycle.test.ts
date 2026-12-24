@@ -30,6 +30,7 @@ import {
   ProviderTimeoutError,
   Registry,
   registry,
+  testResets,
   token,
   type AnyClass,
   type HookCall,
@@ -933,6 +934,29 @@ describe('verify hooks and deferred work (common-1549, common-230)', () => {
     testMatch.like(error, { params: { stage: 'verify', member: 'check' } });
     assert.equal(failing.lifecycle.state, 'failed');
     testMatch.same(closed, ['ready', 'closed']);
+  });
+
+  test('[common-t2134] outside development and test a start without types.json writes one error line; a developer machine and tests do not', async () => {
+    // An earlier start of this file may have logged it already.
+    await testResets.$testRun();
+    @Injectable()
+    class Clock {}
+    vi.spyOn(typeRecords, 'hasAppFile').mockReturnValue(false);
+    const missingOf = async (values: Record<string, string>, starts: number): Promise<number> => {
+      config.$testReset();
+      config.load({ sources: [testTool.source(values)] });
+      const lines = logger.$testCapture();
+      for (let i = 0; i < starts; i++) {
+        const { lifecycle } = setup([Clock]);
+        await lifecycle.start();
+        await lifecycle.stop();
+      }
+      return lines.filter((l) => l.level === 'error' && l.message.includes('no types.json')).length;
+    };
+    assert.equal(await missingOf({ DEPLOY_ENV: 'test' }, 1), 0);
+    assert.equal(await missingOf({ DEPLOY_ENV: 'development', IS_LOCAL: 'true' }, 1), 0);
+    assert.equal(await missingOf({ DEPLOY_ENV: 'production' }, 2), 1);
+    config.$testReset();
   });
 
   test('[common-t1768] a cycle of inject() reads recorded by leyyo gen fails the start before anything is created, also of lazy classes', async () => {

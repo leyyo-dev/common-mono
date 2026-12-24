@@ -9,6 +9,7 @@ import { config } from '../config/engine.ts';
 import { settings } from '../config/settings.ts';
 import { runtimeInfo } from '../config/system.ts';
 import { container } from '../di/container.ts';
+import { injectRecords } from '../di/inject-records.ts';
 import { pipeline } from '../handler/pipeline.ts';
 import { lifecycle } from '../lifecycle/lifecycle.ts';
 import { $testResetSetup } from '../lifecycle/setup.ts';
@@ -39,6 +40,9 @@ import { testResets } from './test-resets.ts';
 // the source hooks, the hub, isolated workers) registers its reset itself when its module loads,
 // so this list never holds such a group in the start's module graph.
 testResets.register('leyyo.core.setup', $testResetSetup);
+testResets.register('leyyo.core.inject-records', () => {
+  injectRecords.$testReset();
+});
 testResets.register('leyyo.core.type-records', () => {
   typeRecords.$testReset();
 });

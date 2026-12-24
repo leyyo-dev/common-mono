@@ -169,7 +169,9 @@ first use, after both exist. Measured on built ESM processes (nest-vs-leyyo-mono
   `@Inject` accessor counts, common-t1881), its fix writes the class names the code imports
   and its `where` is the line of the `inject()` (`injectSites`). An application without a
   `types.json` on a developer machine is the warning `leyyo.core.di.records.missing` at the start
-  (common-1778). A call inside a method is not read, and neither is a token `leyyo gen` cannot
+  (common-1778); outside `development` and `test` it is one `error` line of the start, once per
+  process (common-t2134, nvl-1014). It does not fail the start: a platform that keeps no assets on
+  a file system (an edge bundle) would never start. A call inside a method is not read, and neither is a token `leyyo gen` cannot
   trace to its `token(...)` with a literal FQN; those still come at the first resolution, answered as an internal error (nvl-t100). Use
   accessors there.
 - A cycle is often a third class waiting to be written: move what both use into it, and both

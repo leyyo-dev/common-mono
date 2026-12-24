@@ -1,5 +1,7 @@
 import { CommonConfig } from '../config/common.config.ts';
 import { config } from '../config/engine.ts';
+import { deployment } from '../config/deployment.ts';
+import { logger } from '../log/logger.ts';
 import { developerWarnings } from '../log/developer-warnings.ts';
 import { injectIdOf, typeRecords } from '../pipeline/type-records.ts';
 import { findByFqn, peekFqn } from '../registry/fqn.ts';
@@ -33,11 +35,22 @@ export interface InjectRecords {
    * reads is found only by the first call that creates its classes, so the start says it.
    */
   read(): InjectReads;
+  /** Forgets that the missing `types.json` was logged. Only for tests. */
+  $testReset(): void;
 }
 
 class InjectRecordsImpl implements InjectRecords {
+  private _isMissingLogged = false;
+
+  $testReset(): void {
+    this._isMissingLogged = false;
+  }
+
   read(): InjectReads {
     const injectables = registry.classesBy(injectableDef);
+    if (injectables.length > 0 && !this._isLocal() && this._isDeployed()) {
+      this._logMissing();
+    }
     if (injectables.length > 0 && this._isLocal() && !typeRecords.hasAppFile()) {
       developerWarnings.warn(
         'leyyo.core.di.records.missing',
@@ -110,10 +123,40 @@ class InjectRecordsImpl implements InjectRecords {
   }
 
   /** Whether the application runs on a developer machine (`IS_LOCAL`). */
+  /**
+   * Outside `development` and `test` a missing `types.json` is an error line, once per process
+   * (nvl-1014): a build without `leyyo gen` starts, and a cycle of `inject()` reads fails at the
+   * first call of its classes instead. Not a failed start: a platform without a file system for the
+   * assets (an edge bundle) would never start.
+   */
+  private _logMissing(): void {
+    if (this._isMissingLogged || typeRecords.hasAppFile()) {
+      return;
+    }
+    this._isMissingLogged = true;
+    log.error(
+      'the application has no types.json of leyyo gen; a cycle of inject() reads fails at the first call that creates its classes',
+      undefined,
+      {
+        file: 'assets/leyyo/types.json',
+        environment: deployment.environment,
+        fix: 'Build with leyyo gen (npm run build runs it) and ship dist/assets/leyyo/types.json with the application.',
+      },
+    );
+  }
+
+  /** Whether the process runs outside `development` and `test`. */
+  private _isDeployed(): boolean {
+    const environment = deployment.environment;
+    return environment !== 'development' && environment !== 'test';
+  }
+
   private _isLocal(): boolean {
     return config.isLoaded && config.get(CommonConfig).isLocal;
   }
 }
+
+const log = logger.named('leyyo.core.InjectRecords');
 
 /** The records of the `inject()` reads for the cycle check of the start. */
 export const injectRecords: InjectRecords = new InjectRecordsImpl();
