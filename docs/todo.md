@@ -859,6 +859,13 @@ From the vs-nestjs list of 2026-12-24: every case where NestJS is ahead, on a fe
 - [nvl-1016][per] mistakes: Five mistakes at once: Leyyo reports one per start and runs at the 4th start; NestJS reports 3 in the first start and runs at the 3rd (R:115-116). Collect every start error and report them in one run.
 - [nvl-1017][per] input: A field added later without a rule is open (200); CASL refuses a new `creditCents` until it is allowed (403) (R:118). Offer deny by default for fields without a rule.
 - [nvl-1018][per] input: 100,000 keys on the default limits: Leyyo answers 422 after 67.5 ms and blocks the event loop meanwhile (1 MiB limit); NestJS answers 413 in 2.0 ms (100 KB limit) (R:123). Fix the default limit and the cost of a wide body.
+  - 2026-12-24, cut in `@leyyo/server` 2.0.148 (server-t718 to t721, leyyo/server-mono
+    `docs/design.md`): a route tells the most root keys of a JSON body before it surely refuses it
+    (`INPUT_MAX_KEYS` and its fields of other sources), and `readBody` scans a body over 64 bytes a
+    key for its distinct root keys and gives the input a stand-in of `limit + 1` keys instead of
+    parsing it: the request of 100,000 keys 24.3 ms -> 1.9 to 2.2 ms (median of 25, load 26). Left:
+    measure nvl-t221 again once the lock of nest-vs-leyyo-mono moves past the soak of 2026-12-24
+    20:00, and arrays past `INPUT_MAX_ITEMS` inside a field are still parsed first.
 - [nvl-1019][per] rules: Rules cost 79 lines in 2 files, 29–33 per entity; NestJS 70 lines in 1 file, 26–30 (R:131). At start Leyyo logs a count of the routes; NestJS logs one line per route (R:133). `@leyyo/doc-openapi` writes no `id` parameter and no body for a `PATCH` whose input is a type expression (R:135). The community row is `@dataui/crud` 5.3.4 (R:2676).
 - [nvl-1020][per] contract: The contract takes 13 files and 147 lines; nestia takes 6 files and 105 (R:137). A renamed answer field gives a 502 that keeps the field only in the log; nestia's 500 names it to the caller (R:141). The sample needs a disable of `no-unsafe-class-instance-assignment` (R:142).
 - [nvl-1021][per] decorators: The team's own decorators take 38 lines against 21 (R:148). The messages of a conflict or a repeat name the method without its class (R:150).
@@ -868,6 +875,15 @@ From the vs-nestjs list of 2026-12-24: every case where NestJS is ahead, on a fe
 - [nvl-1025][per] api-docs: A fix per class costs +3 −1 lines against +2 −1 (R:191). Bodies are written in place, where NestJS gives a named schema. Two classes left alike answer 500, where NestJS serves the document (R:192). A broker is needed at the start (R:193). The clash message names `"Address.Response"`, which is in no source, and names no route or file (R:2713).
 - [nvl-1026][per] live: Texts that change while running need a text server, a client, a webhook route and a secret; nestjs-i18n needs one option, `watch: true` (R:197). An unfilled placeholder renders raw (`{{orderNo}}`); nestjs-i18n renders it empty. The sample takes 289 lines against 182 (R:198).
 - [nvl-1027][per] conflict: The default 409 sends the constraint, the table, the columns and the connection name to the caller; NestJS's 500 sends nothing (R:203). An unhandled conflict writes no line at the default level; NestJS writes an ERROR line (R:205). The sample takes 125 lines against 106 and 99 (R:206).
+  - 2026-12-24, the first part cut: `@ErrorDef({ internalParams })` of core 2.0.285 (common-t2124,
+    common-t2125) keeps a class's params in `params` and the log and out of every answer, and
+    `@leyyo/sql` 2.0.56 names `connection`, `driver`, `database`, `constraint`, `table` and
+    `fields` (sql-t475, sql-t476): the default 409 is `{ op }` with "SQL database rejected the
+    statement: the key is taken (insert)". The 21 sibling repos whose errors name `{{connection}}`
+    follow the same way. Left: measure nvl-t302 again after the lock moves (it stays on core 2.0.282
+    until the soak of 2026-12-24 20:00 is done) and update the conflict README; the missing line at
+    the default level follows the user's decision of 2026-12-23 (a refused call writes nothing at
+    `info`) and is not changed; the line count is the ORM's.
 - [nvl-1028][per] rate-limit: On GraphQL no rate-limit header is sent, only `retryAfterSeconds` inside the error; the throttler sends `X-RateLimit-*` and `Retry-After` (R:208, R:2728).
 - [nvl-1029][per] crud: The sample takes 198 lines against 131, and 232 against 191 with the document and the client (R:222). The generated routes answer 500 until they are written and given access, and the generator writes `PUT` where NestJS writes `PATCH` with `PartialType` (R:223). A forgotten field decorator answers 500 but stores the record, and from then on the list fails (R:227). A rename with a stale client gives 502 on every read (R:228).
 - [nvl-1030][per] sdk: The SDK takes 14 files and 171 lines, against 10 and 147 (a shared library) or 7 and 120 (nestia) (R:234). A renamed field gives a 502 with the field only in the log; nestia's 500 names it (R:235). The language between two Leyyo services needs `SERVER_IS_BAGGAGE_TRUSTED`.
@@ -1200,6 +1216,12 @@ at startup, also written to `.TODO.md` on a developer machine.
 - [server-452][acc] Prove the peer of the GCP provider once on a deployed function: `_peerOf` takes the right-most `X-Forwarded-For` entry (`workspaces/gcp/src/functions.ts` near 136), which Google's front end appends and a client cannot forge (from Google's docs, not checked live; send a forged header and compare). Write in `gcp/README.md` that the Functions Framework run outside Google (a local run, GKE, a VM) has a fully client-chosen `X-Forwarded-For` and no setting to read the socket, so `peer` is forgeable there; add such a setting, or refuse to start outside Cloud Functions and Cloud Run without one. (the user, 2026-12-02: acc, needs a GCP account)
 
 #### Stores (the user, 2026-12-07)
+
+- [server-722][mid] Make `workspaces/node/test/drop.test.ts` (server-t558, server-t571) pass on
+  Node.js 24.22.1, the `.nvmrc` of leyyo/server-mono: its `afterEach` `httpServer.close()` waits
+  for the connection past `maxConnections` and times out after 10 s (the second test then finds
+  the provider still attached). It passes on Node.js 26.12.1, and fails on 24 also without the
+  change of nvl-1018 (found 2026-12-24); the level is the session's own proposal.
 
 ### site
 
