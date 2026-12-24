@@ -707,9 +707,12 @@ maxDepth, where })`, `hasPath(from, to, { types, maxDepth })`, `ancestors` / `de
     `EntitySchemaHost` (from the code and the timing, not run). In document-mono: create the
     indexes of a table in turn, let their settle waits overlap and fill once; in record-mono a
     store capability for concurrent `ensureIndex`; then `entitySchema.apply()` uses it.
-  - `vitestConditions.of` of `@leyyo/test` drops `module` without adding `module-sync`, so a test
-    can load two copies of `graphql` (fixed in entity-mono's own setup, 2026-12-24): fix it in
-    test-mono; about 25 repos use it.
+  - 33 repositories build the import conditions of their tests from `defaultServerConditions`
+    themselves instead of `vitestConditions.of` of `@leyyo/test`, which adds `module-sync` since
+    2026-12-24 (without it a test can load two copies of a package, seen with `graphql` 17): move
+    them to the kit, graphql-mono and cli-mono first; entity-mono then drops its own lines.
+  - `@leyyo/sql-sqlite` leaves SQLite's busy timeout at 0, so several processes on one file fail
+    with "database is locked" (0 errors in 300 rounds with 10 s): a default in sql-mono.
   - Couchbase: a lookup right after a write reads "not found" (relations tests, worker t646) and
     `stores.ts` races `CREATE PRIMARY INDEX`; Oracle: entity-t720 returns no rows. Not run: Cosmos
     DB, CouchDB (no opener in `stores.ts`), ClickHouse (entity-t431).
@@ -1117,16 +1120,6 @@ Postponed on 2026-11-06 while designing (see `design.md`).
 - [scheduler-10][low] **Hooks: `request` of a transport** (2026-11-08, `design.md` sections 7 and 8): the
   commands come only through `consume`; `request` is not used (no command needs an answer back
   yet).
-- [scheduler-375][low] Prove the SQL Server race of two schedulers that open at once as gone: raise
-  `@leyyo/record*` in scheduler-mono once the record packages of 2026-12-24 are published, rerun
-  `scheduler-t293` on mssql in full runs, then delete this item. Fixed in record-mono (by
-  proposal): a table, index or column that another store makes at the same moment is tried again
-  per statement, 5 times at most (`SqlDialect.isCreateRace`: SQL Server 2714, 2759, 2705, 1913,
-  1205; PostgreSQL 23505 on the catalog, 42710, 42P07); in a tight loop on real servers 22 of 100
-  starts were rejected before, 0 of 200 after.
-  - Found with it: `@leyyo/sql-sqlite` leaves SQLite's busy timeout at 0, so several processes on
-    one file fail with "database is locked" (0 errors in 300 rounds with 10 s): decide a default in
-    sql-mono.
 
 ### search
 
