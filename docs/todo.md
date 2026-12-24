@@ -728,10 +728,11 @@ maxDepth, where })`, `hasPath(from, to, { types, maxDepth })`, `ancestors` / `de
     one by one (`hasConcurrentIndexes`); an index deleted by hand and made again under the same
     name still counts as filled, since the table's ready marker lists it (read, not run). Idea:
     declare the indexes in `CreateTable`.
-  - 33 repositories build the import conditions of their tests from `defaultServerConditions`
-    themselves instead of `vitestConditions.of` of `@leyyo/test`, which adds `module-sync` since
-    2026-12-24 (without it a test can load two copies of a package, seen with `graphql` 17): move
-    them to the kit, graphql-mono and cli-mono first; entity-mono then drops its own lines.
+  - The import conditions of the tests come from `vitestConditions.of` of `@leyyo/test` in every
+    repository since 2026-12-24 (common-mono writes them itself, the kit is built on core), except
+    timeseries-mono, graphql-mono (first in line: it has `graphql` 17, where a test can load two
+    copies without `module-sync`; the user's uncommitted edit is in the way) and
+    nest-vs-leyyo-mono.
   - SQLite with several processes on one file, what is left (built 2026-12-24 in sql-mono, to
     confirm, by proposal: a wait of 5 s for a lock, `BEGIN IMMEDIATE` by default and a plain
     `BEGIN` only with `isReadOnly`, a second connection of one process that would block it refused
