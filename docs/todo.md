@@ -224,7 +224,7 @@ See `docs/security-review-2026-11.md`.
     Express 60), GC 0.60 -> 0.31 ms per 1000 requests; a refused write 137 -> 67 MiB (61). Close it
     after one soak (nvl-66) on these builds; asked of vs-nestjs.
   - 2026-12-24, bytes counted by V8 (`total_allocated_bytes`), through the memory server: a read
-    12.5 -> 11.6 KB, a list of ten 12.8 -> 11.9, a create 14.2 -> 13.3, the CPU a little less. The
+    12.5 -> 11.6 KB, a list of ten 12.8 -> 11.9, a create 14.2 -> 13.3, the CPU unchanged (core 2.0.282). The
     values of a context are two flat lists up to 16 of them (a `Map` grew twice a call), a call
     without call-scoped instances makes no map for them (common-t2118, common-t2119).
   - 2026-12-24, the answer walked twice: one `null` in an optional field, as in every empty column of
