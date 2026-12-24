@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.280 (2026-12-24)
+
+an optional connection holds the start no longer than a background try, 10 s instead of 30 (common-t2116)
+
 ## 2.0.279 (2026-12-24)
 
 errors: the state of an error on the error, {{x}} of an internal param filled for the service only; the correlation id made when read (common-t2114, common-t2115)

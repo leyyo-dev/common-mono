@@ -406,11 +406,17 @@ class ConnectionImpl implements Connection {
 
   /**
    * Opens it now, sharing an open under way. A required one rethrows the error of its open; an
-   * optional one is marked down and tried again, unless the error is a `DeveloperError`.
+   * optional one is marked down and tried again, unless the error is a `DeveloperError`. An
+   * optional one holds the caller (a start, its migrations) no longer than a background try may
+   * take (`CONNECTIONS_PROBE_TIMEOUT_MS`): a driver that waits 30 s for its server (MongoDB) would
+   * hold it all that time for a source the application runs without; an open that ends later still
+   * brings it up (common-t2116).
    */
   async openNow(): Promise<void> {
     try {
-      await this._begin();
+      await this._begin(
+        this.isRequired ? openTimeoutMs() : Math.min(openTimeoutMs(), probeTimeoutMs()),
+      );
     } catch (e) {
       if (this.isRequired || e instanceof DeveloperError) {
         throw e;
@@ -458,7 +464,7 @@ class ConnectionImpl implements Connection {
   }
 
   /** Bounds the shared wait while keeping ownership of the underlying open until it settles. */
-  private _begin(): Promise<void> {
+  private _begin(timeoutMs = openTimeoutMs()): Promise<void> {
     if (this._isStopped) {
       return Promise.reject(this._spec.unavailable());
     }
@@ -470,7 +476,6 @@ class ConnectionImpl implements Connection {
     const generation = this._generation;
     const controller = new AbortController();
     const { signal } = controller;
-    const timeoutMs = openTimeoutMs();
     const about = { area: this.area, connection: this.name, timeoutMs };
     this._openAbort = controller;
 

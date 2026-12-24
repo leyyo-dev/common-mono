@@ -547,6 +547,10 @@ while the first has not settled, so a server that hangs is never opened again an
 opens after all, the connection is up. A client that opens after its host stopped is closed
 (`closeLate`), and a host started again opens anew instead of waiting for it.
 
+An optional connection that opens at start holds it no longer than a background try may take
+(`CONNECTIONS_PROBE_TIMEOUT_MS`, 10000 by default): then it counts as down, the application goes on,
+and it is up as soon as its open ends or a later try succeeds (common-t2116).
+
 A required connection that opens at start (eager, or one that takes calls or messages) is tried
 `CONNECTIONS_START_TRIES` times (6 by default) before the start fails, with growing, jittered
 waits between the tries (0.5-1 s, 1-2 s, 2-4 s, 4-8 s, 8-16 s: about 15 to 31 s in all, near the

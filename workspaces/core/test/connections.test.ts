@@ -11,6 +11,7 @@ import {
   healthChecks,
   setupChecks,
   connections,
+  type ConnectionSpec,
   DeveloperError,
   logger,
   ServiceUnavailableError,
@@ -621,6 +622,49 @@ describe('connections opened on first use', () => {
       assert.equal(open.mock.calls.length, 1);
     } finally {
       result.resolve(undefined);
+    }
+  });
+
+  test('[common-t2116] an optional connection whose open hangs holds the start no longer than a background try, a required one its whole open time; both are up when the open ends after all', async () => {
+    vi.useFakeTimers();
+    config.load({
+      sources: [
+        testTool.source(
+          {
+            CONNECTIONS_OPEN_TIMEOUT_MS: '30000',
+            CONNECTIONS_PROBE_TIMEOUT_MS: '2000',
+            CONNECTIONS_START_TRIES: '1',
+          },
+          'env',
+        ),
+      ],
+    });
+    const hung = Promise.withResolvers<undefined>();
+    connections.markOptional('test-area', 'reports');
+    const open = vi.fn(() => hung.promise);
+    const specOf = (name: string): ConnectionSpec => ({
+      area: 'test-area',
+      name,
+      direction: 'inbound',
+      open,
+      unavailable: () => new TestUnavailableError(),
+    });
+    const startedAt = Date.now();
+    const optional = connections.start(specOf('reports'));
+    const required = connections.start(specOf('main'));
+    const refused = assert.rejects(required, ServiceUnavailableError);
+    try {
+      await vi.advanceTimersByTimeAsync(2000);
+      const reports = await optional;
+      assert.equal(Date.now() - startedAt, 2000);
+      assert.equal(reports.isUp, false);
+      await vi.advanceTimersByTimeAsync(28_000);
+      await refused;
+      hung.resolve(undefined);
+      await vi.advanceTimersByTimeAsync(0);
+      assert.equal(reports.isUp, true);
+    } finally {
+      hung.resolve(undefined);
     }
   });
 

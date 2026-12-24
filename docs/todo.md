@@ -218,8 +218,12 @@ See `docs/security-review-2026-11.md`.
   - 2026-12-24, soak again (vs-nestjs, core 2.0.277, server 2.0.143, 60 min at 250 req/s a row, all
     900,000 answered on every row): RSS 131.6 -> 215.2 MiB (was 208.1 -> 306.9 on core 2.0.196),
     highest heapTotal 162.8 MiB (200.2), heap floor flat at 23.8-25.1 MiB: no leak. NestJS on
-    Express 139 -> 152 MiB with a heapTotal of 62, on Fastify 146 -> 139 with 65. Left: heapTotal,
-    about 2.6 times NestJS's; V8 keeps a large heap reserved for the garbage of the requests.
+    Express 139 -> 152 MiB with a heapTotal of 62, on Fastify 146 -> 139 with 65. Left then: heapTotal, about 2.6 times NestJS's.
+  - 2026-12-24, found and cut (core 2.0.279, server 2.0.145): process-long `WeakMap`s (the lazy stack
+    and masked params of an error, the running handler, the mark of a JSON body) kept each refused
+    call alive through the young collections. In a mixed load heapTotal 101 -> 67 MiB (NestJS on
+    Express 60), GC 0.60 -> 0.31 ms per 1000 requests; a refused write 137 -> 67 MiB (61). Close it
+    after one soak (nvl-66) on these builds; asked of vs-nestjs.
 - [common-1893][mid] Bring the latency of a plain request to NestJS's (same soak): p50 / p99 Leyyo
   1.1 / 3.3 ms, NestJS on Express 0.8 / 1.8 ms, on Fastify 0.6 / 1.3 ms. First suspect: the garbage
   of common-1892; profile the CPU of one request after it.
@@ -229,8 +233,12 @@ See `docs/security-review-2026-11.md`.
     user decided on 2026-12-23: back to `debug`, core 2.0.276: a refused call 21.4 -> 4.56 µs in core's bench), the rest the stack capture, `paramTool.build` / `flatten`, `toErrorResult` and the
     masking of the error reply. Next: run the soak (nvl-66) again on the new builds.
   - 2026-12-24, the same soak: p99 2.0 / 1.8 ms (was 3.3 / 2.9) against 1.2 / 1.1 (NestJS on
-    Express) and 1.0 (Fastify). Left: about 0.8 ms of p99; next suspect is the collection of the
-    garbage of common-1892 (trace the GC pauses against the slow requests).
+    Express) and 1.0 (Fastify). Left then: about 0.8 ms of p99.
+  - 2026-12-24, GC ruled out by a trace: 3 of the 756 slowest requests overlapped a collection
+    (NestJS 27 of 680), and the p99 without them is the same; the client's timer sends 2-3 requests
+    together and the later ones queue, for every framework. Left: the CPU of refused calls (refused
+    write 66 us against 49, missing route 33 against 22, unknown id 40 against 30); close it after
+    the soak on core 2.0.279, or keep only that.
 - [common-2084][mid] Bring graphql-mono, the only repository the sweep of 2026-12-23 left out (it
   has an uncommitted change of the developer), to the current packages once that change is in.
   Checked on 2026-12-24 on a copy outside the repository, with the change: `npm run check`, the
@@ -975,8 +983,10 @@ attached like a data source, several by name; queue and entity move onto it, ent
     nest-vs-leyyo-mono.
   - entity-mono's schema host opens and makes late stores at ready and verify, and in a schema task
     (entity-t1102, 2026-12-24); run on SQLite only.
-  - The late pass of the migrate hosts of columnar, graphdb, timeseries, vector and widecolumn, and an
-    optional source that is down at start (every area, 2026-12-24), ran on memory drivers only.
+  - An optional source that is down at start ran on real servers 2026-12-24 (Neo4j, pgvector,
+    TimescaleDB, ScyllaDB, ClickHouse, MongoDB behind a gate that opened later): the start went on
+    and its migrations and seeds ran 0.6-1.1 s after the server came back. The late pass of columnar,
+    graphdb, timeseries, vector and widecolumn ran on memory drivers only.
   - The twelve hosts of the second round, the file hooks and uploaders, lock and protect-sql ran on
     fake and memory drivers only.
   - Known limit, kept on purpose: a source attached while the application runs gets no decorated
@@ -1242,7 +1252,9 @@ at startup, also written to `.TODO.md` on a developer machine.
     fields), `randomUUID` (30 ns, kept for the id's guarantees). Left: `finish` reads the context
     twice, `scope.set(CALL_INSTANCES)` and `callHandler.set('name')` are separate reads; the rest
     is Node's (`als.run`, `performance.now`). Not measured through the server or the comparison
-    repository: rerun the soak (nvl-66) on core 2.0.276 and the server version that follows.
+    repository: rerun the soak (nvl-66) on core 2.0.279 and server 2.0.145.
+  - 2026-12-24: no single cut above 2 % of a read is left among those tried; the rest is spread over
+    context, validation, output plan and metrics. Close it with the same soak.
 - [server-533][hot] Lower the cost of a route at start: start to first answer grows +654 µs per route as built and +434 µs bundled against +255/+124 µs (Express) and +301/+195 µs (Fastify), so the lead at 50 routes is gone at about 200; cut so far (2026-12-10, a profile of `main-200`): the router sorted every route again on each add (now a binary insert, server-t550) and the effective decorators were rebuilt on every read (`classesBy` at start; now kept, common-t1788); cut (2026-12-11, server 2.0.102, core 2.0.199; a vitest bench of 40 controllers and 200 routes, mount 68 → 45 ms): a route problem made a `DeveloperError` with its stack also for a route it did not close (every route without security), and `compileHandler` found the default view set by catching an error per handler; and the route warnings of a mount read one stack for their `where`, not one each (server 2.0.103, 45 → 31 ms); left: re-measure, then the input plans built per route (`compileHandler`, `parseInput`); RSS at first answer at 200 routes 9–11 % above Express (vs-nestjs, nvl measurements of 2026-12-10, core 2.0.168, server 2.0.78, server-node 2.0.23; the user, 2026-12-10: "geri kalanları da hot yap").
   - Re-measured (vs-nestjs, server 2.0.82, core 2.0.170, file-chunked 0.2.14, 2026-12-10): per route 535 / 316 µs (built / bundled) against 237 / 122 (Express) and 344 / 152 (Fastify), was 654 / 434; heap per route 48.7 / 36.7 KB against 23.5 / 17.9; at 200 routes the bundle is now level with Express (184 against 189 ms); the first GET of forty lists 27.7 / 29.0 ms against 15.2 / 15.4 (Express) and 11.4 / 12.0 (Fastify), unchanged by the fixes.
   - Also (vs-nestjs list of 2026-12-10, nest-vs-leyyo-mono b4b470f, server 2.0.82): RSS per route 159 / 142 KB against 74 / 83, RSS at 200 routes as built 136 against 127 MB; the first GET of a list costs 0.69–0.91 ms against 0.28–0.53 (the plans of a route made at its first call); the lead at 50 routes (34–100 ms) is used up at 200 by the per-route cost.
