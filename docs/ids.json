@@ -28,7 +28,7 @@
   "lock": 80,
   "log": 90,
   "migrate": 43,
-  "mqtt": 374,
+  "mqtt": 378,
   "newsql": 154,
   "nvl": 1011,
   "orm": 246,
