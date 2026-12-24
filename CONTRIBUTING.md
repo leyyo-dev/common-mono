@@ -386,6 +386,78 @@ except where a line names the user.
   - The rest of a route's start (about 6.7 µs to decorate and 8.6 µs to compile on the built core,
     from 8.6 and 11.3) is spread: no function above 1.5 µs a route.
 
+## Notes on what outlives a call: heap growth and garbage collection (2026-12-24)
+
+Decided by the session that worked the todo (common-1892, common-1893, server-532), not by the
+user.
+
+- **What was measured.** The soak application of `nest-vs-leyyo-mono` (copied, built packages, core
+  2.0.278 and server 2.0.144 before the change), Apple M3 Max, Node.js 26.12.1, a shared machine at
+  a load average of 13 to 55, the sides in turn. Bytes come from `total_allocated_bytes` of
+  `node:v8` and pauses from `PerformanceObserver` (`gc`); both hold under load, latency does not.
+- **Collections do not make the p99.** At 250 requests a second a run of 7500 requests has 10 to 20
+  young collections of 0.3 to 0.6 ms and at most two major ones of about 2 ms. Of the slowest
+  1 % of requests 3 of 756 (Leyyo, ten runs) overlapped one, and the p99 without them is the same.
+  The slow ones are the second and third request of a burst the client's timer sends together, on
+  a processor gone cold (about 140 µs of CPU a request against 35 in a busy loop, NestJS alike).
+- **The heap grew by what survived, not by the garbage.** A mixed request allocates 32 KiB, NestJS
+  on Express 32.5. V8 doubles the young generation when enough survives, and a `WeakMap` that lives
+  as long as the process is in the old generation: a young collection keeps the values of its
+  entries alive, and with a value that reaches its own key the entry stays until a major
+  collection. An error's captured frames reach the context of its call. So state of one call or one
+  error is kept on that object, never in a module's `WeakMap` by it:
+  - the lazy stack and the masked params of an error: one hidden `ERROR_STATE` on the error
+    (`errors/error-state.ts`); a wrapped error and a `MultipleError` capture their stack once;
+  - the running handler of a call: `ctx.$leyyo.running`;
+  - the mark of a JSON body (`jsonInput`) stays a `WeakMap`, but shares one object for every body
+    without a field of another source and keeps a given set instead of copying it.
+
+  | 60 000 requests, 8 connections, medians of 3 | before | after | NestJS (Express) |
+  | -------------------------------------------- | ------ | ----- | ---------------- |
+  | mix: `heapTotal`                             | 101    | 67    | 60 MiB           |
+  | mix: RSS                                     | 225    | 185   | 178 MiB          |
+  | mix: collections, ms per 1000 requests       | 0.60   | 0.31  | 0.42             |
+  | mix: median young collection                 | 0.42   | 0.14  | 0.17 ms          |
+  | a refused write: `heapTotal`                 | 137    | 67    | 61 MiB           |
+  | a refused write: ms per 1000 requests        | 4.71   | 0.81  | 0.61             |
+  | a missing route: `heapTotal`                 | 108    | 56    | 54 MiB           |
+  | a list: `heapTotal`                          | 84     | 47    | 57 MiB           |
+
+  The price is up to 1.3 KiB more allocated by a refused call (the hidden property). No gain
+  of latency is claimed: at 250 requests a second the p99 of both sides lies inside the noise.
+
+- **The correlation id is made when it is first read.** A request that brings its own no longer
+  makes a UUID that is thrown away: 0.6 KiB of 22 a read (2.7 %). `asl.run` of an empty call:
+  2.97 to 4.06 million a second (`request.bench.ts`). A generator set with
+  `asl.setCorrelationIdGenerator` runs at that first read too.
+- **Tried and dropped, each below 2 % of a read (22 KiB):** the map of `CallInstances` made at its
+  first instance (1.1 %), no `await` for a request without a body (1.1 %), the result of a call
+  without a copy (none), the request object of `@leyyo/server` without conditional spreads (1.6 %).
+- **V8's flags** (the same mix, NestJS measured with each). `--max-semi-space-size` of 16, 32 or 64
+  and a growth factor of 4 bring neither side a clear gain; 8 saves about 10 MiB for 0.2 ms of
+  collections more per 1000 requests. 1 MiB, which the Node.js documentation gives as the default
+  under a memory limit of 512 MiB, costs both sides: 2.1 ms per 1000 requests against 0.4, and 3
+  to 7 µs of CPU a request. A service in so small a container may set
+  `NODE_OPTIONS=--max-semi-space-size=8`; leyyo never sets a flag itself.
+
+## Notes on a placeholder of a param only the log shows (2026-12-24)
+
+The HTTP client moved `url` and the duration of a call under `$internal` (http-323), and the
+template `{{method}} {{url}} did not answer` was then filled with nothing. The rule was given with
+the task; the points marked (session) are the session's own, not the user's.
+
+- The error's own `message` and the log are filled from the params and from `$internal` (a param
+  outside wins, as in the log); the log masks both. Every text for a caller (`publicMessageOf`,
+  `localizeError`, the public JSON) drops the placeholder with one space beside it. An unknown
+  placeholder stays (common-t2114).
+- (session) An error that took over the message of the one it wraps (`from` without a message and a
+  class without `defMessage`) tells the caller that error's public message. Its own text now holds
+  the address and would have left with it.
+- (session) An error revived from another service came without `$internal`, so nothing says which
+  param is missing: in a localized text of this service every placeholder without a param is
+  dropped for it. The peer's own message is left as it came (common-t2115).
+- Without `$internal` a text costs one read of a property more.
+
 ## Notes on an opener and a rule that secures its route by itself (2026-12-24)
 
 Decided by proposal, by the session that works the todo, not by the user yet; it can be reversed

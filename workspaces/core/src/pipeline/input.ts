@@ -145,18 +145,26 @@ export interface JsonInput {
   /**
    * Marks `raw` as a JSON body.
    * @param raw The object built from the body.
-   * @param except Its top-level fields that came from a text source.
+   * @param except Its top-level fields that came from a text source; a set is kept, not copied.
    */
   mark(raw: object, except?: Iterable<string>): void;
   /** The mark of `raw`, when it has one. */
   of(raw: unknown): { readonly except: ReadonlySet<string> } | undefined;
 }
 
+/** The mark of a body without a field of a text source: one object for every body. */
+const WHOLE_JSON: { readonly except: ReadonlySet<string> } = Object.freeze({
+  except: new Set<string>(),
+});
+
 class JsonInputImpl implements JsonInput {
   private readonly _marks = new WeakMap<object, { readonly except: ReadonlySet<string> }>();
 
   mark(raw: object, except: Iterable<string> = []): void {
-    this._marks.set(raw, { except: new Set(except) });
+    // A set (the fields of a route, the same at every call) is kept as it is: a copy a body was the
+    // most of what a write left behind for the old generation (common-1892).
+    const fields = except instanceof Set ? (except as ReadonlySet<string>) : new Set(except);
+    this._marks.set(raw, fields.size === 0 ? WHOLE_JSON : { except: fields });
   }
 
   of(raw: unknown): { readonly except: ReadonlySet<string> } | undefined {

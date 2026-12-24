@@ -964,6 +964,12 @@ throw new NotFoundError({ orderId, $internal: { url: 'https://orders.internal/or
 A param of the same name outside `$internal` wins in the log. Personal data under `$internal` is
 masked in the log as any param is.
 
+A placeholder of such a param (`GET {{url}} did not answer`) is filled in the error's own `message`
+and in the log. In every text a caller gets, the public JSON and the localized texts, it is dropped
+with one space beside it: `GET did not answer` (common-t2114). For an error revived from another
+service, which came without its `$internal`, a localized text drops every placeholder without a
+param (common-t2115).
+
 - Every line is escaped on its own, so a message or a fix never forges a line (common-t1692).
 
 A key of leyyo (`leyyo.*`) has a page of its own on the site, `https://leyyo.dev/e-<key>/`: what

@@ -345,8 +345,6 @@ export function compileHandler(
   const callInterceptors = interceptors.filter((m) => m.def.wraps === 'call');
   const handlerInterceptors = interceptors.filter((m) => m.def.wraps !== 'call');
 
-  /** The running handler of each call, so an interceptor that answered early can wait for it. */
-  const runs = new WeakMap<HandlerContext, Promise<unknown>>();
   // Whether the debug line about the output pipeline was written; once per handler.
   let isPipelineLogged = false;
   /** The view options of a call in the handler's own view without a field guard; made once. */
@@ -510,12 +508,12 @@ export function compileHandler(
         // Nothing wraps the handler: it starts at once, without the closures, the promise and the
         // turn of a chain; awaited, not returned, which costs two turns more (common-1892).
         const started = startHandler(handler, instance, ctx);
-        runs.set(ctx, started);
+        ctx.$leyyo.setRunning(started);
         return await started;
       }
       return chain(handlerInterceptors, ctx, () => {
         const running = Promise.resolve().then(() => handler.call(instance, ctx.input, ctx));
-        runs.set(ctx, running);
+        ctx.$leyyo.setRunning(running);
         return running;
       })();
     },
@@ -606,7 +604,6 @@ export function compileHandler(
     limits,
     log,
     steps,
-    runs,
     okFields: Object.freeze({ context, target: where }),
   };
   return {
@@ -682,7 +679,6 @@ interface HandlerShared {
   readonly log: Logger;
   /** The steps of the handler; `run` makes the result of a call. */
   readonly steps: { run(ctx: HandlerContext): Promise<HandlerResult> };
-  readonly runs: WeakMap<HandlerContext, Promise<unknown>>;
   /** The log fields of a call that ended well. */
   readonly okFields: Readonly<Record<string, unknown>>;
 }
@@ -809,11 +805,11 @@ class HandlerCall {
 
   /** `settle` of a call with call-scoped instances. */
   private async _settleWith(ended: HandlerResult, calls: CallInstances): Promise<HandlerResult> {
-    const { log, where, runs } = this._shared;
+    const { log, where } = this._shared;
     if (!ended.ok) {
       // An interceptor (a @Timeout) answered while the handler still runs: its instances
       // are failed and released only once it has ended, never under its feet.
-      await stopped(runs.get(this._ctx), log, where);
+      await stopped(this._ctx.$leyyo.running, log, where);
     }
     if (ended.ok) {
       try {

@@ -1,15 +1,10 @@
 import { MAX_CAUSE_DEPTH, MAX_CAUSE_SCAN, MAX_SUPPRESSED } from './constants.ts';
+import { ERROR_STATE, errorStateOf, type ErrorState, type StackHolder } from './error-state.ts';
 import { kindTool } from './kind.ts';
 
 /** The function or class whose frame and the frames above it are left out of a captured stack. */
 export type StackBoundary =
   ((...args: never[]) => unknown) | (abstract new (...args: never[]) => unknown);
-
-interface StackHolder {
-  name: string;
-  message: string;
-  stack?: string;
-}
 
 const CAUSED_BY = '\nCaused by: ';
 const SUPPRESSED = 'Suppressed: ';
@@ -29,28 +24,19 @@ export interface StackTool {
   /**
    * Defines `stack` as a lazy getter: the chain is joined, filtered, trimmed and cached the first
    * time the stack is read. The header is built from `name` and `message` at that moment, so
-   * changes made after construction show up.
+   * changes made after construction show up. A second call keeps the captured frames and only
+   * gives the error its cause.
    */
   defineLazy(target: Error, boundary: StackBoundary, cause?: Error): void;
 }
 
-/** What the lazy `stack` of an error is built from, and the stack once built or set. */
-interface LazyStack {
-  readonly holder: StackHolder;
-  readonly cause: Error | undefined;
-  stack: string | undefined;
-}
-
 /**
- * The state of the lazy stacks by error. One getter and one setter serve every error, so an error
- * makes no closures (the bundle would name two on every error, server-532).
+ * The `stack` descriptor of every error with a lazy stack. One getter and one setter serve every
+ * error, so an error makes no closures (the bundle would name two on every error, server-532).
  */
-const lazyStacks = new WeakMap<object, LazyStack>();
-
-/** The `stack` descriptor of every error with a lazy stack. */
 const LAZY_STACK: PropertyDescriptor = Object.freeze({
   get(this: Error): string | undefined {
-    const lazy = lazyStacks.get(this);
+    const lazy = errorStateOf(this);
     if (lazy === undefined) {
       return undefined;
     }
@@ -58,7 +44,7 @@ const LAZY_STACK: PropertyDescriptor = Object.freeze({
     return lazy.stack;
   },
   set(this: Error, value: string): void {
-    const lazy = lazyStacks.get(this);
+    const lazy = errorStateOf(this);
     if (lazy === undefined) {
       // Another object that inherits the accessor gets a stack of its own.
       Object.defineProperty(this, 'stack', { value, writable: true, configurable: true });
@@ -72,10 +58,27 @@ const LAZY_STACK: PropertyDescriptor = Object.freeze({
 
 class StackToolImpl implements StackTool {
   defineLazy(target: Error, boundary: StackBoundary, cause?: Error): void {
+    const state = errorStateOf(target);
+    if (state !== undefined) {
+      // Captured when the error was created, below the same boundary: never a second time.
+      state.cause = cause;
+      state.stack = undefined;
+      return;
+    }
     // captureStackTrace builds the header line from this object's name and message.
     const holder: StackHolder = { name: target.name, message: target.message };
     Error.captureStackTrace(holder, boundary);
-    lazyStacks.set(target, { holder, cause, stack: undefined });
+    Object.defineProperty(target, ERROR_STATE, {
+      value: {
+        holder,
+        cause,
+        stack: undefined,
+        masked: undefined,
+        messageOf: undefined,
+        isRevived: false,
+      } satisfies ErrorState,
+      enumerable: false,
+    });
     Object.defineProperty(target, 'stack', LAZY_STACK);
   }
 

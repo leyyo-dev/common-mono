@@ -14,6 +14,7 @@ import { assertErrorGroup } from './group.ts';
 import { MultipleError } from './multiple.error.ts';
 import { errorPool } from './error-pool.ts';
 import { errorServices } from './error-services.ts';
+import { errorStateOf } from './error-state.ts';
 import type { ErrorParams, ErrorResponse, PublicError } from './types.ts';
 
 /** Options of `@ErrorDef`. */
@@ -197,6 +198,10 @@ function revive(
     found ?? (status === undefined ? undefined : errorPool.findByStatus(status)) ?? BaseError;
   // The class defaults (its `$status` among them), never the peer's reserved params.
   const err = createError(ctor, json.message, {}, reviveError);
+  const state = errorStateOf(err);
+  if (state !== undefined) {
+    state.isRevived = true;
+  }
   const received: unknown = json.params;
   const params: ErrorParams = {};
   if (typeof received === 'object' && received !== null && !Array.isArray(received)) {

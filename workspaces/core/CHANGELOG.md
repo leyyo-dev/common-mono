@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.279 (2026-12-24)
+
+errors: the state of an error on the error, {{x}} of an internal param filled for the service only; the correlation id made when read (common-t2114, common-t2115)
+
 ## 2.0.278 (2026-12-24)
 
 eslint: the key of a developer warning is checked while writing (leyyo/developer-warning-key)

@@ -48,6 +48,19 @@ export function setOwn(target: object, key: PropertyKey, value: unknown): void {
     configurable: true,
   });
 }
+
+/**
+ * The params under `$internal` (http-323): the log writes them beside the others, an answer never
+ * has them. `undefined` when there are none.
+ * @internal
+ */
+export function internalParamsOf(params: ErrorParams): ErrorParams | undefined {
+  const internal = params['$internal'];
+  return typeof internal === 'object' && internal !== null && !Array.isArray(internal)
+    ? (internal as ErrorParams)
+    : undefined;
+}
+
 /** Builds, flattens and merges the params and sensitive values of errors. */
 export interface ParamTool {
   /** Resolves the `(message?, params?)` / `(params?)` overloads. */

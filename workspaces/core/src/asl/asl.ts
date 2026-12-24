@@ -18,7 +18,8 @@ interface Frame {
   readonly kind: AslKind;
   contextId: ContextId;
   readonly parentIds: readonly ContextId[] | undefined;
-  correlationId: string;
+  /** Given, or made when it is first read (`_correlationIdOf`). */
+  correlationId: string | undefined;
   /** Values set in this service (`asl.set`, a rule set); they win over `inbound`. */
   readonly values: Map<Token<unknown>, unknown>;
   /** Values suggested by the caller (`propagation.fromHeaders`); read only where no local one is. */
@@ -231,7 +232,8 @@ export class Asl implements CallScope {
 
   /** The correlation id of the flow, carried across contexts and (by transports) services. */
   get correlationId(): string | undefined {
-    return this._storage.getStore()?.correlationId;
+    const frame = this._storage.getStore();
+    return frame === undefined ? undefined : this._correlationIdOf(frame);
   }
 
   /**
@@ -255,7 +257,10 @@ export class Asl implements CallScope {
     this._nextContextId = generate;
   }
 
-  /** Sets how correlation ids are made; a function without parameters (a UUID by default). */
+  /**
+   * Sets how correlation ids are made; a function without parameters (a UUID by default). It runs
+   * when a context without a given id is asked for it the first time.
+   */
   setCorrelationIdGenerator(generate: () => string): void {
     this._nextCorrelationId = generate;
   }
@@ -266,7 +271,7 @@ export class Asl implements CallScope {
       kind,
       contextId: this._nextContextId(),
       parentIds: undefined,
-      correlationId: options?.correlationId ?? this._nextCorrelationId(),
+      correlationId: options?.correlationId,
       values: new Map(options?.values),
       inbound: undefined,
       memo: undefined,
@@ -301,7 +306,7 @@ export class Asl implements CallScope {
       kind,
       contextId: this._nextContextId(),
       parentIds: Object.freeze([...(parent.parentIds ?? []), parent.contextId]),
-      correlationId: parent.correlationId,
+      correlationId: this._correlationIdOf(parent),
       values: new Map(parent.values),
       inbound: parent.inbound === undefined ? undefined : new Map(parent.inbound),
       memo: undefined,
@@ -524,7 +529,7 @@ export class Asl implements CallScope {
       kind: frame.kind,
       contextId: frame.contextId,
       contextPath: this.contextPath,
-      correlationId: frame.correlationId,
+      correlationId: this._correlationIdOf(frame),
       values: Object.fromEntries(values),
     });
   }
@@ -542,6 +547,14 @@ export class Asl implements CallScope {
     counter = 0;
     this._nextContextId = nextNumber;
     this._nextCorrelationId = randomUUID;
+  }
+
+  /**
+   * The correlation id of a context, made at its first read: a request that brings its own id
+   * (`setCorrelationId`) never pays for one that is thrown away (common-1892).
+   */
+  private _correlationIdOf(frame: Frame): string {
+    return (frame.correlationId ??= this._nextCorrelationId());
   }
 
   private _frame(action: string, key?: Token<unknown>): Frame {

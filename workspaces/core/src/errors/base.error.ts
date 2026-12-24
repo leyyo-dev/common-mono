@@ -1,8 +1,9 @@
 import { MAX_CAUSE_DEPTH, MAX_CAUSE_SCAN } from './constants.ts';
 import { developerWhere } from './developer-where.ts';
-import { formatErrorText } from './error-text-source.ts';
+import { ERROR_STATE, errorStateOf, type MaskedEntry } from './error-state.ts';
+import { formatOwnText, formatPublicText } from './error-text-source.ts';
 import { kindTool, type ErrorClass } from './kind.ts';
-import { paramTool, setOwn } from './param-tool.ts';
+import { internalParamsOf, paramTool, setOwn } from './param-tool.ts';
 import { stackTool, type StackBoundary } from './stack.ts';
 import type { ErrorParams, PublicError, SerializedError } from './types.ts';
 import { backgroundWork } from '../lifecycle/background-work.ts';
@@ -89,10 +90,11 @@ function initializeError(
   const [builtParams, sensitive] = paramTool.build(ctor, params);
   err.params = builtParams;
   // Messages may refer to params, e.g. `Order {{orderId}} is locked`. The template is kept, so
-  // the message leaves the service filled with the masked params (`publicMessageOf`).
+  // the message leaves the service filled with the masked params (`publicMessageOf`). The own
+  // message, read by the code that catches it, is filled from `$internal` too.
   if (err.message.includes('{{')) {
     defineHidden(err, '_template', err.message);
-    err.message = formatErrorText(err.message, builtParams);
+    err.message = formatOwnText(err.message, builtParams);
   }
   defineHidden(err, '_sensitive', sensitive);
   // A MultipleError always has items, also when it is hydrated without its constructor.
@@ -276,7 +278,7 @@ export class BaseError extends Error {
     return {
       name: kindTool.getPublicName(this),
       message: publicMessageOf(this),
-      params: wireParamsOf(this.params),
+      params: wireParamsOf(this),
     };
   }
 }
@@ -310,64 +312,99 @@ export function setPublicParamsMasker(masker: (value: unknown) => unknown): void
  * The template of an error's message (`Order {{orderId}} is locked`), when it had placeholders.
  * @internal
  */
-export function templateOf(error: Error): string | undefined {
+function templateOf(error: Error): string | undefined {
   const template = (error as { _template?: unknown })._template;
   return typeof template === 'string' ? template : undefined;
 }
 
 /**
- * The message of an error as it leaves the service (its JSON, the log, a localized text): the
- * template filled with the masked params, so a param marked as personal data never goes out in
- * the message while its own value is masked. A message without placeholders as it is.
+ * The wrapped error whose message `error` took over and still has: its template and its params
+ * decide what the caller and the log may read of it.
+ */
+function messageSourceOf(error: BaseError): BaseError | undefined {
+  const source = errorStateOf(error)?.messageOf;
+  return source !== undefined && kindTool.isBase(source) && source.message === error.message
+    ? source
+    : undefined;
+}
+
+/**
+ * The message of an error as it leaves the service (its JSON, a localized text): the template
+ * filled with the masked params, so a param marked as personal data never goes out in the message
+ * while its own value is masked, and without the placeholders of the params under `$internal`. A
+ * message without placeholders as it is.
  * @internal
  */
 export function publicMessageOf(error: BaseError): string {
+  const source = messageSourceOf(error);
+  if (source !== undefined) {
+    return publicMessageOf(source);
+  }
   const template = templateOf(error);
   if (template === undefined) {
     return error.message;
   }
-  const entry = maskedEntryOf(error.params);
+  const entry = maskedEntryOf(error);
   if (entry.message?.template !== template) {
-    entry.message = { template, text: formatErrorText(template, entry.result) };
+    entry.message = { template, text: formatPublicText(template, entry.result) };
   }
   return entry.message.text;
+}
+
+/**
+ * The message of an error as the log writes it: like `publicMessageOf`, but filled from the masked
+ * params under `$internal` too, which the log shows and a caller never gets (http-323).
+ * @internal
+ */
+export function logMessageOf(error: BaseError): string {
+  const source = messageSourceOf(error);
+  if (source !== undefined) {
+    return logMessageOf(source);
+  }
+  const template = templateOf(error);
+  const internal = template === undefined ? undefined : internalParamsOf(error.params);
+  return template === undefined || internal === undefined
+    ? publicMessageOf(error)
+    : formatOwnText(template, {
+        ...maskedEntryOf(error).result,
+        $internal: maskParams(internal),
+      });
 }
 
 /**
  * The params of an error as they leave: masked, the reserved `$` params as they are.
  * @internal
  */
-export function publicParamsOf(params: ErrorParams): ErrorParams {
-  return { ...maskedEntryOf(params).result };
-}
-
-/** What `publicParamsOf` and `publicMessageOf` made of one params object. */
-interface MaskedEntry {
-  readonly masker: ((value: unknown) => unknown) | undefined;
-  readonly values: readonly (readonly [string, unknown])[];
-  readonly result: ErrorParams;
-  message?: { readonly template: string; readonly text: string };
+export function publicParamsOf(error: BaseError): ErrorParams {
+  return { ...maskedEntryOf(error).result };
 }
 
 /**
- * One answer reads the public params of an error several times (the message, the JSON, each
- * localized text), and masking is the costly part of an error answer (common-1892): it runs once
- * while the params keep their own values and the masker stays the same.
+ * The masked params of an error, made again when a value or the masker changed. One answer reads
+ * them several times (the message, the JSON, each localized text), and masking is the costly part
+ * of an error answer (common-1892): it runs once while the params keep their own values and the
+ * masker stays the same.
  */
-const maskedParams = new WeakMap<ErrorParams, MaskedEntry>();
-
-/** The masked params of `params`, made again when a value or the masker changed. */
-function maskedEntryOf(params: ErrorParams): MaskedEntry {
-  const kept = maskedParams.get(params);
-  if (kept !== undefined && kept.masker === publicMasker && isSameShallow(kept.values, params)) {
+function maskedEntryOf(error: BaseError): MaskedEntry {
+  const { params } = error;
+  const state = errorStateOf(error);
+  const kept = state?.masked;
+  if (
+    kept?.params === params &&
+    kept.masker === publicMasker &&
+    isSameShallow(kept.values, params)
+  ) {
     return kept;
   }
   const entry: MaskedEntry = {
     masker: publicMasker,
+    params,
     values: Object.entries(params),
     result: Object.freeze(maskParams(params)),
   };
-  maskedParams.set(params, entry);
+  if (state !== undefined) {
+    state.masked = entry;
+  }
   return entry;
 }
 
@@ -412,8 +449,8 @@ function maskParams(params: ErrorParams): ErrorParams {
  * The params of an error on the wire (`toPublicJSON`): masked, without the reserved `$` params,
  * which belong to the error and stay on the server (history-40, entity-598).
  */
-function wireParamsOf(params: ErrorParams): ErrorParams {
-  const masked = maskedEntryOf(params).result;
+function wireParamsOf(error: BaseError): ErrorParams {
+  const masked = maskedEntryOf(error).result;
   const wire: ErrorParams = {};
   for (const key of Object.keys(masked)) {
     if (!key.startsWith('$')) {
@@ -433,6 +470,7 @@ const EXCLUDED_KEYS = new Set<PropertyKey>([
   '$causes',
   '_sensitive',
   '_template',
+  ERROR_STATE,
 ]);
 
 /** Wraps `error` with `ctor`; see `BaseError.from`. */
@@ -522,6 +560,10 @@ function wrapError<T extends BaseError>(
     assignItems(err, error.errors, boundary, explicitParams);
   }
   err.$causes = limitCauses(causes);
+  const state = errorStateOf(err);
+  if (state !== undefined && message === undefined && ctor.defMessage === undefined) {
+    state.messageOf = error;
+  }
   stackTool.defineLazy(err, boundary, error);
   tellWatcher(err);
   return err;

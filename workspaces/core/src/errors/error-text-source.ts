@@ -1,5 +1,7 @@
 import { peekFqn } from '../registry/fqn.ts';
-import { DeveloperError, publicParamsOf, templateOf, type BaseError } from './base.error.ts';
+import { DeveloperError, publicMessageOf, publicParamsOf, type BaseError } from './base.error.ts';
+import { errorStateOf } from './error-state.ts';
+import { internalParamsOf } from './param-tool.ts';
 import type { ErrorParams } from './types.ts';
 
 /** Source of translated error texts, e.g. a map loaded from files or set by a config server. */
@@ -55,6 +57,47 @@ export function formatErrorText(template: string, params: ErrorParams): string {
 }
 
 /**
+ * Fills a template for the service itself (the error's own message, the log): also from the params
+ * under `$internal`; a param of the same name outside it wins, as in the log.
+ * @internal
+ */
+export function formatOwnText(template: string, params: ErrorParams): string {
+  const internal = internalParamsOf(params);
+  return formatErrorText(template, internal === undefined ? params : { ...internal, ...params });
+}
+
+/**
+ * Fills a template for a caller: a placeholder of a param under `$internal` is dropped with one
+ * space beside it, never filled and never shown (`GET {{url}} did not answer` -> `GET did not
+ * answer`). With `isUnknownDropped` one without a param is dropped too.
+ * @internal
+ */
+export function formatPublicText(
+  template: string,
+  params: ErrorParams,
+  isUnknownDropped = false,
+): string {
+  const internal = internalParamsOf(params);
+  if (internal === undefined && !isUnknownDropped) {
+    return formatErrorText(template, params);
+  }
+  const drop = (placeholder: string, key: string): string => {
+    if (key === '$internal') {
+      return '';
+    }
+    const isDropped =
+      !Object.hasOwn(params, key) &&
+      (isUnknownDropped || (internal !== undefined && Object.hasOwn(internal, key)));
+    return isDropped ? '' : placeholder;
+  };
+  // Dropped before anything is filled, so a value that reads like a placeholder stays.
+  const kept = template
+    .replace(/ \{\{\s*([\w$.]+)\s*\}\}/g, drop)
+    .replace(/\{\{\s*([\w$.]+)\s*\}\} ?/g, drop);
+  return formatErrorText(kept, params);
+}
+
+/**
  * The text of one param: objects as JSON (bigints as digits). It never throws, because it runs
  * where an error is built or answered: a cycle, a throwing getter or an object without a
  * prototype gives its tag (`[object Object]`) instead.
@@ -82,10 +125,12 @@ function paramText(value: unknown): string {
  */
 export function localizeError(error: BaseError, locale: string, source: ErrorTextSource): string {
   // The text goes to the caller: filled with the masked params, like the message of its JSON.
-  const template = findErrorText(error, locale, source) ?? templateOf(error);
+  const template = findErrorText(error, locale, source);
+  // The error of another service came without its `$internal`, so a text of this service may name a
+  // param it never got: that placeholder is dropped as an internal one is.
   return template === undefined
-    ? error.message
-    : formatErrorText(template, publicParamsOf(error.params));
+    ? publicMessageOf(error)
+    : formatPublicText(template, publicParamsOf(error), errorStateOf(error)?.isRevived === true);
 }
 
 /**

@@ -46,6 +46,13 @@ export interface HandlerContextLeyyo {
    * `invoke`, with the type without its parameters, in lower case (`application/json-patch+json`).
    */
   setInputMediaType(mediaType: string | undefined): void;
+  /**
+   * The running handler of the call, so an interceptor that answered early (a `@Timeout`) can be
+   * followed by waiting for it; `undefined` before the handler started.
+   */
+  readonly running: Promise<unknown> | undefined;
+  /** Notes the handler as started. */
+  setRunning(running: Promise<unknown>): void;
 }
 
 /**
@@ -90,6 +97,14 @@ export class HandlerContext implements HandlerCall {
     setInputMediaType(mediaType: string | undefined): void {
       this._context._inputMediaType = mediaType;
     }
+
+    get running(): Promise<unknown> | undefined {
+      return this._context._running;
+    }
+
+    setRunning(running: Promise<unknown>): void {
+      this._context._running = running;
+    }
   };
 
   readonly context: string;
@@ -106,6 +121,11 @@ export class HandlerContext implements HandlerCall {
   private _hasInput = false;
   private _isValidateOnly = false;
   private _inputMediaType: string | undefined;
+  /**
+   * Kept here, never in a `WeakMap` by context: V8 keeps the values of a map in the old generation
+   * through a young collection, so each call outlived one or two of them (common-1892).
+   */
+  private _running: Promise<unknown> | undefined;
   private readonly _controller = new AbortController();
 
   /** Creates the context of a call; `compileHandler` does it. */

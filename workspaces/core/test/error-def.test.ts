@@ -21,6 +21,7 @@ import {
   InvalidValueError,
   BaseError,
   localizeError,
+  logger,
   MapErrorTextSource,
   MultipleError,
   PaymentRequiredError,
@@ -336,6 +337,71 @@ describe('i18n', () => {
       '{} [object Object], 2',
     );
     assert.equal(new BaseError('Order {{o}}', { o: cycle }).message, 'Order [object Object]');
+  });
+
+  test('[common-t2114] a placeholder of a param under $internal is filled in the own message and the log, and dropped with one space in every text a caller gets', () => {
+    class CallTimeoutError extends BaseError {
+      static override readonly defMessage: string =
+        '{{method}} {{url}} did not answer within {{timeoutMs}} ms';
+    }
+    class LookupError extends BaseError {}
+    const params = {
+      method: 'GET',
+      timeoutMs: 400,
+      $internal: { url: 'https://orders.internal/7' },
+    };
+    const own = 'GET https://orders.internal/7 did not answer within 400 ms';
+    const told = 'GET did not answer within 400 ms';
+    const error = new CallTimeoutError(params);
+    assert.equal(error.message, own);
+    assert.equal(error.toPublicJSON().message, told);
+    assert.equal(errorTexts.localize(error), told);
+    const texts = new MapErrorTextSource({
+      tr: { CallTimeoutError: '{{url}} {{timeoutMs}} ms içinde yanıt vermedi ({{url}}) {{other}}' },
+    });
+    assert.equal(localizeError(error, 'tr', texts), '400 ms içinde yanıt vermedi () {{other}}');
+    // An error that took the message over tells no more than the one it wraps.
+    const wrapper = LookupError.from(error);
+    assert.equal(wrapper.message, own);
+    assert.equal(wrapper.toPublicJSON().message, told);
+    assert.equal(localizeError(wrapper, 'tr', new MapErrorTextSource()), told);
+    // The whole object is no text for a caller either, and a value outside `$internal` wins.
+    const both = { url: '/orders', $internal: { url: 'https://orders.internal' } };
+    assert.equal(new BaseError('{{url}} {{$internal}}', both).toPublicJSON().message, '/orders');
+    assert.ok(new BaseError('at {{url}}', both).message === 'at /orders');
+    // Without `$internal` an unknown placeholder stays, as before.
+    assert.equal(new BaseError('Order {{id}}', { a: 1 }).toPublicJSON().message, 'Order {{id}}');
+    const lines = logger.$testCapture();
+    onTestFinished(() => {
+      logger.$testReset();
+    });
+    logger.error('lookup failed', error);
+    logger.error('lookup failed', wrapper);
+    assert.equal(lines[0]?.error?.message, own);
+    assert.ok(lines[0].error.stack?.includes(own));
+    assert.equal(lines[1]?.error?.message, own);
+  });
+
+  test('[common-t2115] an error revived from another service never shows the placeholder of a param it came without', () => {
+    @ErrorDef({ fqn: 'test.RemoteTimeoutError', message: '{{method}} {{url}} was too slow' })
+    class RemoteTimeoutError extends BaseError {}
+    const sent = new RemoteTimeoutError({
+      method: 'GET',
+      $internal: { url: 'https://a.internal' },
+    });
+    const revived = reviveError(sent.toPublicJSON());
+    assert.ok(revived instanceof RemoteTimeoutError);
+    assert.equal(revived.message, 'GET was too slow');
+    assert.equal(revived.toPublicJSON().message, 'GET was too slow');
+    const texts = new MapErrorTextSource({
+      tr: { 'test.RemoteTimeoutError': '{{method}} {{url}} çok yavaştı' },
+    });
+    assert.equal(localizeError(sent, 'tr', texts), 'GET çok yavaştı');
+    assert.equal(localizeError(revived, 'tr', texts), 'GET çok yavaştı');
+    assert.equal(localizeError(revived, 'de', texts), 'GET was too slow');
+    // The message of a peer is its own text: what reads like a placeholder in it stays.
+    const text = reviveError({ name: 'x.TemplateError', message: 'Unknown {{name}}', params: {} });
+    assert.equal(text.toPublicJSON().message, 'Unknown {{name}}');
   });
 });
 

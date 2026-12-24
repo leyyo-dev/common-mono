@@ -3321,3 +3321,17 @@ call in `workspaces/core/bench/request.bench.ts`; Apple M3 Max, Node.js 26.12.1,
 capture whose keys are read from outside was the other way; it would need a reader per rule set
 (the language, the preferences), where `after` reuses the getters as they are. A proposal of the
 session that works the todo (server-532), not decided by the user.
+
+## The log says which address did not answer, the caller does not (2026-12-24)
+
+**Situation.** An order service calls a stock service that hangs. The developer who reads the log
+needs the address; the customer's browser must never learn the name of an internal host.
+
+**What Leyyo offers.** One template, `{{method}} {{url}} did not answer within {{timeoutMs}} ms`,
+with the address under `$internal`. The log and the code that catches the error read `GET
+https://stock.internal/7 did not answer within 400 ms`; the answer says `GET did not answer within
+400 ms`, also when another error wrapped it (common-t2114) or when it came from another service
+(common-t2115).
+
+**Why this shape.** Two templates would drift apart, and a placeholder left in an answer tells the
+caller that something was hidden. The rule was given with the task of the session.
