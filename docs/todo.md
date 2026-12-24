@@ -523,6 +523,9 @@ Postponed on 2026-11-01 while designing (see `design.md`).
   `.isolationKeys(true)` and `cosmosEntityPartitions.partitioner`, design 6.1): the repository
   tests of `workspaces/base` on `DOCUMENT_COSMOS_ENDPOINT` with both on, and a way to move the
   documents of an existing store to the keys that start with the isolation. (the user, 2026-12-02: acc, needs a Cosmos DB account)
+  - The composite index of a sort (`(path, k)` in one direction, document-mono) too: the emulator sorts
+    right in both directions without any (2026-12-24), so only an account shows the refusal and that
+    one index serves both directions.
 - [entity-12][nth] Add **storage per tenant**: a collection or scope per isolation value.
 
 #### Lifecycle hooks and notifications (user, 2026-11-15)
@@ -994,8 +997,7 @@ attached like a data source, several by name; queue and entity move onto it, ent
   - To confirm (by proposal): in a descending order, records with equal order values now come
     greater key first (smaller first before), so a descending read is the exact reverse of the
     ascending one.
-  - Cosmos DB was not run for the key direction (a container with a composite index
-    `(path DESC, k ASC)` needs `(path ASC, k ASC)` instead); DynamoDB orders nothing in the table.
+  - DynamoDB orders nothing in the table.
   - To confirm (by proposal, 2026-12-24; document-mono design section 13): `ensureIndex` of MongoDB
     and Couchbase ends a plain or partial index with the key. An older index of that name is kept
     and named in the warning `leyyo.document.keyless.index`; drop it in a maintenance window and
@@ -1012,7 +1014,6 @@ attached like a data source, several by name; queue and entity move onto it, ent
     bounds of `DeferredReads` are a proposal.
   - The ignored-`after` check does not see a store that ignores `after` in a loop that removes the
     record of the place each round, nor a `select` without the order paths.
-  - Not run on a server: Cosmos DB.
 
 #### With the modules of later areas, at the end of the leyyo work (user, 2026-11-20)
 
