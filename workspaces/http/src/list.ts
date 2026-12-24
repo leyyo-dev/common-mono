@@ -128,12 +128,20 @@ const LimitRange = definePipe({
   // Before the validators: a value out of range is corrected, never refused by `Integer`.
   mode: 'beforeValidate',
   transform: (value) => clamp(value, LIMIT_RANGE),
+  // A missing `limit` is the default, so a document marks the parameter optional (nvl-1031).
+  properties: {
+    'json-schema': (_, ctx) =>
+      ctx.direction === 'input' ? { default: PAGE_LIMITS.default } : undefined,
+  },
 });
 
 const OffsetRange = definePipe({
   fqn: 'leyyo.http.OffsetRange',
   mode: 'beforeValidate',
   transform: (value) => clamp(value, OFFSET_RANGE),
+  properties: {
+    'json-schema': (_, ctx) => (ctx.direction === 'input' ? { default: 0 } : undefined),
+  },
 });
 
 /**
