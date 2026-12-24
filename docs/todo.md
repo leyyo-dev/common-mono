@@ -975,14 +975,11 @@ attached like a data source, several by name; queue and entity move onto it, ent
   `@leyyo/core`):
   - `leyyo/developer-warning-key` is not on in graphql-mono (the user's edit) and
     nest-vs-leyyo-mono.
-  - entity-mono's schema host makes a late pass at ready and verify and warns
-    `leyyo.entity.schema.late.source` for what comes while the application runs (built 2026-12-23,
-    on SQLite only); in a schema task a late store still stops `applyEarly`; not verified with the
-    late open of `@leyyo/record` 0.1.18 (entity-mono's lock holds 0.1.8).
-  - sql and document still have a copy each of `createStartRuns` of `@leyyo/migrate`
-    (`start-runs.ts`); move them when they are touched; search first needs it to know optional
-    engines that are down. The late pass of the migrate hosts of columnar, graphdb, timeseries,
-    vector and widecolumn ran on memory drivers only.
+  - entity-mono's schema host opens and makes late stores at ready and verify, and in a schema task
+    (entity-t1102, 2026-12-24); run on SQLite only.
+  - search's migrate host moves to `createStartRuns` of `@leyyo/migrate` once that knows optional
+    engines that are down (sql and document moved 2026-12-24). The late pass of the migrate hosts
+    of columnar, graphdb, timeseries, vector and widecolumn ran on memory drivers only.
   - The twelve hosts of the second round, the file hooks and uploaders, lock and protect-sql ran on
     fake and memory drivers only.
   - Known limit, kept on purpose: a source attached while the application runs gets no decorated
