@@ -269,9 +269,8 @@ See `docs/security-review-2026-11.md`.
   - To confirm (by proposal): the skip trusts that the DTO's rules (`@Input`) and the JSON Schema of
     the same DTO agree; a rule only the schema has no longer stops a `@Publish` payload at the
     publisher (a consumer with `shouldValidate` still refuses it).
-  - Find or write the command that generates the `lists:start` block of the driver READMEs and run
-    it: the Kafka list lacks `BROKER_KAFKA_SHOULD_FRAME_SCHEMA_ID` and about ten other keys; no
-    generator was found on 2026-12-23.
+  - Run `leyyo-build lists` (cli-mono, 2026-12-24; broker-mono is done) in the 14 other repositories
+    with a `lists:start` block, then add `--check` to each repository's `check`.
   - Not tested: the isolated-worker path of the skip (a relayed `@Publish` is still checked by the
     registry; by code reading only).
 
@@ -360,10 +359,7 @@ See `common-mono/docs/security-review-2026-11.md`.
 - [cli-22][low] `leyyo dev` with several services, what is left (built 2026-12-23: the monorepo case,
   the order with a wait on the port, `--restart`, `--no-wait`, `OTEL_SERVICE_NAME`, the remotes
   outside the run, a port held before the start named as `portHeld`, a real SIGINT proven on real
-  processes (cli-t960), the `.env.example` named when two services share a port):
-  - Run it for real once on playbook-mono, with its containers and a Ctrl-C typed in a terminal
-    (its two applications need a `.env` each: without them the dry run refuses on 8040, with them
-    it plans 7250 and 7251).
+  processes (cli-t960), a Ctrl-C typed in a terminal on playbook-mono 2026-12-24 (cli-t997), the `.env.example` named when two services share a port):
   - To decide: where the addresses of services of another repository come from (a registry).
   - Hand out `https` addresses once a server has a dev TLS setting (server-mono has none).
   - To decide: an interactive restart key (it needs stdin in raw mode, which changes how Ctrl-C
@@ -512,17 +508,18 @@ Postponed on 2026-11-01 while designing (see `design.md`).
 - [entity-648][low] Finish the edge side of the stores and the relay (entity-mono's own loops and
   the relay of `@leyyo/outbox` are done: the stored-encryption job of `EntityWorker` runs at ticks under `isolateBackgroundWorkHost`
   and resumes by keyset, 2026-12-23):
-  - Not run: the tick-only relay of `@leyyo/outbox` on a real store or a real edge runtime. (On an
-    isolate a write is sent at the next tick, the user's decision of 2026-12-23; a memory outbox
-    there runs by its reason, `prd.12`.)
+  - Not run: the tick-only relay of `@leyyo/outbox` on a real edge runtime (on PostgreSQL and MySQL it
+    ran 2026-12-24, outbox-t122). On an isolate a write is sent at the next tick, the user's
+    decision of 2026-12-23; a memory outbox there runs by its reason, `prd.12`.
   - To decide: which `@leyyo/record-<database>` drivers run `connectionScope: 'request'`
     (`PooledRecordStore.connectionScopes`, with common-218), and whether `RecordStoreHost` of
     `@leyyo/record` opens a request-scoped store per request or only the driver's connection does.
   - To decide: whether the stored-encryption job needs a stored resume place for isolates that
     never live to the end of the job (in memory today, by proposal: nothing is kept without a
     reader, `prd.11`).
-  - Not run on a real store or a real edge runtime: the resume of `encryptStored` and `reindex`
-    (`BulkOptions.progress`), tested on the memory store only.
+  - Not run on a real edge runtime: the resume of `encryptStored` and `reindex`
+    (`BulkOptions.progress`); `reindex` resumed on PostgreSQL, MongoDB, DynamoDB, Couchbase and Cosmos DB 2026-12-24 (entity-t1101),
+    `encryptStored` on the memory store only.
 
 #### Later
 
@@ -702,14 +699,14 @@ maxDepth, where })`, `hasPath(from, to, { types, maxDepth })`, `ancestors` / `de
     `afterInsert` once, events rolled back with the stopped try) and each record of the worker's
     bulk jobs too, never inside `repositories.transaction` (built 2026-12-23/24; a real deadlock on
     PostgreSQL and MySQL for update and insert). To confirm (by proposal): the retries of `insert`
-    and of the bulk jobs. Left: no abort was provoked on SQL Server, Oracle, Couchbase, Cosmos DB,
-    Firestore, DynamoDB or CouchDB.
+    and of the bulk jobs. Left: a real deadlock ran on
+    PostgreSQL, MySQL, SQL Server and Oracle (entity-t1085); no abort was provoked on Couchbase,
+    Cosmos DB, Firestore, DynamoDB or CouchDB.
   - On DynamoDB the settle waits of new indexes overlap since 2026-12-24 (10 indexes on two empty
     tables 652 -> 69 s). Left: the indexes of one table are still created one at a time and may
     need minutes each on AWS (not measured), so many new indexes on one table may outlast the 10
-    minutes of `EntitySchemaHost` (the next run goes on); `@leyyo/outbox-document` still asks for
-    its two indexes one by one (the document layer has no `hasConcurrentIndexes`); an index deleted by hand and made again under the same
-    name still counts as filled, since the table's ready marker lists it (read, not run). Idea:
+    minutes of `EntitySchemaHost` (the next run goes on); an index deleted by hand and made again under
+    the same name still counts as filled, since the table's ready marker lists it (read, not run). Idea:
     declare the indexes in `CreateTable`.
   - The import conditions of the tests come from `vitestConditions.of` of `@leyyo/test` in every
     repository since 2026-12-24 (common-mono writes them itself, the kit is built on core), except
@@ -718,20 +715,19 @@ maxDepth, where })`, `hasPath(from, to, { types, maxDepth })`, `ancestors` / `de
     nest-vs-leyyo-mono.
   - SQLite with several processes on one file, what is left (built 2026-12-24 in sql-mono and
     orm-mono, to confirm, by proposal: a wait of 5 s for a lock, `BEGIN IMMEDIATE` by default and a
-    plain `BEGIN` only for a declared read-only transaction, also in Drizzle, MikroORM, Prisma,
-    Sequelize and TypeORM; the transactions of one Sequelize instance queue in the process and its
-    retry of a locked statement is off; a second connection of one process that would block it is
-    refused at once as `leyyo.sql.sqlite.second-connection`): not known to the driver are write
-    transactions of knex, Kysely, the ORMs, a lease or `native`; outside WAL a commit still freezes
-    for the timeout behind a reader of the same process; two copies of SQLite in one process
-    (`node:sqlite` beside the better-sqlite3 of Prisma and TypeORM or the sqlite3 of Sequelize) do
-    not see each other's file locks, only the READMEs warn (idea: refuse at start an instance on
-    the file of an attached `SqlSqlite`); two processes that start with TypeORM's `migrationsRun`
-    run the same migration twice and the second fails; Sequelize ignores `isReadOnly` and opens the
-    file for writing.
-  - Couchbase: a lookup right after a write reads "not found" (relations tests, worker t646) and
-    `stores.ts` races `CREATE PRIMARY INDEX`; Not run: Cosmos
-    DB, CouchDB (no opener in `stores.ts`), ClickHouse (entity-t431).
+    plain `BEGIN` only for a declared read-only transaction, also in the five ORMs; a second
+    connection of one process that would block it is refused as `leyyo.sql.sqlite.second-connection`;
+    two copies of SQLite on one file in a process are refused as `leyyo.sql.sqlite.second-library`,
+    two that only read it need `SQL_SQLITE_SECOND_LIBRARY_REASON`; TypeORM's `migrationsRun` runs a
+    migration once): not known to the driver are write transactions of knex, Kysely, the ORMs, a
+    lease or `native`; outside WAL a commit still freezes for the timeout behind a reader of the same
+    process; a second copy of SQLite is not seen when the application opens the library itself, with
+    `ATTACH`, a hard link or in another worker thread; TypeORM's `migrationsRun` in several processes
+    still races with `migrationsTransactionMode` `each` or `none` and on the server databases (read
+    in its source, not run); the two copies were not measured on Linux.
+  - The base tests ran on every store 2026-12-24 (Couchbase, SQL Server, Oracle and Cosmos DB the
+    first time; lookups are read by key since, entity-t1100). Not run: CouchDB (no opener in
+    `stores.ts`), ClickHouse (entity-t431).
   - To confirm (by proposal): an outbox relay alone declares no reader; delete events carry only
     the `@InHistory` fields for a reader with `hasValues`; the purge round runs every minute;
     `leyyo.entity.no-transactions` is still raised for a store without transactions.
@@ -974,42 +970,22 @@ attached like a data source, several by name; queue and entity move onto it, ent
 
 #### hook (`workspaces/hook`)
 
-- [record-39][low] Open what is attached after a host's bootstrap hook in the remaining places (built
-  2026-12-23 for every data source host: the ten of the first round and bucket, columnar, email,
-  graphdb, legacy, llm, payment, scanner, sms, timeseries, vector and widecolumn, all on
-  `createAttachWatch` of `@leyyo/core`; the provider areas, the Kysely and knex layers and the
-  migrate hosts warn `leyyo.<area>.migrate.late-source`):
-  - The file hooks are opened as attached since 2026-12-24 (fakes and memory stores only):
-    `fileHooks` (`FileHookHost.startLate`) and the chunked uploaders with their chunk store and
-    sweep (`ChunkedUploadHost.startLate`); `DirectUploadHost` opens nothing. Left there: a call in
-    the same turn as the late attach of an uploader does not wait for the opening; a
-    `@ChunkedUpload` / `@DirectUpload` class loaded while the application runs gets no start
-    check.
-  - The warning of a late source had a key core refuses (`late-source`, only dot case is taken), so
-    it was lost; in entity the first write of a late repository even failed: `late.source` since
-    2026-12-24 in all nine repositories. Since 2026-12-24 `leyyo/developer-warning-key` catches such a key while it is
-    written, in every repository but graphql-mono (the user's edit) and nest-vs-leyyo-mono.
-  - Opened as it is attached since
-    2026-12-23 (fakes and memory stores only): lock (`LockHost.startLate`), protect-sql
-    (`SqlKeyStoreHost.prepareLate`), delayed (a `main` attached after a start that found nothing),
-    the flow engine's run store (`FlowEngineHost.openLate`); outbox did so already and now makes
-    the table of a late outbox where the schema on start says so. Closed 2026-12-24 (fakes and
-    memory stores only): delayed states its drain budget for every runner, early or late, starts
-    the runner of the memory `main` a first use makes after the start, and forgets a start that
-    found nothing at the drain; a flow call made while a late run store opens waits for it. Left:
-    protect-entity was not looked at; `@DelayedJob` classes loaded after the start are unknown to
-    the runner's container; a flow call that waited for a late opening that failed goes on
-    unopened (the engine opens no store itself); the records stores of delayed and flow were not
-    run with a late attach.
+- [record-39][low] Open what is attached after a host's bootstrap hook, what is left (built
+  2026-12-23 and 2026-12-24 for every data source host, the file hooks and uploaders, lock,
+  protect-sql, protect-entity, delayed and the flow engine, on `createAttachWatch` of
+  `@leyyo/core`):
+  - `leyyo/developer-warning-key` is not on in graphql-mono (the user's edit) and
+    nest-vs-leyyo-mono.
   - entity-mono's schema host makes a late pass at ready and verify and warns
     `leyyo.entity.schema.late.source` for what comes while the application runs (built 2026-12-23,
     on SQLite only); in a schema task a late store still stops `applyEarly`; not verified with the
     late open of `@leyyo/record` 0.1.18 (entity-mono's lock holds 0.1.8).
-  - The migrate hosts of columnar, graphdb, timeseries, vector and widecolumn have the late pass of
-    sql, document and search since 2026-12-24 (`createStartRuns` of `@leyyo/migrate` 2.0.31; memory
-    drivers only). sql and document still have a copy of it each (`start-runs.ts`); move them when
-    they are touched; search first needs it to know optional engines that are down.
-  - The twelve hosts of the second round ran on fake and memory drivers only.
+  - sql and document still have a copy each of `createStartRuns` of `@leyyo/migrate`
+    (`start-runs.ts`); move them when they are touched; search first needs it to know optional
+    engines that are down. The late pass of the migrate hosts of columnar, graphdb, timeseries,
+    vector and widecolumn ran on memory drivers only.
+  - The twelve hosts of the second round, the file hooks and uploaders, lock and protect-sql ran on
+    fake and memory drivers only.
   - Known limit, kept on purpose: a source attached while the application runs gets no decorated
     classes (`@Listener`, `@Producer`, subscribers, workers).
 - [record-60][low] Follow-ups of the paging work, what is left (built 2026-12-23, by proposal: the
@@ -1331,12 +1307,8 @@ at startup, also written to `.TODO.md` on a developer machine.
   `docs/real-runs.json` when `LEYYO_REAL_RUNS=1`):
   - Recording runs are done in 35 repos against the catalog's containers (2026-12-23); the suites
     that need LocalStack, a Service Bus emulator, Temporal or an account are unrun.
-  - entity-mono's base tests record through `useStoreRun()` (2026-12-24: PostgreSQL, MySQL,
-    MongoDB, Firestore emulator, DynamoDB Local); recording runs on Couchbase, SQL Server, Oracle
-    and Cosmos DB are left.
-  - Targets still loose: `@leyyo/record-cosmos` and `@leyyo/vector-mongo` record `emulator` also
-    when the keys point at an account (their siblings in document, search and columnar read the
-    address since 2026-12-24); images on `latest` carry no version (the catalog pins none); Mercado
+  - entity-mono's base tests are recorded on all ten stores (2026-12-24).
+  - Targets still loose: images on `latest` carry no version (the catalog pins none); Mercado
     Pago's test cannot tell a test user's token from a real one.
 
 ### sms
