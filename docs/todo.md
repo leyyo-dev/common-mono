@@ -855,7 +855,13 @@ The work is led by the comparison session; the code they change is in server-mon
 From the vs-nestjs list of 2026-12-24: every case where NestJS is ahead, on a feature Leyyo supports, that is not one of the deliberate trade-offs (`/trade-offs/` of the site) and not by design (trash, restore and history are attached by the product). R:n is a Scoreboard line of nest-vs-leyyo-mono's root README; W:topic:n is a line of `workspaces/<topic>/README.md`. Cases already covered by server-532, server-533, server-562, common-1892, common-1893 and nvl-1012 are not repeated.
 
 - [nvl-1014][per] cycles: When the generated `types.json` is missing, the build passes and the app starts, then answers 500 to every request; only a dev machine gets a warning (R:104). NestJS fails at the start. Fail the start instead.
+  - 2026-12-24, decided (the user left it to the session's proposal): outside `development` and
+    `test` an application with `@Injectable` classes and no `types.json` fails its start with
+    `leyyo.core.di.records.missing` (a build without `leyyo gen` is a broken build); on a developer
+    machine it stays a warning.
 - [nvl-1015][per] mistakes: A decorator on the wrong target stops only at import, with its source line since core 2.0.202. NestJS reports it at compile time (TS1238, file and line) (R:109). Type standard decorators by their context so tsc refuses them.
+  - 2026-12-24, decided by the user: type the standard decorators by their context, so tsc refuses
+    a decorator on a wrong target.
 - [nvl-1016][per] mistakes: Five mistakes at once: Leyyo reports one per start and runs at the 4th start; NestJS reports 3 in the first start and runs at the 3rd (R:115-116). Collect every start error and report them in one run.
   - 2026-12-24, cut in `@leyyo/core` 2.0.287 (common-t2132): a start whose config fails names
     every `@Inject` accessor without a provider too, so the sample's starts go 1, 3, 1 -> 1, 4: it
@@ -863,6 +869,10 @@ From the vs-nestjs list of 2026-12-24: every case where NestJS is ahead, on a fe
     the conflict of a decorator is still thrown at the import (its source line comes with it),
     so it is a start of its own; measure nvl-t123 and nvl-t124 again after the soak.
 - [nvl-1017][per] input: A field added later without a rule is open (200); CASL refuses a new `creditCents` until it is allowed (403) (R:118). Offer deny by default for fields without a rule.
+  - 2026-12-24, decided (the session's proposal): the default stays open; a class or the
+    application may turn its fields without a rule to deny (`@FieldAccess({ default: 'deny' })`, a
+    setting of the field access). Deny for every class by default would refuse the fields of every
+    DTO that has no rules at all.
 - [nvl-1018][per] input: 100,000 keys on the default limits: Leyyo answers 422 after 67.5 ms and blocks the event loop meanwhile (1 MiB limit); NestJS answers 413 in 2.0 ms (100 KB limit) (R:123). Fix the default limit and the cost of a wide body.
   - 2026-12-24, cut in `@leyyo/server` 2.0.148 (server-t718 to t721, leyyo/server-mono
     `docs/design.md`): a route tells the most root keys of a JSON body before it surely refuses it
@@ -908,6 +918,10 @@ From the vs-nestjs list of 2026-12-24: every case where NestJS is ahead, on a fe
     leyyo/entity-mono already filters there; the comparison could add that row), and measuring
     nvl-t388 to nvl-t400 again once the lock of nest-vs-leyyo-mono moves past the soak.
 - [nvl-1032][per] roles: `@HasRole('admn')` starts and refuses everyone, with no log line; NestJS's enum makes it a compile error (R:255). `getAllAndOverride` lets a method replace its class's role, while Leyyo only adds rules. NestJS warns at the start about a job it cannot register (R:2761).
+  - 2026-12-24, decided by the user and done in `@leyyo/security` 2.0.51 (security-t290, t291): the
+    role and group names are declared in `SecurityNames` (declaration merging) and a misspelt one
+    does not compile. Left: a method that replaces the role of its class (`getAllAndOverride`),
+    the warning about a job that cannot be registered, measuring nvl-t411 after the soak.
 - [nvl-1033][per] texts: A text that is no error has no fallback and answers `Content-Language: de`, against English, unless `@leyyo/i18n-locale` is added (R:273). There are no plurals (R:274). The sample takes 16 files and 220 lines against 8 and 145 (R:275). A missing text or key is silent; NestJS writes a WARN line (R:277). Text keys are not typed and give no compile error (R:278).
   - 2026-12-24, cut in `@leyyo/common-i18n` 2.0.60 (common-t2133): an error told in another
     language than the call's is warned about once per text and language, as `texts.show` does. An
@@ -915,8 +929,13 @@ From the vs-nestjs list of 2026-12-24: every case where NestJS is ahead, on a fe
     where NestJS answers the raw key. Left: the fallback of a text that is no error, plurals, the
     lines of the sample, typed keys.
 - [nvl-1034][per] config: `.env` is left to a Node.js flag, and the message names ".env" although the file is not read (R:284). `config.get` is refused at import (R:286). The sample takes 27 lines against 15 and 18, and 150 against 93–142 (R:288). Joi's messages are plainer: "is required" against "Expected leyyo.core.PlainText at $.supplierUrl, got undefined" (R:2770). An empty value takes the default silently, where Joi refuses it (R:2771).
+  - 2026-12-24, decided by the user: an empty value takes the default, as now. Left: the plainer
+    messages and the `.env` wording.
 - [nvl-1035][per] options: A NestJS app passes code values to `forRoot` (a function, an object of another package); Leyyo needs a provider through `attach` (W:options/suite:80).
 - [nvl-1036][per] testing: A test token takes 8 lines against 3 (R:298). There is no documented way to test a role without a token; NestJS has `overrideGuard` (R:299). The runner config takes 25 lines against 7 (R:300). A missing or a fourth dependency runs the real one, where the NestJS test fails loudly and names the class (R:2777-2778).
+  - 2026-12-24, decided (the session's proposal): a test container that fails loudly and names the
+    class for a dependency the test did not give, opt-in (`strict`), so the tests that rely on the
+    real classes keep running.
 - [nvl-1037][per] trace: A 503 tells the caller `Service unavailable`; NestJS passes the application's message (R:314). nestjs-pino logs the method, URL, query, headers and address on every line (R:2789). The sample takes 198 lines against 161 (R:317).
 - [nvl-1038][per] first-endpoint: The generated `GET /bikes` answers 500 until 2 lines are written (R:323). The built route needs `@Public()` and its import (R:324). `npm install` is a step of its own (R:326).
 - [nvl-1039][per] ide: The references of a nested DTO find 3 of 5 (R:337). Renaming it is not followed and the start is refused; since cli-ts of 2026-12-24 the editor underlines it (R:340). Renaming a path parameter gives a warning and the route answers 500 (R:341). `import type` is not underlined (R:343). A wrong target is caught in the editor only for `@Inject`, against 5 of 6 (R:345).
@@ -945,10 +964,16 @@ From the vs-nestjs list of 2026-12-24: every case where NestJS is ahead, on a fe
 - [nvl-1049][per] context: A timeout planned by the call has no caller (R:477). The language stops at service A unless `SERVER_IS_BAGGAGE_TRUSTED` and `PROPAGATION_TRUSTED_KINDS` are set (R:478). Saying why the scheduler may keep runs in memory takes four lines (R:2855).
 - [nvl-1050][per] metrics: Made-up requests are counted in one series per method and status; NestJS counts none (R:489). The built-in metric names are fixed, where NestJS uses the team's own (R:2859-2860).
 - [nvl-1051][per] logs: The access line is off by default, so there is no status field and no line for a 201 or a 422 (R:494). Causes are one JSON text, not nested keyword fields (R:496).
+  - 2026-12-24, decided (the session's proposal): the access line is on in `development` and `test`
+    and stays off elsewhere by default, where a platform's proxy or gateway already logs requests.
 - [nvl-1052][per] upload: Text declared as `image/png` is taken unless `@leyyo/file-probe` is imported; make that the default or document it (R:510). Below 1000 parts there are no count limits (R:511). NestJS keeps the connection of a client slower than 5 s (R:2865).
+  - 2026-12-24, decided (the session's proposal): the start warns when an upload route declares
+    media types and `@leyyo/file-probe` is not loaded; the probe itself stays an import.
 - [nvl-1053][per] lazy-curve: Twenty first calls on the eager rows take 61 ms against 38 (R:521-528). On the eager row, the first payouts run takes 1.8 ms against 0.0 and the first daily report 4.5 against 3.7. The worker's first runs take 15.1 against 12.3, 26.5 against 24.4 and 26.1 against 24.5 ms. RSS after a day on units is 166 MB against 150, and after a week on the worker rows 258 MB against 240 and 242.
 - [nvl-1054][per] cold-start: Bundling gains only 28–53 ms, against 56–79 (R:540). `dist/` is 2.0 MB against 0.5 (R:541). A resource takes 150 lines against 94, and 200 routes 6,089 against 3,928 (R:535). A missing banner fails at the first request; NestJS fails at its start (R:2869). The cost per route, the RSS and the heap are server-533.
 - [nvl-1055][per] first-minute: A bundle without `keepNames` answers 500 on every area of the lazy rows, with a message that does not name the cause (R:553). The sample takes 659, 660 and 722 lines against 514 and 614 (R:554). The first call of an area on the eager row takes 8.5–12.1 ms against 1.6–3.0, and on one vCPU 4.5–17.1 against 1.2–3.9 (R:557, R:570); `SERVER_SHOULD_WARM_UP=true` makes it equal, but it is off by default. From a bundle, the first call on the lazy rows takes 17.1 ms against 14.0 (R:560), and answering at 1 s on bundled `@Lazy()` 227 ms against 217 (R:561). Bundling makes `@Lazy()` wake 32–44 ms later (R:562, R:571). The RSS and the p99 are server-562.
+  - 2026-12-24, decided (the session's proposal): `SERVER_SHOULD_WARM_UP` is on by default outside
+    `development` and `test`, off on a developer machine, where a fast start matters more.
 - [nvl-1056][per] large-upload: A chunk costs 574–643 ms of CPU against 325–386. 500 MB and 1000 MB take 2.6 s and 5.4 s against 474 and 923 ms, CPU 4.8 s and 10.0 s against 0.9 and 1.9, peak RSS 433 and 488 MiB against 334 and 370. `@leyyo/server` holds a chunk whole (R:589).
 - [nvl-1057][per] watch-loop: A type error is served with no word, and after a syntax error nothing answers until the next save (R:599-603). An edit takes 7, 15 and 3 lines against 4, 10 and 2. From save to the first answer takes 920–938 ms against 537–588, of which `leyyo gen` is 351–477 ms.
 - [nvl-1058][per] hung-downstream: The sample takes 199 lines in 13 files against 126 in 9 (R:607). A refused call writes an error line with a stack, 2093 bytes a call, where NestJS writes nothing. With a time limit, the highest memory is 234.2 MiB against 186.8, and 148–150 against 127–130 before the load (R:607-610).
