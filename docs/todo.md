@@ -268,8 +268,6 @@ See `docs/security-review-2026-11.md`.
   - To confirm (by proposal): the skip trusts that the DTO's rules (`@Input`) and the JSON Schema of
     the same DTO agree; a rule only the schema has no longer stops a `@Publish` payload at the
     publisher (a consumer with `shouldValidate` still refuses it).
-  - Run `leyyo-build lists` (cli-mono, 2026-12-24; broker-mono is done) in the 14 other repositories
-    with a `lists:start` block, then add `--check` to each repository's `check`.
   - Not tested: the isolated-worker path of the skip (a relayed `@Publish` is still checked by the
     registry; by code reading only).
 
@@ -517,8 +515,7 @@ Postponed on 2026-11-01 while designing (see `design.md`).
     never live to the end of the job (in memory today, by proposal: nothing is kept without a
     reader, `prd.11`).
   - Not run on a real edge runtime: the resume of `encryptStored` and `reindex`
-    (`BulkOptions.progress`); `reindex` resumed on PostgreSQL, MongoDB, DynamoDB, Couchbase and Cosmos DB 2026-12-24 (entity-t1101),
-    `encryptStored` on the memory store only.
+    (`BulkOptions.progress`); both resumed on real stores 2026-12-24 (entity-t1101, entity-t1103).
 
 #### Later
 
@@ -725,8 +722,8 @@ maxDepth, where })`, `hasPath(from, to, { types, maxDepth })`, `ancestors` / `de
     still races with `migrationsTransactionMode` `each` or `none` and on the server databases (read
     in its source, not run); the two copies were not measured on Linux.
   - The base tests ran on every store 2026-12-24 (Couchbase, SQL Server, Oracle and Cosmos DB the
-    first time; lookups are read by key since, entity-t1100). Not run: CouchDB (no opener in
-    `stores.ts`), ClickHouse (entity-t431).
+    first time; lookups are read by key since, entity-t1100). CouchDB has no transactions and is refused
+    by design; ClickHouse is a replica and ran its own suite 2026-12-24.
   - To confirm (by proposal): an outbox relay alone declares no reader; delete events carry only
     the `@InHistory` fields for a reader with `hasValues`; the purge round runs every minute;
     `leyyo.entity.no-transactions` is still raised for a store without transactions.
@@ -746,9 +743,8 @@ maxDepth, where })`, `hasPath(from, to, { types, maxDepth })`, `ancestors` / `de
     whether `CallerIpConfig` (caller-mono), `PropagationConfig` and `LogConfig` (core) get a
     `path` and `@ConfigKey`; without them no file fills `CALLER_IP_TRUSTED_PROXIES`,
     `PROPAGATION_MAX_BYTES` or `LOG_LEVELS_CALL` by section path.
-  - Not tested: a late hub with the real socket libraries and lazy controllers; a late hook that
-    is only a connection's own; a declared writer evicted from a bounded cache; the endpoint
-    sources on real brokers.
+  - Not run: the endpoint source of broker on AWS, Azure and Redpanda (broker-t569 runs there with
+    their keys).
 
 ### http
 
