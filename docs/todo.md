@@ -711,8 +711,12 @@ maxDepth, where })`, `hasPath(from, to, { types, maxDepth })`, `ancestors` / `de
     themselves instead of `vitestConditions.of` of `@leyyo/test`, which adds `module-sync` since
     2026-12-24 (without it a test can load two copies of a package, seen with `graphql` 17): move
     them to the kit, graphql-mono and cli-mono first; entity-mono then drops its own lines.
-  - `@leyyo/sql-sqlite` leaves SQLite's busy timeout at 0, so several processes on one file fail
-    with "database is locked" (0 errors in 300 rounds with 10 s): a default in sql-mono.
+  - SQLite with several processes on one file (`@leyyo/sql-sqlite` waits 5 s for a lock since
+    2026-12-24, `busyTimeoutMs`, by proposal; the wait blocks the event loop): a second process
+    that migrates at the same time still fails at once, since the migrate transaction reads
+    before it takes the lock (create the history outside the transaction, take the lock first);
+    a write after a read in a plain `BEGIN` fails at once too (an immediate transaction as an
+    option); two connections of one process to one file wait for each other until the timeout.
   - Couchbase: a lookup right after a write reads "not found" (relations tests, worker t646) and
     `stores.ts` races `CREATE PRIMARY INDEX`; Oracle: entity-t720 returns no rows. Not run: Cosmos
     DB, CouchDB (no opener in `stores.ts`), ClickHouse (entity-t431).
@@ -978,11 +982,12 @@ attached like a data source, several by name; queue and entity move onto it, ent
     the same turn as the late attach of an uploader does not wait for the opening; a
     `@ChunkedUpload` / `@DirectUpload` class loaded while the application runs gets no start
     check.
-  - Defect (found 2026-12-24): the warning of a late source throws `leyyo.core.warning.invalid-key`
-    instead of being logged, because core takes only dot-case warning keys and `late-source` is
-    kebab: rename `leyyo.<area>.<...>.late-source` in columnar, document, entity (schema), graphdb,
-    search, sql, timeseries, vector and widecolumn, with a test in each that logs it for real (the
-    present ones only look at a spy).
+  - The warning of a late source had a key core refuses (`late-source`, only dot case is taken), so
+    it was lost: `late.source` since 2026-12-24 in columnar, graphdb, search, sql, timeseries,
+    vector and widecolumn; document and entity follow. So that it is caught in every repository:
+    turn on `leyyo/developer-warning-key` of `@leyyo/cli-eslint` in the 45 `eslint.config.ts`
+    files that have only `leyyo/decorator-own-line` (the wrappers with a variable key in
+    graphql-mono and grpc-mono need a disable with its reason).
   - Opened as it is attached since
     2026-12-23 (fakes and memory stores only): lock (`LockHost.startLate`), protect-sql
     (`SqlKeyStoreHost.prepareLate`), delayed (a `main` attached after a start that found nothing),
