@@ -91,7 +91,7 @@ export function setFqn(target: Target, fqn: string): void {
     throw new DeveloperError('leyyo.core.fqn.duplicated', `FQN "${fqn}" is already used`, {
       fqn,
       hint: 'An FQN finds one target; two targets with it are two names that clash, or two copies of one package.',
-      fix: `Rename one of the two targets that use "${fqn}" (a copied @Fqn is the usual cause), or load one copy of the package (npm ls; overrides in package.json).`,
+      fix: `Rename one of the two targets that use "${fqn}" (a copied @Fqn is the usual cause; for two classes of one name in two folders with @Fqn(FQN), write FQN.sub('<area>') on one), or load one copy of the package (npm ls; overrides in package.json).`,
     });
   }
   fqnOf.set(target, fqn);

@@ -131,6 +131,7 @@ interface Section {
  */
 export function emitConfigWarning(warning: ConfigWarning): void {
   developerWarnings.warn(
+    // eslint-disable-next-line leyyo/developer-warning-key -- forwarded; each ConfigWarning of load writes it as a literal
     warning.key,
     warning.message,
     warning.params,

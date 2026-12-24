@@ -152,6 +152,7 @@ describe('developer warnings', () => {
   test('[common-t400] a key that is not dot case is a developer error', () => {
     for (const key of ['warning.test.too-wide', 'Warning.test', 'warning', 'warning..test']) {
       assert.throws(
+        // eslint-disable-next-line leyyo/developer-warning-key -- the keys that must be refused
         () => new DeveloperWarning(key),
         testMatch.error({ name: 'DeveloperError', code: 'leyyo.core.warning.invalid-key' }),
       );
@@ -227,6 +228,7 @@ describe('@Suppress', () => {
   test('[common-t406] a key of a developer error and an empty reason fail at decoration', () => {
     assert.throws(
       () => {
+        // eslint-disable-next-line leyyo/developer-warning-key -- the key that must be refused
         @Suppress('leyyo.core.dto.no-type', 'not a warning')
         class Wrong {}
         return Wrong;

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.278 (2026-12-24)
+
+eslint: the key of a developer warning is checked while writing (leyyo/developer-warning-key)
+
 ## 2.0.277 (2026-12-24)
 
 an opener never drops a rule that secures its route by itself: @Public on a method keeps the class's @Signed
