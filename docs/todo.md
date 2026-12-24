@@ -684,8 +684,10 @@ maxDepth, where })`, `hasPath(from, to, { types, maxDepth })`, `ancestors` / `de
     lease or `native`; outside WAL a commit still freezes for the timeout behind a reader of the same
     process; a second copy of SQLite is not seen when the application opens the library itself, with
     `ATTACH`, a hard link or in another worker thread; TypeORM's `migrationsRun` in several processes
-    still races with `migrationsTransactionMode` `each` or `none` and on the server databases (read
-    in its source, not run); the two copies were not measured on Linux.
+    still races on SQLite with `migrationsTransactionMode` `each` or `none`, and on Oracle, whose locks
+    need a grant (PostgreSQL, MySQL and SQL Server take a lock of the database since 2026-12-24,
+    orm-t257 to orm-t259; by proposal, to confirm: a process waits for it 10 minutes at most); the
+    two copies were not measured on Linux.
   - The base tests ran on every store 2026-12-24 (Couchbase, SQL Server, Oracle and Cosmos DB the
     first time; lookups are read by key since, entity-t1100). CouchDB has no transactions and is refused
     by design; ClickHouse is a replica and ran its own suite 2026-12-24.
