@@ -859,6 +859,10 @@ From the vs-nestjs list of 2026-12-24: every case where NestJS is ahead, on a fe
     `test` an application with `@Injectable` classes and no `types.json` fails its start with
     `leyyo.core.di.records.missing` (a build without `leyyo gen` is a broken build); on a developer
     machine it stays a warning.
+  - 2026-12-24, done in `@leyyo/core` 2.0.289 (common-t2134), narrower than the proposal above:
+    outside `development` and `test` the start writes one `error` line instead of failing, since a
+    platform that keeps no assets on a file system (an edge bundle) would never start. Left:
+    measure nvl-t101 after the soak.
 - [nvl-1015][per] mistakes: A decorator on the wrong target stops only at import, with its source line since core 2.0.202. NestJS reports it at compile time (TS1238, file and line) (R:109). Type standard decorators by their context so tsc refuses them.
   - 2026-12-24, decided by the user: type the standard decorators by their context, so tsc refuses
     a decorator on a wrong target.
@@ -966,14 +970,22 @@ From the vs-nestjs list of 2026-12-24: every case where NestJS is ahead, on a fe
 - [nvl-1051][per] logs: The access line is off by default, so there is no status field and no line for a 201 or a 422 (R:494). Causes are one JSON text, not nested keyword fields (R:496).
   - 2026-12-24, decided (the session's proposal): the access line is on in `development` and `test`
     and stays off elsewhere by default, where a platform's proxy or gateway already logs requests.
+  - 2026-12-24, done in `@leyyo/server` 2.0.151 (server-t725), narrower than the proposal above: on
+    in `development` only; `test` stays off, since Vitest sets `NODE_ENV=test` and the logs of every
+    repository's tests would change. Left: the causes as nested fields.
 - [nvl-1052][per] upload: Text declared as `image/png` is taken unless `@leyyo/file-probe` is imported; make that the default or document it (R:510). Below 1000 parts there are no count limits (R:511). NestJS keeps the connection of a client slower than 5 s (R:2865).
   - 2026-12-24, decided (the session's proposal): the start warns when an upload route declares
     media types and `@leyyo/file-probe` is not loaded; the probe itself stays an import.
+  - 2026-12-24: the warning was there already: a route whose upload fields have `types` is warned
+    of at mount without `@leyyo/file-probe` (`leyyo.http.upload.content.unchecked`, server-t552).
+    Left: the count limits below 1000 parts, the slow client.
 - [nvl-1053][per] lazy-curve: Twenty first calls on the eager rows take 61 ms against 38 (R:521-528). On the eager row, the first payouts run takes 1.8 ms against 0.0 and the first daily report 4.5 against 3.7. The worker's first runs take 15.1 against 12.3, 26.5 against 24.4 and 26.1 against 24.5 ms. RSS after a day on units is 166 MB against 150, and after a week on the worker rows 258 MB against 240 and 242.
 - [nvl-1054][per] cold-start: Bundling gains only 28–53 ms, against 56–79 (R:540). `dist/` is 2.0 MB against 0.5 (R:541). A resource takes 150 lines against 94, and 200 routes 6,089 against 3,928 (R:535). A missing banner fails at the first request; NestJS fails at its start (R:2869). The cost per route, the RSS and the heap are server-533.
 - [nvl-1055][per] first-minute: A bundle without `keepNames` answers 500 on every area of the lazy rows, with a message that does not name the cause (R:553). The sample takes 659, 660 and 722 lines against 514 and 614 (R:554). The first call of an area on the eager row takes 8.5–12.1 ms against 1.6–3.0, and on one vCPU 4.5–17.1 against 1.2–3.9 (R:557, R:570); `SERVER_SHOULD_WARM_UP=true` makes it equal, but it is off by default. From a bundle, the first call on the lazy rows takes 17.1 ms against 14.0 (R:560), and answering at 1 s on bundled `@Lazy()` 227 ms against 217 (R:561). Bundling makes `@Lazy()` wake 32–44 ms later (R:562, R:571). The RSS and the p99 are server-562.
   - 2026-12-24, decided (the session's proposal): `SERVER_SHOULD_WARM_UP` is on by default outside
     `development` and `test`, off on a developer machine, where a fast start matters more.
+  - 2026-12-24, done in `@leyyo/server` 2.0.150 (server-t724). Left: the bundle without
+    `keepNames` and its message, the lines, measuring the first calls again after the soak.
 - [nvl-1056][per] large-upload: A chunk costs 574–643 ms of CPU against 325–386. 500 MB and 1000 MB take 2.6 s and 5.4 s against 474 and 923 ms, CPU 4.8 s and 10.0 s against 0.9 and 1.9, peak RSS 433 and 488 MiB against 334 and 370. `@leyyo/server` holds a chunk whole (R:589).
 - [nvl-1057][per] watch-loop: A type error is served with no word, and after a syntax error nothing answers until the next save (R:599-603). An edit takes 7, 15 and 3 lines against 4, 10 and 2. From save to the first answer takes 920–938 ms against 537–588, of which `leyyo gen` is 351–477 ms.
 - [nvl-1058][per] hung-downstream: The sample takes 199 lines in 13 files against 126 in 9 (R:607). A refused call writes an error line with a stack, 2093 bytes a call, where NestJS writes nothing. With a time limit, the highest memory is 234.2 MiB against 186.8, and 148–150 against 127–130 before the load (R:607-610).
