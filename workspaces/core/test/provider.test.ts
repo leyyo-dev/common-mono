@@ -448,3 +448,70 @@ describe('only the application attaches', () => {
     );
   });
 });
+
+/** A queue a test attaches in place of the application's own. */
+class StandInQueueProvider extends TestQueueProvider {
+  readonly native = undefined;
+
+  static create(name?: string): ProviderSetup<StandInQueueProvider> {
+    return new ProviderSetup(name, (_o, n) => new StandInQueueProvider(n));
+  }
+
+  protected constructor(name?: string) {
+    super('stand-in', name);
+  }
+
+  override isStandIn(): boolean {
+    return true;
+  }
+}
+
+/** A cache a test attaches in place of the application's cache of one name. */
+class StandInCacheProvider extends TestCacheProvider {
+  readonly native = new Map<string, unknown>();
+
+  static create(name?: string): ProviderSetup<StandInCacheProvider> {
+    return new ProviderSetup(name, (_o, n) => new StandInCacheProvider(n));
+  }
+
+  protected constructor(name?: string) {
+    super('stand-in', name);
+  }
+
+  override isStandIn(): boolean {
+    return true;
+  }
+}
+
+describe('a stand-in of a test (nvl-1036)', () => {
+  afterEach(() => {
+    clearTestAreas();
+  });
+
+  test("[common-t2141] a stand-in attached first makes the application's attach of its own provider attach nothing and return the stand-in", () => {
+    MemoryCacheProvider.create().attach();
+    const standIn = StandInQueueProvider.create().attach();
+    assert.equal(FakeQueueProvider.create().attach(), standIn);
+    assert.equal(provider.get(TestQueueProvider), standIn);
+    // Without isStandIn the second provider is refused, as before.
+    clearTestAreas();
+    MemoryCacheProvider.create().attach();
+    FakeQueueProvider.create().attach();
+    assert.throws(
+      () => FakeQueueProvider.create().attach(),
+      testMatch.error({ code: 'leyyo.core.provider.already-defined' }),
+    );
+  });
+
+  test('[common-t2142] in an area of several the stand-in replaces only the provider of its name', () => {
+    // Without a name a provider is named after its technology, so the names are given.
+    const main = StandInCacheProvider.create('main').attach();
+    assert.equal(MemoryCacheProvider.create('main').attach(), main);
+    const other = MemoryCacheProvider.create('other').attach();
+    assert.ok(other instanceof MemoryCacheProvider);
+    testMatch.same(
+      [provider.get(TestCacheProvider, 'main'), provider.get(TestCacheProvider, 'other')],
+      [main, other],
+    );
+  });
+});

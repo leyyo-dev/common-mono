@@ -43,11 +43,19 @@ export class ProviderSetup<P extends Provider, O extends object = object> {
    * @throws {DeveloperError} `leyyo.core.pool.attach-in-construction` and
    * `leyyo.core.pool.attach-from-package` (`attachGuard`), `leyyo.core.provider.attached` for a second call, the checks of the
    * area (`provider.$leyyo.attach`) and `leyyo.core.provider.missing-options` when the provider needs an
-   * option that was not given.
+   * option that was not given. When a test attached a stand-in of the area first
+   * (`Provider.isStandIn`), nothing is attached and the stand-in is returned.
    */
   attach(): P {
     attachGuard.check({ kind: 'provider', name: this._name ?? 'main', owner: '@leyyo/core' });
     const created = this._build();
+    // A test attached a stand-in first (`Provider.isStandIn`): the application's own provider is
+    // made but not attached, and the stand-in is returned; typed as `P`, it has the methods of the
+    // area's class only.
+    const standIn = provider.$leyyo.standInFor(created);
+    if (standIn !== undefined) {
+      return standIn as P;
+    }
     provider.$leyyo.attach(created);
     return created;
   }

@@ -48,6 +48,17 @@ export abstract class Provider<N = unknown> {
     return this.create(name);
   }
 
+  /**
+   * Whether a test attached this provider in place of the application's own (nvl-1036), as
+   * `overrideProvider` of NestJS replaces one: a later `.attach()` of another provider of the area
+   * (of the same name, in an area of several) attaches nothing and returns this one. `false` by
+   * default; a test double overrides it (`TestSecurityProvider` with `isStandIn`) and refuses to
+   * be made outside tests.
+   */
+  isStandIn(): boolean {
+    return false;
+  }
+
   /** `tech`, or `tech:name` when the name differs: `postgres:replica`. */
   get label(): string {
     return this.name === this.tech ? this.tech : `${this.tech}:${this.name}`;

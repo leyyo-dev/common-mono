@@ -62,6 +62,11 @@ export interface ProviderPoolLeyyo {
   track(setup: object): void;
   /** Forgets a setup once it created its provider. */
   untrack(setup: object): void;
+  /**
+   * The provider a test attached in place of `value` (`Provider.isStandIn`): the one of its area,
+   * of the same name in an area of several; `undefined` when there is none.
+   */
+  standInFor(value: Provider): Provider | undefined;
 }
 
 /**
@@ -87,6 +92,7 @@ export class ProviderPool {
       untrack: (setup) => {
         this._untrack(setup);
       },
+      standInFor: (value) => this._standInFor(value),
     };
     return this._view;
   }
@@ -137,6 +143,16 @@ export class ProviderPool {
    * `leyyo.core.provider.already-defined`, `leyyo.core.provider.duplicate-name`.
    * @internal
    */
+  private _standInFor(value: Provider): Provider | undefined {
+    const spec = this._specOf(value);
+    const current = this._slots.get(spec.area) ?? [];
+    const slot =
+      spec.multiple === true ? current.find((s) => s.provider.name === value.name) : current[0];
+    return slot?.provider.isStandIn() === true && slot.provider !== value
+      ? slot.provider
+      : undefined;
+  }
+
   private _attach(value: Provider): void {
     const spec = this._specOf(value);
     if (!(value instanceof spec.base)) {
