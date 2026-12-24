@@ -244,6 +244,7 @@ See `docs/security-review-2026-11.md`.
   Checked on 2026-12-24 on a copy outside the repository, with the change: `npm run check`, the
   build and `test:dist` pass (220 tests), on its installed `@leyyo/core` 2.0.189 and `@leyyo/test`
   2.0.37; left: the same on the current ones.
+  - With it: turn on the lint rule `leyyo/developer-warning-key` there (left over from record-39).
 
 ### app
 
@@ -974,23 +975,6 @@ attached like a data source, several by name; queue and entity move onto it, ent
 ### playbook
 
 #### hook (`workspaces/hook`)
-
-- [record-39][low] Open what is attached after a host's bootstrap hook, what is left (built
-  2026-12-23 and 2026-12-24 for every data source host, the file hooks and uploaders, lock,
-  protect-sql, protect-entity, delayed and the flow engine, on `createAttachWatch` of
-  `@leyyo/core`):
-  - `leyyo/developer-warning-key` is not on in graphql-mono (the user's edit) and
-    nest-vs-leyyo-mono.
-  - entity-mono's schema host opens and makes late stores at ready and verify, and in a schema task
-    (entity-t1102, 2026-12-24); run on SQLite only.
-  - An optional source that is down at start ran on real servers 2026-12-24 (Neo4j, pgvector,
-    TimescaleDB, ScyllaDB, ClickHouse, MongoDB behind a gate that opened later): the start went on
-    and its migrations and seeds ran 0.6-1.1 s after the server came back. The late pass of columnar,
-    graphdb, timeseries, vector and widecolumn ran on memory drivers only.
-  - The twelve hosts of the second round, the file hooks and uploaders, lock and protect-sql ran on
-    fake and memory drivers only.
-  - Known limit, kept on purpose: a source attached while the application runs gets no decorated
-    classes (`@Listener`, `@Producer`, subscribers, workers).
 
 #### With the modules of later areas, at the end of the leyyo work (user, 2026-11-20)
 
