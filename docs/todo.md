@@ -880,11 +880,15 @@ From the vs-nestjs list of 2026-12-24: every case where NestJS is ahead, on a fe
     (`@leyyo/file-upload` 0.1.7), leyyo/entity-mono (`@leyyo/entity` 2.0.145), leyyo/cqrs-mono
     (`@leyyo/cqrs` 2.0.19), leyyo/doc-mono (`@leyyo/doc` 2.0.54); every other repository compiled
     against it unchanged (checked against the declarations before the publish).
-  - Left: TypeScript infers no type argument once one is given, so a definition with an explicit
-    option type (`registry.define<Options>({ targets: ['method'] })`, about 140 in the other
-    repositories) still takes every target until it names its targets
-    (`registry.define<Options, 'method'>`); a sweep repository by repository, each wrapper typed
-    with its targets. Measure nvl-t109 again after the soak.
+  - 2026-12-24, the sweep is done: every definition with an explicit option type names its
+    targets in security, orm, graphql, util, sql, server, payment, http, entity, doc, sms,
+    widecolumn, websocket, vector, timeseries, search, scanner, llm, legacy, graphdb, email, grpc,
+    app, columnar and bucket (each published, its lock on core 2.0.292 or later); the
+    `RecordCollection.define<...>` calls of record, caller, webhook, lock and broker define no
+    decorator.
+  - Left: the context `onDecorate` gets is still the wide `DecoratorContext` with a K given, so a
+    `context.kind === 'method'` check stays (app-mono's local events); narrow it by K in the
+    registry. Measure nvl-t109 again after the soak.
 - [nvl-1016][per] mistakes: Five mistakes at once: Leyyo reports one per start and runs at the 4th start; NestJS reports 3 in the first start and runs at the 3rd (R:115-116). Collect every start error and report them in one run.
   - 2026-12-24, cut in `@leyyo/core` 2.0.287 (common-t2132): a start whose config fails names
     every `@Inject` accessor without a provider too, so the sample's starts go 1, 3, 1 -> 1, 4: it
