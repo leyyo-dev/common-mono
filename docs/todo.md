@@ -1049,6 +1049,26 @@ From the vs-nestjs list of 2026-12-24: every case where NestJS is ahead, on a fe
   - lazy 517 (first `/reports` 32.3 against 27.9 ms); lazy-curve 526, 531, 534; cold-start 552; first-minute 556, 579–581; large-upload 590, 592, 597, 598; hung-downstream 611–614; slow-client 635, 638, 639; sse 653 (7.3 against 5.6 and 6.5 MiB), 656; soak 661–663.
   - Open on both sides (a lead to take): others 90; input 117, 119; contract/sdk 139, 140, 243–245; decorators 153; secrets 173; tenancy 184; api-docs 190; live 199; roles 258; texts 276; config 287; trace 316; ide 348; history 426–429; lost-update 465; context 481; watch-loop 605, 606; build-cost 673.
 
+#### From the audit's NestJS comparison (report 05 of 2026-12-24, checked against the code at 23:50; the user, 2026-12-24: all of them)
+
+- [nvl-1065][per] Measure the NestJS side again on the official 1.0 packages and `@nestjs/core` 12.7.6, before the launch: the lock of nest-vs-leyyo-mono has `@nestjs/core` 12.6.3, `@nestjs/idempotency` 0.0.4, `@nestjs/mail` 0.0.2, `@nestjs/outbox` 0.1.4 and no `@nestjs/i18n`, where 1.0.1 of each is out. A row whose NestJS side uses a package gets a `nest` and a `nest-<package>` pair; the method section says which official packages are in scope (about 111 + 38 rows).
+- [nvl-1066][per] Remove or rewrite the rows whose NestJS side is set up weaker than its documentation says: abort-post-body, logs nest-json, websocket-no-token, soak-series-bounded, live, roles-scheduled-job, validation A7, context-request-scope; "neither side crippled" is weakest there.
+- [nvl-1067][per] Add `nest-<option>` rows for the documented options of NestJS 12.6 that close a gap in one line (`redact`, `routeResolutionStrategy`, StandardSchema, `verifyClient`; none is used in nest-vs today), and write the Margin rule: a gap that one documented option closes is at most `clear`.
+- [nvl-1068][per] Write a measurement protocol and follow it in every timing row: a quiet machine (a load threshold, Linux x64 for the published figures), n ≥ 10, ABAB order, one Node and one lock, the same log level on both sides (`logger: ['error']`), the production scheduler, one result file per run.
+- [nvl-1069][mid] A script that makes or checks the Scoreboard: the Margin computed, the date and core version of each figure, a column for "documented" against "best package", duplicate marks found, rows for webhook, duplicate and options.
+- [nvl-1070][mid] Hand leyyo-site the rewrite of its "NestJS: none" claims (45; by the report 12 hold, 10 have an official package, 23 are partial) and of 5 cards, and the 35 large NestJS-ahead rows to show.
+- [nvl-1071][low] Turn on Leyyo's own static tools in the scenarios: `leyyo.configs.recommended` in the `eslint.config.ts` of nest-vs, `leyyo doctor`, the template's config; leaving them off is a bias against Leyyo.
+- [nvl-1072][per] Test Leyyo's known weak cases in the scenarios too, or write their scope down: a hung or half-open connection, two pods with one idempotency store, the nightly job at SIGTERM, a list of an entity.
+- [nvl-1073][per] Give "AI first hour" a NestJS arm (the model recorded, ≥ 5 runs, failed runs kept, a hidden acceptance test), and write the 9 places the agent got stuck as todo items.
+- [nvl-1074][mid] `@Cacheable` keys hold no tenant unless `context` names it (leyyo/cache-mono `workspaces/aside/src/cacheable.ts`); a multi-tenant application that forgets `context` serves one tenant's answer to another. Take the tenant of the call into the key by default, or fail the start where a tenant is set up and `context` is missing.
+- [nvl-1075][mid] WebSocket: `isAuthRequired` is `false` and `authTimeoutMs` 0 by default (leyyo/websocket-mono `workspaces/base/src/config/ws.config.ts`), against the deny-by-default of the other areas; `shouldCloseUnsecuredHandlers` is `true`, so check what an unauthenticated socket reaches before choosing the default.
+- [nvl-1076][low] A missing timeout and a wrong `@Remote` setup fail at every call instead of at the start (leyyo/http-mono).
+- [nvl-1077][low] The drain of a stop is cut at about 9 s (server-mono-base-9 of the audit); check it against `LIFECYCLE_STOP_TIMEOUT_MS`.
+- [nvl-1078][low] `Last-Event-ID` is not read by the server-sent events, while the site claims it (#44): build it or correct the site.
+- [nvl-1079][low] Check the docs of the soft delete against `retentionMs` (5 minutes, leyyo/entity-mono `trash.settings.ts`); the audit names a "30 days" text that was not found at 23:50.
+- [nvl-1080][low] Correct `nestjs-comparison.md` (§20 "Nest has none", §24, §8, the summaries) and split "Where NestJS is ahead or equal" into ahead, equal and fixed.
+- [nvl-1081][low] `interface X extends PageQuery` drops `limit` and `offset` without a word (the audit's agent run, report 01 §10); reproduce it, then fix it or fail it at the start.
+
 ### orm
 
 The order and the decisions are in leyyo/common-mono's `docs/orm-adapters.md` (2026-11-08).
