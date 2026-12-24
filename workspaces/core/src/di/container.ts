@@ -270,6 +270,13 @@ export interface ContainerLeyyo {
     whereOf?: (owner: AnyClass, target: InjectionKey) => string | undefined,
   ): void;
   /**
+   * The `@Inject` accessors without a provider that `lock()` would refuse, every one of them, for
+   * a start that ends before the lock (a config that failed): one start names them beside the
+   * keys of the config (nvl-1016). A key a bootstrap hook would provide is not there yet, so it is
+   * listed too; the next start, with the config fixed, tells it apart.
+   */
+  missingAccessors(): readonly DeveloperError[];
+  /**
    * Lets a container given its own `classes` see the classes a unit brings when it loads into it
    * (`Unit.load`, after their checks passed): the list names what the application starts with,
    * and a lazily loaded class or its services would otherwise be `leyyo.core.di.no-provider`
@@ -358,6 +365,7 @@ export class Container {
       checkCycles: (injectsOf, whereOf) => {
         this._checkCycles(injectsOf, whereOf);
       },
+      missingAccessors: () => this._missingAccessors(),
     };
     return this._view;
   }
@@ -783,8 +791,17 @@ export class Container {
    * @throws {DeveloperError} `leyyo.core.di.no-provider`
    */
   private _checkAccessors(): void {
+    const [first] = this._missingAccessors();
+    if (first !== undefined) {
+      throw first;
+    }
+  }
+
+  /** See `ContainerLeyyo.missingAccessors`. */
+  private _missingAccessors(): DeveloperError[] {
+    const missing: DeveloperError[] = [];
     const seen = new Set<InjectionKey>();
-    const queue = [...this._instances.keys(), ...this._entryPoints()];
+    const queue = [...this._instances.keys(), ...this._eagerKeys(), ...this._entryPoints()];
     for (let key = queue.shift(); key !== undefined; key = queue.shift()) {
       if (seen.has(key)) {
         continue;
@@ -796,22 +813,25 @@ export class Container {
         if (this._entryOf(target) === undefined) {
           const accessor = `${keyLabel(key)}.${point.member}`;
           const file = this._fileOf(key);
-          throw new DeveloperError(
-            'leyyo.core.di.no-provider',
-            `No provider for ${keyLabel(target)}, required by the @Inject accessor ${accessor}${file === undefined ? '' : ` (${file})`}`,
-            {
-              key: keyLabel(target),
-              requiredBy: keyLabel(key),
-              accessor,
-              ...(file === undefined ? {} : { file, where: file }),
-              hint: 'An @Inject accessor reads its key on first use; the start checks that every accessor reached from the created instances, the controllers and the policies has a provider, so a missing one fails the start instead of a call.',
-              fix: `Mark the class @Injectable(), or provide the key before start:\ncontainer.provide(${keyLabel(target)}, { useValue: ... })  // or useClass / useFactory\nCheck that the file defining it is imported somewhere, or remove the accessor ${point.member} from ${keyLabel(key)}.`,
-            },
+          missing.push(
+            new DeveloperError(
+              'leyyo.core.di.no-provider',
+              `No provider for ${keyLabel(target)}, required by the @Inject accessor ${accessor}${file === undefined ? '' : ` (${file})`}`,
+              {
+                key: keyLabel(target),
+                requiredBy: keyLabel(key),
+                accessor,
+                ...(file === undefined ? {} : { file, where: file }),
+                hint: 'An @Inject accessor reads its key on first use; the start checks that every accessor reached from the created instances, the controllers and the policies has a provider, so a missing one fails the start instead of a call.',
+                fix: `Mark the class @Injectable(), or provide the key before start:\ncontainer.provide(${keyLabel(target)}, { useValue: ... })  // or useClass / useFactory\nCheck that the file defining it is imported somewhere, or remove the accessor ${point.member} from ${keyLabel(key)}.`,
+              },
+            ),
           );
         }
       }
       queue.push(...this._dependencies(key));
     }
+    return missing;
   }
 
   /** The host classes (`@Controller`...) and the policies this container sees: what calls reach. */

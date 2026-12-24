@@ -803,6 +803,8 @@ export class Lifecycle {
       },
       ...this._classChecks(),
     ]);
+    // The accessors without a provider that the lock would refuse, every one (nvl-1016).
+    found.push(...this._container.$leyyo.missingAccessors());
     return found.length === 0 ? configError : this._report([configError, ...found]);
   }
 

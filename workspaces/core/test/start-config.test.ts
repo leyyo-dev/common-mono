@@ -168,6 +168,31 @@ describe('the config of a start', () => {
     assert.ok(alone instanceof ConfigLoadError);
   });
 
+  test('[common-t2132] a start whose config fails names every @Inject accessor without a provider too (nvl-1016)', async () => {
+    config.useSources(testTool.source({ DEPLOY_ENV: 'production' }, 'env'));
+    const MAILER = token<string>('start.test.FailedMailer');
+    const CLOCK = token<number>('start.test.FailedClock');
+    @Injectable({ eager: true })
+    class Letters {
+      @Inject(MAILER)
+      accessor mailer!: string;
+      @Inject(CLOCK)
+      accessor clock!: number;
+    }
+    const error = await testTool.rejectionOf(testTool.lifecycle([Letters]).start());
+    assert.ok(error instanceof StartCheckError);
+    testMatch.same(keysOf(error.items[0]), ['SC_APP_REGION']);
+    testMatch.same(
+      error.items
+        .slice(1)
+        .map((i) => [(i as DeveloperError).code, (i as DeveloperError).params['key']]),
+      [
+        ['leyyo.core.di.no-provider', 'Token(start.test.FailedMailer)'],
+        ['leyyo.core.di.no-provider', 'Token(start.test.FailedClock)'],
+      ],
+    );
+  });
+
   test('[common-t1897] a hook in a class with no class decorator fails the start, naming the member and where it was written', async () => {
     config.useSources(testTool.source({ SC_APP_REGION: 'eu' }, 'env'));
     class Forgotten {

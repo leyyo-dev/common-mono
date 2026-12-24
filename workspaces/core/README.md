@@ -1452,9 +1452,12 @@ config: the catalog's entries, the constraints of the decorators (`requiresClass
 the unions of DTOs and the rules of the type records. When they find problems too, the start
 fails once with a `StartCheckError` ("The start found 3 problems") whose items are the
 `ConfigLoadError` and each problem, so one run names them all (common-1721); when they find none
-the `ConfigLoadError` is thrown as before. The checks that need instances (a missing provider of
-an `@Inject` accessor, the routes of a server) run after the bootstrap, so they show once the
-config is fixed: a bootstrap hook may still provide the key. There the checks of each step are
+the `ConfigLoadError` is thrown as before. Every `@Inject` accessor without a provider is named
+there too (nvl-1016): the accessors of the eager classes, the controllers and the policies, as the
+lock checks them, all of them and not only the first. A key that a bootstrap hook would provide
+is listed as well, since those hooks never ran; the next start, with the config fixed, tells it
+apart. The checks that need instances (the routes of a server) run after the bootstrap, so they
+show once the config is fixed. There the checks of each step are
 gathered the same way (common-1775): the decorators and the providers at the lock, then the
 classes loaded later, `Symbol.metadata`, the unions, the types of the handlers and the type
 records before running; a step whose checks find several problems throws one `StartCheckError`,
