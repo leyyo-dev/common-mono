@@ -16,6 +16,7 @@
   "leyyo.core.CommonConfig.buildTime": "2.0.0",
   "leyyo.core.CommonConfig.deployEnv": "2.0.0",
   "leyyo.core.CommonConfig.deployEnv#NODE_ENV": "2.0.0",
+  "leyyo.core.CommonConfig.diRecordsMissingReason": "2.0.0",
   "leyyo.core.CommonConfig.gitCommit": "2.0.0",
   "leyyo.core.CommonConfig.isLocal": "2.0.0",
   "leyyo.core.CommonConfig.kubernetesServiceHost": "2.0.0",
