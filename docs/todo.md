@@ -65,7 +65,6 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
 
 #### From the notes (user, 2026-11-17)
 
-- [common-78][low] Write a benchmark of Leyyo against NestJS (NestJS findings, 2026-11-14).
 - [common-86][low] Clear the `@leyyo` scope on npmjs before the first publish of 2.x (the scope is the
   user's; the second maintainer stays, the user, 2026-12-18): 36 old `@leyyo/*` 1.x packages
   (`builder` 3.x, `http` has a 2.0.1) and the unscoped `create-leyyo` 4.1.53. npm unpublishes a
