@@ -35,6 +35,8 @@ interface Frame {
   readonly pii: { values: PiiValues | undefined };
   /** The platform's `waitUntil` the context was opened with; shared with the contexts it forks. */
   readonly waitUntil: ((work: Promise<unknown>) => void) | undefined;
+  /** What `run` or `fork` answered when it is a promise: the call ends when it settles. */
+  ended: Promise<unknown> | undefined;
 }
 
 /** The kind of the startup and shutdown context, whose personal data values belong to the process. */
@@ -120,6 +122,11 @@ export interface AslLeyyo {
   callPii(create: boolean): PiiValues | undefined;
   /** The active context, read once; `undefined` outside a context. */
   active(): AslFrame | undefined;
+  /**
+   * The promise the run of the context answered: the call ends when it settles. `undefined` when
+   * the run answered no promise, or did not answer yet (its first synchronous part runs).
+   */
+  endOf(frame: AslFrame): Promise<unknown> | undefined;
   /** Whether a key of the context `active` gave is frozen. */
   isFrozenIn(frame: AslFrame, key: Token<unknown>): boolean;
   /**
@@ -166,6 +173,7 @@ export class Asl implements CallScope {
       },
       callPii: (create) => this._callPii(create),
       active: () => this._storage.getStore(),
+      endOf: (frame) => (frame as Frame).ended,
       isFrozenIn: (frame, key) => (frame as Frame).frozen?.has(key) ?? false,
       writeIn: (frame, key, value, freeze) => {
         this._write(frame as Frame, key, value);
@@ -280,18 +288,20 @@ export class Asl implements CallScope {
       frozen: undefined,
       pii: { values: undefined },
       waitUntil: options?.waitUntil ?? this._storage.getStore()?.waitUntil,
+      ended: undefined,
     };
     if (options?.values === undefined) {
       // Nothing to learn: no closure and no iterator a run (common-1892).
-      return this._storage.run(frame, fn);
+      return this._ended(frame, this._storage.run(frame, fn));
     }
-    return this._storage.run(frame, () => {
+    const result = this._storage.run(frame, () => {
       // Learned inside the new context, so its personal data values belong to it.
       for (const [key, value] of frame.values) {
         this._learn(key, value);
       }
       return fn();
     });
+    return this._ended(frame, result);
   }
 
   /**
@@ -315,8 +325,17 @@ export class Asl implements CallScope {
       frozen: parent.frozen === undefined ? undefined : new Set(parent.frozen),
       pii: parent.pii,
       waitUntil: parent.waitUntil,
+      ended: undefined,
     };
-    return this._storage.run(frame, fn);
+    return this._ended(frame, this._storage.run(frame, fn));
+  }
+
+  /** Keeps what a run answered as the end of its context; an assignment, no promise of its own. */
+  private _ended<R>(frame: Frame, result: R): R {
+    if (result instanceof Promise) {
+      frame.ended = result;
+    }
+    return result;
   }
 
   /** The platform's `waitUntil` the active context was opened with (`RunOptions.waitUntil`). */

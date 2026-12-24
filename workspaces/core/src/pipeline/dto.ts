@@ -14,6 +14,7 @@ import {
   genericsOf,
   isDto,
   isShape,
+  markShapeValue,
   type FieldSpec,
 } from './rules.ts';
 
@@ -82,7 +83,9 @@ function dtoType(cls: AnyClass, name: string): TypeDef {
   const shape = isShape(cls);
   const create = (): Record<string, unknown> => {
     if (shape) {
-      return {};
+      const made: Record<string, unknown> = {};
+      markShapeValue(made, cls);
+      return made;
     }
     if (cls.length > 0) {
       throw new DeveloperError(

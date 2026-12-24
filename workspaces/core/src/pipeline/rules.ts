@@ -1148,6 +1148,22 @@ export function isShape(cls: AnyClass): boolean {
 }
 
 /**
+ * The shape each plain object was cast to. A shape's value has no class of its own, so without it
+ * the way out (`transform`) could not tell which of its fields are secret, excluded or masked.
+ */
+const shapeValues = new WeakMap<object, AnyClass>();
+
+/** Remembers the shape a plain object is cast to. */
+export function markShapeValue(value: object, cls: AnyClass): void {
+  shapeValues.set(value, cls);
+}
+
+/** The shape a plain object was cast to; `undefined` for any other object. */
+export function shapeOfValue(value: object): AnyClass | undefined {
+  return shapeValues.get(value);
+}
+
+/**
  * The fields of the DTO a type node names: a class with `@Field`s or `@Infer`, or a shape by its
  * FQN; `undefined` for any other type. For the readers of fields (documents, schemas).
  */

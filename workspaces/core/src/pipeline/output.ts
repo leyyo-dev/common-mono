@@ -6,7 +6,7 @@ import { fieldGuard, type AccessCaller } from '../auth/auth.ts';
 import { knownPii } from './known-pii.ts';
 import { fieldMasker } from './field-masker.ts';
 import type { RuleSet } from './rule-set.ts';
-import { definePipe, fieldsOf, isDto, REMOVE, type FieldSpec } from './rules.ts';
+import { definePipe, fieldsOf, isDto, REMOVE, shapeOfValue, type FieldSpec } from './rules.ts';
 
 /**
  * How `@Pii` masks a value: by the mask of its validator or type (default), entirely, partly, not
@@ -223,9 +223,9 @@ function shareObject(value: object, walk: ShareWalk, options: ViewOptions, depth
   }
   const proto = Object.getPrototypeOf(value) as object | null;
   const isPlain = proto === null || proto === Object.prototype;
-  const plan = isPlain
-    ? undefined
-    : planOf((proto as { constructor?: unknown }).constructor, walk, options);
+  // The value of a shape is a plain object: its fields are those of the shape it was cast to.
+  const cls = isPlain ? shapeOfValue(value) : (proto as { constructor?: unknown }).constructor;
+  const plan = cls === undefined ? undefined : planOf(cls, walk, options);
   if (!isPlain && plan === undefined) {
     return value;
   }
@@ -251,7 +251,7 @@ function shareObject(value: object, walk: ShareWalk, options: ViewOptions, depth
               field.pipes.get('response') ?? [],
               'response',
               {
-                owner: (proto as { constructor: AnyClass }).constructor,
+                owner: cls as AnyClass,
                 name: key,
                 node: field.node,
               },
@@ -393,9 +393,10 @@ function copy(
     return out;
   }
   const proto = Object.getPrototypeOf(value) as object | null;
-  const cls = (proto as { constructor?: unknown } | null)?.constructor;
   const isPlain = proto === null || proto === Object.prototype;
-  const dto = !isPlain && typeof cls === 'function' && isDto(cls as AnyClass);
+  // The value of a shape is a plain object: its fields are those of the shape it was cast to.
+  const cls = isPlain ? shapeOfValue(value) : (proto as { constructor?: unknown }).constructor;
+  const dto = typeof cls === 'function' && isDto(cls as AnyClass);
   if (!isPlain && !dto) {
     // Dates, buffers, class instances that are not DTOs: kept as they are.
     return value;

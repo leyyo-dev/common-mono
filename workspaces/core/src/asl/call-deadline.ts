@@ -1,7 +1,8 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { MAX_TIMER_MS } from '../constants.ts';
 import { DeveloperError } from '../errors/base.error.ts';
 import { token } from '../di/token.ts';
-import { asl } from './asl.ts';
+import { asl, type AslFrame } from './asl.ts';
 import { CallDeadlineError } from './call-deadline.error.ts';
 import type { HeaderBag } from './correlation.ts';
 import { headerAliases } from './header-aliases.ts';
@@ -28,8 +29,27 @@ interface Deadline {
   readonly at: number;
   /** The milliseconds it was set with, for the error. */
   readonly timeoutMs: number;
+  /** The context it was set in: its run is the call. */
+  readonly owner: AslFrame;
   signal?: AbortSignal;
 }
+
+/** What the timer of a deadline aborts: held while the call runs, known weakly after it. */
+interface Hold {
+  controller: AbortController | undefined;
+  readonly weak: WeakRef<AbortController>;
+}
+
+/** Runs a function in no context: the one of the module's load, before any call. */
+const OUTSIDE = AsyncLocalStorage.snapshot();
+
+/** Keeps the controller of a signal as long as the signal, so what holds one can be aborted. */
+const CONTROLLERS = new WeakMap<AbortSignal, AbortController>();
+
+/** Clears the timer of a signal nothing holds anymore. */
+const UNHELD = new FinalizationRegistry<ReturnType<typeof setTimeout>>((timer) => {
+  clearTimeout(timer);
+});
 
 /** The deadline of the active context; forks share it, so work started by the call ends with it. */
 const DEADLINE = token<Deadline>('leyyo.core.CallDeadline', { snapshot: 'omit' });
@@ -108,14 +128,15 @@ class CallDeadlineImpl implements CallDeadline {
   }
 
   set(ms: number): void {
-    if (!asl.isActive || !Number.isFinite(ms)) {
+    const owner = asl.$leyyo.active();
+    if (owner === undefined || !Number.isFinite(ms)) {
       return;
     }
     const timeoutMs = Math.max(0, Math.min(Math.floor(ms), MAX_TIMER_MS));
     const at = Date.now() + timeoutMs;
     const current = asl.find(DEADLINE);
     if (current === undefined || at < current.at) {
-      asl.set(DEADLINE, { at, timeoutMs });
+      asl.set(DEADLINE, { at, timeoutMs, owner });
     }
   }
 
@@ -138,20 +159,57 @@ class CallDeadlineImpl implements CallDeadline {
     }
     if (deadline.signal === undefined) {
       const controller = new AbortController();
-      const reason = new CallDeadlineError({ timeoutMs: deadline.timeoutMs });
+      const { timeoutMs } = deadline;
       const left = deadline.at - Date.now();
       if (left <= 0) {
-        controller.abort(reason);
+        controller.abort(new CallDeadlineError({ timeoutMs }));
       } else {
-        // A deadline raced against the call's work: a plain timer, which keeps no process alive.
-        const timer = setTimeout(() => {
-          controller.abort(reason);
-        }, left);
-        (timer as { unref?: () => void }).unref?.();
+        this._abortLater(deadline, controller, left);
       }
       deadline.signal = controller.signal;
     }
     return deadline.signal;
+  }
+
+  /**
+   * Aborts the signal of a deadline once it passes. The caller picks the time (up to 24 days), so
+   * a timer that held the call until then would let any client fill the memory with calls that
+   * ended long ago: it is made outside the call's context (a timer keeps the one it was made in)
+   * and holds the signal only while the call runs. Afterwards it knows it weakly: work the call
+   * left behind is still aborted, and once nothing holds the signal the timer is cleared.
+   */
+  private _abortLater(deadline: Deadline, controller: AbortController, left: number): void {
+    const { timeoutMs, owner } = deadline;
+    const { signal } = controller;
+    CONTROLLERS.set(signal, controller);
+    const hold: Hold = { controller, weak: new WeakRef(controller) };
+    UNHELD.register(signal, this._timerOf(hold, timeoutMs, left));
+    const letGo = (): void => {
+      hold.controller = undefined;
+    };
+    // The run answers its promise only after its first synchronous part, which may be running now.
+    queueMicrotask(() => {
+      const ended = asl.$leyyo.endOf(owner);
+      if (ended === undefined) {
+        letGo();
+      } else {
+        ended.then(letGo, letGo);
+      }
+    });
+  }
+
+  /**
+   * The timer of a deadline, in a method of its own: closures of one function share its variables,
+   * so made in `_abortLater` it would hold the call's context through them.
+   */
+  private _timerOf(hold: Hold, timeoutMs: number, left: number): ReturnType<typeof setTimeout> {
+    const timer = OUTSIDE(() =>
+      setTimeout(() => {
+        (hold.controller ?? hold.weak.deref())?.abort(new CallDeadlineError({ timeoutMs }));
+      }, left),
+    );
+    (timer as { unref?: () => void }).unref?.();
+    return timer;
   }
 
   toHeaders(headers: Record<string, string>, limitMs?: number): void {

@@ -5,6 +5,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   type UniversalDecorator,
+  compileHandler,
+  defineEndpoint,
+  defineHost,
+  Output,
+  Pii,
+  redact,
+  Secret,
   AllowExtraProperties,
   cast,
   config,
@@ -541,6 +548,100 @@ describe('shapes', () => {
         ['password', true],
       ],
     );
+  });
+
+  test('[common-t2143] an answer of a shape never carries its secret and excluded fields, also with a key the shape does not declare', async () => {
+    useRecords({
+      'velo.shape.Vault': {
+        fields: {
+          name: { type: 'string' },
+          password: { type: 'string' },
+          internal: { type: 'string' },
+        },
+      },
+      'velo.shape.Vaults': {
+        fields: {
+          main: { type: 'velo.shape.Vault' },
+          all: { type: 'velo.shape.Vault[]' },
+          byName: { type: 'Record<string, velo.shape.Vault>' },
+          either: { type: 'velo.shape.Vault | string' },
+        },
+      },
+    });
+    defineShape<{ name: string; password: string; internal: string }>('velo.shape.Vault', {
+      password: [Secret()],
+      internal: [Exclude()],
+    });
+    const hostDef = defineHost({ fqn: 'velo.shape.VaultHost', context: 'http' });
+    const Host = hostDef.factory(() => hostDef.decorate());
+    const runDef = defineEndpoint<string>({ fqn: 'velo.shape.VaultRun', context: 'http' });
+    const Run = runDef.factory((path: string) => runDef.decorate(path));
+    const row = { name: 'Ada', password: 'hunter2', internal: 'x' };
+    // A new column of the table: the compiled plan leaves such an answer to the pipeline.
+    const wide = { ...row, updatedAt: 1 };
+    @Host()
+    class VaultController {
+      @Run('/exact')
+      @Output('velo.shape.Vault')
+      exact(): object {
+        return row;
+      }
+
+      @Run('/wide')
+      @Output('velo.shape.Vault')
+      wide(): object {
+        return wide;
+      }
+
+      @Run('/nested')
+      @Output('velo.shape.Vaults')
+      nested(): object {
+        return { main: wide, all: [row, wide], byName: { a: wide }, either: wide };
+      }
+    }
+    const bodyOf = async (member: string): Promise<unknown> => {
+      const plan = compileHandler(VaultController, member, {
+        container: new Container({ classes: [VaultController] }),
+      });
+      const result = await plan.invoke({});
+      assert.ok(result.ok, member);
+      return result.body;
+    };
+    const sent = { name: 'Ada' };
+    testMatch.same(await bodyOf('exact'), sent);
+    testMatch.same(await bodyOf('wide'), sent);
+    testMatch.same(await bodyOf('nested'), {
+      main: sent,
+      all: [sent, sent],
+      byName: { a: sent },
+      either: sent,
+    });
+  });
+
+  test('[common-t2144] the log copy of a value cast to a shape masks its personal and secret fields', () => {
+    useRecords({
+      'velo.shape.Person': {
+        fields: {
+          city: { type: 'string' },
+          nationalId: { type: 'string' },
+          password: { type: 'string' },
+        },
+      },
+    });
+    defineShape<{ city: string; nationalId: string; password: string }>('velo.shape.Person', {
+      nationalId: [Pii({ mask: 'full' })],
+      password: [Secret()],
+    });
+    const person = parseInput<object>(
+      { city: 'Izmir', nationalId: '12345678901', password: 'hunter2' },
+      'velo.shape.Person',
+    );
+    const logged = JSON.stringify(redact({ person }));
+    assert.ok(logged.includes('Izmir'));
+    assert.equal(logged.includes('12345678901'), false);
+    assert.equal(logged.includes('hunter2'), false);
+    // The value itself stays as it was cast.
+    assert.equal((person as { password: string }).password, 'hunter2');
   });
 
   test('[common-t758] defineShape without an FQN, after a use, or twice is a developer error', () => {

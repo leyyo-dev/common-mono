@@ -1,3 +1,5 @@
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
 import { afterEach, describe, test } from 'vitest';
 import { strict as assert } from 'node:assert';
 import {
@@ -71,6 +73,49 @@ describe('call deadline', () => {
       callDeadline.set(0);
       assert.equal(callDeadline.signal?.aborted, true);
     });
+  });
+
+  test('[common-t2145] the signal of a call that ended frees its context and its timer; one of a running call, or that is still held, aborts', async () => {
+    setFlagsFromString('--expose-gc');
+    const collect = runInNewContext('gc') as () => void;
+    const timers = (): number =>
+      process.getActiveResourcesInfo().filter((r) => r === 'Timeout').length;
+    const gone: WeakRef<object>[] = [];
+    const before = timers();
+    // Calls whose caller waits for days, as any client may say.
+    for (let index = 0; index < 200; index++) {
+      await asl.$test({}, async () => {
+        callDeadline.set(2_000_000_000);
+        const body = { size: index };
+        callDeadline.signal?.addEventListener('abort', () => body.size++);
+        gone.push(new WeakRef(body));
+        await Promise.resolve();
+      });
+    }
+    // A running call that waits for nothing but its signal: only the timer can end it.
+    const alone = asl.$test({}, async () => {
+      callDeadline.set(400);
+      const { signal } = callDeadline;
+      await new Promise<void>((resolve) => {
+        signal?.addEventListener('abort', () => {
+          resolve();
+        });
+      });
+      return signal?.reason as unknown;
+    });
+    // The signal kept by work the call left behind.
+    const kept = await asl.$test({}, async () => {
+      callDeadline.set(400);
+      await Promise.resolve();
+      return callDeadline.signal;
+    });
+    await testTool.until(() => {
+      collect();
+      return gone.every((r) => r.deref() === undefined) && timers() <= before + 5;
+    });
+    assert.ok((await alone) instanceof CallDeadlineError);
+    await testTool.until(() => kept?.aborted === true);
+    assert.ok(kept?.reason instanceof CallDeadlineError);
   });
 
   test('[common-t2028] a message carries its deadline as a time, given per publish', () => {
