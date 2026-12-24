@@ -857,6 +857,11 @@ From the vs-nestjs list of 2026-12-24: every case where NestJS is ahead, on a fe
 - [nvl-1014][per] cycles: When the generated `types.json` is missing, the build passes and the app starts, then answers 500 to every request; only a dev machine gets a warning (R:104). NestJS fails at the start. Fail the start instead.
 - [nvl-1015][per] mistakes: A decorator on the wrong target stops only at import, with its source line since core 2.0.202. NestJS reports it at compile time (TS1238, file and line) (R:109). Type standard decorators by their context so tsc refuses them.
 - [nvl-1016][per] mistakes: Five mistakes at once: Leyyo reports one per start and runs at the 4th start; NestJS reports 3 in the first start and runs at the 3rd (R:115-116). Collect every start error and report them in one run.
+  - 2026-12-24, cut in `@leyyo/core` 2.0.287 (common-t2132): a start whose config fails names
+    every `@Inject` accessor without a provider too, so the sample's starts go 1, 3, 1 -> 1, 4: it
+    runs at the third start with all five reported, as NestJS runs at its third with four. Left:
+    the conflict of a decorator is still thrown at the import (its source line comes with it),
+    so it is a start of its own; measure nvl-t123 and nvl-t124 again after the soak.
 - [nvl-1017][per] input: A field added later without a rule is open (200); CASL refuses a new `creditCents` until it is allowed (403) (R:118). Offer deny by default for fields without a rule.
 - [nvl-1018][per] input: 100,000 keys on the default limits: Leyyo answers 422 after 67.5 ms and blocks the event loop meanwhile (1 MiB limit); NestJS answers 413 in 2.0 ms (100 KB limit) (R:123). Fix the default limit and the cost of a wide body.
   - 2026-12-24, cut in `@leyyo/server` 2.0.148 (server-t718 to t721, leyyo/server-mono
@@ -913,6 +918,12 @@ From the vs-nestjs list of 2026-12-24: every case where NestJS is ahead, on a fe
 - [nvl-1045][per] history: The entry is there when the relay passes, where NestJS writes it inside the transaction (R:420). The past state holds only the `@InHistory` fields, against the whole row (R:421). There is no package on PostgreSQL alone (R:422). The history store itself is attached by the product (hooks).
 - [nvl-1046][per] migration: There is no migration generator (R:435), no command for drift and pending migrations (R:436), no revert, only forward (R:437). The failing statement is not printed (R:438). There is no setting for TypeORM's all-or-nothing (R:2840).
 - [nvl-1047][per] db-down: Readiness on the defaults answers 200 `DEGRADED`, against 503 (R:448). With a wrong setup Leyyo listens before it has connected (R:453). The last waits are 8–16 s, against every 3 s (R:458). The wait takes only a number of tries, with no delay setting (R:459).
+  - 2026-12-24, cut in `@leyyo/core` 2.0.286 (common-t2130, t2131): the waits between the start
+    tries stop at `CONNECTIONS_START_MAX_WAIT_MS` (4000 by default, a wait 2 to 4 s) and
+    `CONNECTIONS_START_TRIES` is 9: 13.5 to 27 s in all, and a database that comes up late is
+    found within 4 s, against the 8 to 16 s of the last wait before. Left: readiness on the
+    defaults (200 `DEGRADED`), listening before connected with a wrong setup, and measuring
+    nvl-t458 and nvl-t459 again once the lock of nest-vs-leyyo-mono moves past the soak.
 - [nvl-1048][per] lost-update: Above 6 writers at once that name no revision, some get 409 by timing; TypeORM accepts them all (R:471). Express adds a weak `ETag` to every JSON answer by default (R:2853). TypeORM writes a partial `UPDATE`.
 - [nvl-1049][per] context: A timeout planned by the call has no caller (R:477). The language stops at service A unless `SERVER_IS_BAGGAGE_TRUSTED` and `PROPAGATION_TRUSTED_KINDS` are set (R:478). Saying why the scheduler may keep runs in memory takes four lines (R:2855).
 - [nvl-1050][per] metrics: Made-up requests are counted in one series per method and status; NestJS counts none (R:489). The built-in metric names are fixed, where NestJS uses the team's own (R:2859-2860).
