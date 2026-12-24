@@ -896,6 +896,11 @@ From the vs-nestjs list of 2026-12-24: every case where NestJS is ahead, on a fe
     application may turn its fields without a rule to deny (`@FieldAccess({ default: 'deny' })`, a
     setting of the field access). Deny for every class by default would refuse the fields of every
     DTO that has no rules at all.
+  - 2026-12-24, done in `@leyyo/security` 2.0.52 (security-t292 to security-t294):
+    `@FieldAccess({ default: 'deny' })` on a class and `SECURITY_FIELD_ACCESS_DEFAULT=deny` for the
+    application (a class says `{ default: 'open' }` to stay open). Under deny only a `Can*` rule or
+    a `@Facet` opens a field; a key stays open. Left: a nvl scenario that measures it against CASL
+    (R:118) once the nest-vs lock moves.
 - [nvl-1018][per] input: 100,000 keys on the default limits: Leyyo answers 422 after 67.5 ms and blocks the event loop meanwhile (1 MiB limit); NestJS answers 413 in 2.0 ms (100 KB limit) (R:123). Fix the default limit and the cost of a wide body.
   - 2026-12-24, cut in `@leyyo/server` 2.0.148 (server-t718 to t721, leyyo/server-mono
     `docs/design.md`): a route tells the most root keys of a JSON body before it surely refuses it
