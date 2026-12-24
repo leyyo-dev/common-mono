@@ -88,6 +88,13 @@ export class CommonConfig {
   tz = 'UTC';
   @Field('boolean')
   isLocal = false;
+  /**
+   * `DI_RECORDS_MISSING_REASON`: why the application runs without `types.json` of `leyyo gen`
+   * outside `development` and `test` (nvl-1014). Without it such a start fails
+   * (`leyyo.core.di.records.missing`); with it the start goes on and logs the reason once.
+   */
+  @Field('leyyo.core.PlainText | undefined')
+  diRecordsMissingReason: string | undefined;
   @Field('leyyo.core.PlainText | undefined')
   @GitCommit()
   gitCommit: string | undefined;

@@ -193,9 +193,13 @@ first use, after both exist. Measured on built ESM processes (nest-vs-leyyo-mono
   `@Inject` accessor counts, common-t1881), its fix writes the class names the code imports
   and its `where` is the line of the `inject()` (`injectSites`). An application without a
   `types.json` on a developer machine is the warning `leyyo.core.di.records.missing` at the start
-  (common-1778); outside `development` and `test` it is one `error` line of the start, once per
-  process (common-t2134, nvl-1014). It does not fail the start: a platform that keeps no assets on
-  a file system (an edge bundle) would never start. A call inside a method is not read, and neither is a token `leyyo gen` cannot
+  (common-1778); outside `development` and `test` it fails the start (common-t2134, nvl-1014),
+  since a build without `leyyo gen` would otherwise start and fail at the first call of a cycle,
+  an `@Infer` class or a handler without `@Input`. The records come through the asset source, so
+  a bundle for an edge runtime has them from `leyyo-build assets` as a server has them from its
+  disk. `DI_RECORDS_MISSING_REASON='no inject() cycles'` lets such a start go on, logged once with
+  the reason (`prd.12`); a test runner's process (`NODE_ENV=test`) needs none, also when a test
+  loads `production`. A call inside a method is not read, and neither is a token `leyyo gen` cannot
   trace to its `token(...)` with a literal FQN; those still come at the first resolution, answered as an internal error (nvl-t100). Use
   accessors there.
 - A cycle is often a third class waiting to be written: move what both use into it, and both

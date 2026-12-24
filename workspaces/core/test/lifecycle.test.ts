@@ -487,6 +487,8 @@ describe('failures', () => {
         }
       }
     });
+    // An application built with leyyo gen: the missing records are another test (common-t2134).
+    vi.spyOn(typeRecords, 'hasAppFile').mockReturnValue(true);
     Reflect.deleteProperty(process.env, 'DEPLOY_ENV');
     Reflect.deleteProperty(process.env, 'NODE_ENV');
     config.$testReset();
@@ -936,26 +938,65 @@ describe('verify hooks and deferred work (common-1549, common-230)', () => {
     testMatch.same(closed, ['ready', 'closed']);
   });
 
-  test('[common-t2134] outside development and test a start without types.json writes one error line; a developer machine and tests do not', async () => {
+  test('[common-t2134] outside development and test a start without types.json fails, unless DI_RECORDS_MISSING_REASON says why; a developer machine and a test runner start', async () => {
     // An earlier start of this file may have logged it already.
     await testResets.$testRun();
     @Injectable()
     class Clock {}
     vi.spyOn(typeRecords, 'hasAppFile').mockReturnValue(false);
-    const missingOf = async (values: Record<string, string>, starts: number): Promise<number> => {
+    const startOf = async (values: Record<string, string>, starts = 1, nodeEnv = 'production') => {
+      // A deployed process: the runner's NODE_ENV=test is left out.
+      vi.stubEnv('NODE_ENV', nodeEnv);
+      onTestFinished(() => {
+        vi.unstubAllEnvs();
+      });
       config.$testReset();
       config.load({ sources: [testTool.source(values)] });
       const lines = logger.$testCapture();
+      let error: unknown;
       for (let i = 0; i < starts; i++) {
         const { lifecycle } = setup([Clock]);
-        await lifecycle.start();
-        await lifecycle.stop();
+        const failed = await lifecycle.start().then(
+          () => undefined,
+          (e: unknown) => e,
+        );
+        error ??= failed;
+        if (failed === undefined) {
+          await lifecycle.stop();
+        }
       }
-      return lines.filter((l) => l.level === 'error' && l.message.includes('no types.json')).length;
+      const warned = lines.filter((l) => l.message.includes('without types.json'));
+      return { error, warned };
     };
-    assert.equal(await missingOf({ DEPLOY_ENV: 'test' }, 1), 0);
-    assert.equal(await missingOf({ DEPLOY_ENV: 'development', IS_LOCAL: 'true' }, 1), 0);
-    assert.equal(await missingOf({ DEPLOY_ENV: 'production' }, 2), 1);
+    testMatch.same(await startOf({ DEPLOY_ENV: 'test' }), { error: undefined, warned: [] });
+    // The tests of a library that load production.
+    testMatch.same(await startOf({ DEPLOY_ENV: 'production' }, 1, 'test'), {
+      error: undefined,
+      warned: [],
+    });
+    testMatch.same(await startOf({ DEPLOY_ENV: 'development', IS_LOCAL: 'true' }), {
+      error: undefined,
+      warned: [],
+    });
+    const refused = await startOf({ DEPLOY_ENV: 'production' });
+    testMatch.like(refused.error, {
+      code: 'leyyo.core.di.records.missing',
+      params: { environment: 'production', file: 'assets/leyyo/types.json' },
+    });
+    assert.ok(
+      (refused.error as DeveloperError).params['fix']
+        ?.toString()
+        .startsWith('DI_RECORDS_MISSING_REASON='),
+    );
+    const allowed = await startOf(
+      { DEPLOY_ENV: 'staging', DI_RECORDS_MISSING_REASON: 'no inject() cycles' },
+      2,
+    );
+    assert.equal(allowed.error, undefined);
+    testMatch.same(
+      allowed.warned.map((l) => l.fields),
+      [{ file: 'assets/leyyo/types.json', environment: 'staging', reason: 'no inject() cycles' }],
+    );
     config.$testReset();
   });
 

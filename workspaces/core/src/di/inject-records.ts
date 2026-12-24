@@ -1,4 +1,5 @@
 import { CommonConfig } from '../config/common.config.ts';
+import { DeveloperError } from '../errors/base.error.ts';
 import { config } from '../config/engine.ts';
 import { deployment } from '../config/deployment.ts';
 import { logger } from '../log/logger.ts';
@@ -35,7 +36,7 @@ export interface InjectRecords {
    * reads is found only by the first call that creates its classes, so the start says it.
    */
   read(): InjectReads;
-  /** Forgets that the missing `types.json` was logged. Only for tests. */
+  /** Forgets that the start without `types.json` was logged. Only for tests. */
   $testReset(): void;
 }
 
@@ -49,7 +50,7 @@ class InjectRecordsImpl implements InjectRecords {
   read(): InjectReads {
     const injectables = registry.classesBy(injectableDef);
     if (injectables.length > 0 && !this._isLocal() && this._isDeployed()) {
-      this._logMissing();
+      this._checkMissing();
     }
     if (injectables.length > 0 && this._isLocal() && !typeRecords.hasAppFile()) {
       developerWarnings.warn(
@@ -124,25 +125,43 @@ class InjectRecordsImpl implements InjectRecords {
 
   /** Whether the application runs on a developer machine (`IS_LOCAL`). */
   /**
-   * Outside `development` and `test` a missing `types.json` is an error line, once per process
-   * (nvl-1014): a build without `leyyo gen` starts, and a cycle of `inject()` reads fails at the
-   * first call of its classes instead. Not a failed start: a platform without a file system for the
-   * assets (an edge bundle) would never start.
+   * Outside `development` and `test` a missing `types.json` fails the start (nvl-1014): a build
+   * without `leyyo gen` would start, and a cycle of `inject()` reads, an `@Infer` class or a
+   * handler without `@Input` would fail at its first call instead. The records come through the
+   * asset source, so a bundle for an edge runtime has them as a server has (`BundledAssetSource`).
+   * Not preferred, not forbidden (`prd.12`): `DI_RECORDS_MISSING_REASON` lets it start, logged once.
+   * @throws {DeveloperError} `leyyo.core.di.records.missing` without the file and the reason.
    */
-  private _logMissing(): void {
-    if (this._isMissingLogged || typeRecords.hasAppFile()) {
+  private _checkMissing(): void {
+    // The process of a test runner (Vitest and Jest set NODE_ENV=test) starts the library's own
+    // classes, which have no types.json of an application, also when a test loads production.
+    if (process.env['NODE_ENV'] === 'test' || typeRecords.hasAppFile()) {
       return;
     }
-    this._isMissingLogged = true;
-    log.error(
-      'the application has no types.json of leyyo gen; a cycle of inject() reads fails at the first call that creates its classes',
-      undefined,
-      {
+    const environment = deployment.environment;
+    const reason = config.isLoaded
+      ? config.get(CommonConfig).diRecordsMissingReason?.trim()
+      : undefined;
+    if (reason === undefined || reason === '') {
+      throw new DeveloperError(
+        'leyyo.core.di.records.missing',
+        `The application has no types.json of leyyo gen and runs in ${environment}`,
+        {
+          file: 'assets/leyyo/types.json',
+          environment,
+          hint: 'The start reads which classes each class takes with inject(), the fields of @Infer classes and the signatures of handlers without @Input from the records of leyyo gen; without them a cycle or a missing type fails at the first call instead of the start.',
+          fix: "DI_RECORDS_MISSING_REASON='no inject() cycles, every DTO declares its fields' lets it start without the file. Else build with leyyo gen (npm run build runs it) and ship dist/assets/leyyo/types.json with the application.",
+        },
+      );
+    }
+    if (!this._isMissingLogged) {
+      this._isMissingLogged = true;
+      log.warn('the application runs without types.json of leyyo gen', {
         file: 'assets/leyyo/types.json',
-        environment: deployment.environment,
-        fix: 'Build with leyyo gen (npm run build runs it) and ship dist/assets/leyyo/types.json with the application.',
-      },
-    );
+        environment,
+        reason,
+      });
+    }
   }
 
   /** Whether the process runs outside `development` and `test`. */
