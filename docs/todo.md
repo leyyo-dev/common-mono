@@ -316,6 +316,17 @@ See `docs/security-review-2026-11.md`.
 - [cache-3][nth] Take **cache-aside revisions from Redis** instead of the pods' clocks, so clock skew
   between pods can't keep an old value: a counter per key bumped inside the compare-and-set
   script, the source record's own version, or at least Redis `TIME` inside the script.
+- [cache-224][low] Redis Sentinel in the Redis drivers, found with mqtt-324 (level by proposal,
+  2026-12-24; the container `ly-redis-sentinel` of the catalog runs it):
+  - `@leyyo/cache-ioredis` claims Sentinel through `.native({ sentinels, name })` without a test:
+    with `sentinels` default `failoverDetector: true` and `sentinelCommandTimeout` (an idle
+    connection stayed on the frozen primary), refuse empty `sentinels` or a missing `name`, and
+    check the transport policy on the sentinels' addresses, not on `url`, which ioredis ignores
+    then: a loopback `url` with remote plaintext sentinels passes today.
+  - `@leyyo/cache-redis` says "One server or Sentinel" but calls only `createClient` of node-redis,
+    while Sentinel needs `createSentinel` (read, not run): build it or correct the claim, also in
+    the pubsub, search, timeseries and vector packages for Redis that repeat it.
+  - `@leyyo/queue-bullmq` has Sentinel only through a shared `CacheIoredis`: say so, with a test.
 
 ### caller
 
@@ -821,12 +832,6 @@ A new monorepo, leyyo/lock-mono (the user, 2026-12-02): one lease and fence for 
   services, so it waits for a need.
 - [mqtt-4][np] **Broker on MQTT 5**: Aedes speaks MQTT 3.1 and 3.1.1 only; when it supports MQTT 5, the
   in-process tests cover the headers too.
-- [mqtt-324][low] Run the clustered embedded broker (`@leyyo/mqtt-aedes-redis`) on Redis Sentinel and
-  lift its refusal (`leyyo.mqtt.aedes-redis.topology`, `topology: 'sentinel'`; refused until run,
-  the user, 2026-12-23): add a Sentinel entry to the catalog of leyyo/docker-compose, run the
-  outage tests (mqtt-t325 … mqtt-t329, mqtt-t359, mqtt-t369) over a failover, then allow it. Redis
-  Cluster stays refused: retained messages for a wildcard filter are not found, since the
-  persistence scans each primary with a client the key prefix does not reach.
 - [mqtt-6][nth] **A connection inside the broker**: services in the same process as the broker connect
   over TCP today; a driver on the broker's own `publish` / `subscribe` would skip the socket.
 
