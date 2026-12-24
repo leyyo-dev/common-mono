@@ -890,6 +890,11 @@ From the vs-nestjs list of 2026-12-24: every case where NestJS is ahead, on a fe
     the default level follows the user's decision of 2026-12-23 (a refused call writes nothing at
     `info`) and is not changed; the line count is the ORM's.
 - [nvl-1028][per] rate-limit: On GraphQL no rate-limit header is sent, only `retryAfterSeconds` inside the error; the throttler sends `X-RateLimit-*` and `Retry-After` (R:208, R:2728).
+  - 2026-12-24, done in `@leyyo/caller-limit` 2.0.27 and `@leyyo/graphql-http` 2.0.34
+    (caller-t432, graphql-t261): the error of a refused call carries `Retry-After`, `RateLimit` and
+    `RateLimit-Policy`, and GraphQL over HTTP sends the headers of the first error with its status.
+    The names are the IETF draft's, not `X-RateLimit-*`. Left: measure nvl-t323 again after the
+    soak, then drop the item.
 - [nvl-1029][per] crud: The sample takes 198 lines against 131, and 232 against 191 with the document and the client (R:222). The generated routes answer 500 until they are written and given access, and the generator writes `PUT` where NestJS writes `PATCH` with `PartialType` (R:223). A forgotten field decorator answers 500 but stores the record, and from then on the list fails (R:227). A rename with a stale client gives 502 on every read (R:228).
 - [nvl-1030][per] sdk: The SDK takes 14 files and 171 lines, against 10 and 147 (a shared library) or 7 and 120 (nestia) (R:234). A renamed field gives a 502 with the field only in the log; nestia's 500 names it (R:235). The language between two Leyyo services needs `SERVER_IS_BAGGAGE_TRUSTED`.
 - [nvl-1031][per] list: A refused field answers `Bad Request` with params; NestJS names the allowed fields (R:247). The document requires `limit` and `offset`, takes any text as a filter name, and shows an example the route refuses (R:248). Errors mix 422 and 400; NestJS answers 400 always (R:249). The filter runs on an array, where nestjs-paginate filters in the database from one config (R:250).
