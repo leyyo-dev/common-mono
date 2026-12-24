@@ -268,19 +268,19 @@ See `docs/security-review-2026-11.md`.
 
 #### Open standards (user, 2026-11-22)
 
-- [broker-11][low] Schema registry, fourth round (`@leyyo/broker-schema-registry`; third round built
-  2026-12-23, design 30, by proposal: the health check stays never critical, a `@Publish` payload is
-  checked once through `BrokerCheckedPayload.checkedType`, about 9.9 -> 6.1 µs a message): map the
-  DTOs to Avro and Protobuf (a mapping, and a binary `WireMessage.value`); add AWS Glue Schema
-  Registry (its own API); register and check compatibility by `leyyo-build` at build time; run
-  against Confluent's own registry (`normalize=true`, `/schemas/ids/{id}/subjects`,
-  `/schemas/types`) and with Confluent's own JSON Schema serializer and deserializer against
-  `shouldFrameSchemaId`; run against a registry with real authentication (fake only so far).
+- [broker-11][low] Schema registry, what is left (`@leyyo/broker-schema-registry`; fourth round built
+  2026-12-24, broker-mono design 31, by proposal: Avro and Protobuf, AWS Glue, `schemaRegistryBuild`):
+  - `leyyo-build` (cli-mono) calls `schemaRegistryBuild.run({ broker, mode })`, writes the schemas and
+    fails the build when one is incompatible.
+  - Run against Confluent's own registry (`normalize=true`, `/schemas/ids/{id}/subjects`,
+    `/schemas/types`; not in the container catalog yet) and with Confluent's own JSON Schema, Avro and
+    Protobuf serializers and deserializers (JSON against `shouldFrameSchemaId`); run against a
+    registry with real authentication.
+  - Only on fakes, they wait for an AWS account or a LocalStack licence (protect-115) and an Azure
+    account: AWS Glue, the binary refusal of SNS and SQS, binary messages of Service Bus.
   - To confirm (by proposal): the skip trusts that the DTO's rules (`@Input`) and the JSON Schema of
     the same DTO agree; a rule only the schema has no longer stops a `@Publish` payload at the
     publisher (a consumer with `shouldValidate` still refuses it).
-  - Not tested: the isolated-worker path of the skip (a relayed `@Publish` is still checked by the
-    registry; by code reading only).
 
 #### Stores (the user, 2026-12-07)
 
@@ -702,12 +702,11 @@ maxDepth, where })`, `hasPath(from, to, { types, maxDepth })`, `ancestors` / `de
     and of the bulk jobs. Left: a real deadlock ran on
     PostgreSQL, MySQL, SQL Server and Oracle (entity-t1085); no abort was provoked on Couchbase,
     Cosmos DB, Firestore, DynamoDB or CouchDB.
-  - On DynamoDB the settle waits of new indexes overlap since 2026-12-24 (10 indexes on two empty
-    tables 652 -> 69 s). Left: the indexes of one table are still created one at a time and may
-    need minutes each on AWS (not measured), so many new indexes on one table may outlast the 10
-    minutes of `EntitySchemaHost` (the next run goes on); an index deleted by hand and made again under
-    the same name still counts as filled, since the table's ready marker lists it (read, not run). Idea:
-    declare the indexes in `CreateTable`.
+  - On DynamoDB a new table is made with its indexes and those of a schema settle side by side
+    (2026-12-24, document-t352; 10 indexes on two empty tables 652 -> 69 s). Left: indexes added to a
+    table that exists are still created one at a time and may need minutes each on AWS (not
+    measured), so many of them may outlast the 10 minutes of `EntitySchemaHost`; the next run goes
+    on.
   - The import conditions of the tests come from `vitestConditions.of` of `@leyyo/test` in every
     repository since 2026-12-24 (common-mono writes them itself, the kit is built on core), except
     graphql-mono (first in line: it has `graphql` 17, where a test can load two
@@ -880,9 +879,16 @@ attached like a data source, several by name; queue and entity move onto it, ent
 
 #### Later phases (2026-11-21)
 
-- [payment-12][low] Add subscriptions and billing (the scope of Laravel Cashier): Stripe Billing, Paddle
-  Billing, Mollie subscriptions, and the billing services Chargebee, Recurly, Zuora, Maxio,
-  Lago, Orb and Polar (plans, trials, coupons, invoices, dunning), as an area of its own.
+- [payment-12][low] Subscriptions and billing, what is left (built 2026-12-24 as `@leyyo/billing` with
+  Stripe Billing, Paddle Billing and Mollie subscriptions, against fakes only; payment-mono
+  `docs/design.md`, decision 27, by proposal): usage-based prices in the Stripe checkout (it always
+  sends a quantity) and usage records; a webhook decorator for `@leyyo/server`. The billing services
+  Chargebee, Recurly, Zuora, Maxio, Lago, Orb and Polar come as they are asked for, like the
+  providers of payment-6.
+  - The live tests payment-t530 to payment-t532 wait for sandboxes: `BILLING_STRIPE_SECRET_KEY`;
+    `BILLING_PADDLE_API_KEY` with `BILLING_PADDLE_TEST_PRICE_ID`; `BILLING_MOLLIE_API_KEY` with
+    `BILLING_MOLLIE_TEST_CUSTOMER_ID` (a customer with a mandate). Mollie does not explain its status
+    `suspended`; it is mapped to `unpaid`.
 
 - [payment-14][low] Marketplaces, what is left after 2026-12-24 (splits: Stripe, Adyen, PayPal,
   Craftgate, iyzico; release: Craftgate, iyzico; all against fakes only): Mangopay (a new provider),
