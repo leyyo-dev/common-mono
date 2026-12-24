@@ -500,9 +500,9 @@ Postponed on 2026-11-01 while designing (see `design.md`).
   - To decide: which `@leyyo/record-<database>` drivers run `connectionScope: 'request'`
     (`PooledRecordStore.connectionScopes`, with common-218), and whether `RecordStoreHost` of
     `@leyyo/record` opens a request-scoped store per request or only the driver's connection does.
-  - To decide: whether the stored-encryption job needs a stored resume place for isolates that
-    never live to the end of the job (in memory today, by proposal: nothing is kept without a
-    reader, `prd.11`).
+  - Decided by proposal (2026-12-24): the stored-encryption job keeps no resume place in a store; an
+    isolate that ends starts over, records already encrypted are passed over, and a big table is run
+    once from a Node process.
   - Not run on a real edge runtime: the resume of `encryptStored` and `reindex`
     (`BulkOptions.progress`); both resumed on real stores 2026-12-24 (entity-t1101, entity-t1103).
 
@@ -595,8 +595,8 @@ Error reporting to outside trackers (leyyo/error-mono; the error classes stay in
     1 ms; tus 387 / 769 ms, CPU 791 ms / 1.6 s (about 13 ms per chunk), RSS 368 / 412 MiB, 2 ms.
     Wait and memory are ahead of tus; the time is about 3.0 times tus (was 4.6-4.8), the CPU
     about 2.2 times (was 4.3).
-  - To decide: whether a path without the chunk store in between (a chunk straight to the bucket)
-    is worth a design; it is the only large cut left.
+  - Decided by proposal (2026-12-24): a path without the chunk store in between (a chunk straight to
+    the bucket) is tried and kept only if it measures at least 10 % less CPU; being built.
 
 #### Impala products (user, 2026-12-03)
 
@@ -675,8 +675,10 @@ maxDepth, where })`, `hasPath(from, to, { types, maxDepth })`, `ancestors` / `de
   5 minutes):
   - A reader in another service (a cascade owner, a stored rollup, a live room, a delayed job) is
     invisible to the writing process: today the writing service declares
-    `entities.hook({ lifecycle }, { models })`. To decide: the reading service announces its need
-    over the hub instead.
+    `entities.hook({ lifecycle }, { models })`. Decided by proposal
+    (2026-12-24): it stays so. With an announcement over the hub, whether a write leaves an event
+    would depend on whether the reader happened to be up before it, and an event lost that way is
+    silent; the declaration is one line and holds from the first write.
   - To confirm (by proposal, built 2026-12-23): an event only a call brings without its outbox
     collection is the developer error `leyyo.entity.outbox.no-collection` (checked on the
     collection, not on the relay of the process; no lazy ensure, no silent skip). Open: on a store
@@ -731,10 +733,10 @@ maxDepth, where })`, `hasPath(from, to, { types, maxDepth })`, `ancestors` / `de
   - Doctor of the cli (built 2026-12-23/24: config files, presets and packages loaded through
     another package are read without running the project; a config-file value by section path is
     mapped through `configPath`, `keyCase`, `isConfigKey` and `configKey` of the manifest;
-    manifests of older builds stay "not seen statically" until their next publish). To decide:
-    whether `CallerIpConfig` (caller-mono), `PropagationConfig` and `LogConfig` (core) get a
-    `path` and `@ConfigKey`; without them no file fills `CALLER_IP_TRUSTED_PROXIES`,
-    `PROPAGATION_MAX_BYTES` or `LOG_LEVELS_CALL` by section path.
+    manifests of older builds stay "not seen statically" until their next publish). Decided by proposal
+    (2026-12-24): `CallerIpConfig`, `PropagationConfig` and `LogConfig` get no `path`: no section of
+    a leyyo package has one, since the sections of a file are the application's own layout; the
+    environment keys fill them.
   - Not run: the endpoint source of broker on AWS, Azure and Redpanda (broker-t569 runs there with
     their keys).
 
