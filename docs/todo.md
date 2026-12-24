@@ -859,10 +859,15 @@ From the vs-nestjs list of 2026-12-24: every case where NestJS is ahead, on a fe
     `test` an application with `@Injectable` classes and no `types.json` fails its start with
     `leyyo.core.di.records.missing` (a build without `leyyo gen` is a broken build); on a developer
     machine it stays a warning.
-  - 2026-12-24, done in `@leyyo/core` 2.0.289 (common-t2134), narrower than the proposal above:
-    outside `development` and `test` the start writes one `error` line instead of failing, since a
-    platform that keeps no assets on a file system (an edge bundle) would never start. Left:
-    measure nvl-t101 after the soak.
+  - 2026-12-24, done in `@leyyo/core` 2.0.292 (common-t2134), as proposed above after an
+    objection of the session that works the todo (2.0.289 had only written an error line):
+    outside `development` and `test` the start fails with `leyyo.core.di.records.missing`. An edge
+    bundle has the records too (`BundledAssetSource` of `leyyo-build assets`), so no platform is
+    left out. Allowed with `DI_RECORDS_MISSING_REASON` (`prd.12`), logged once; a test runner's
+    process (`NODE_ENV=test`) is exempt, also when a test loads `production`. Left: the applications
+    of leyyo/nest-vs-leyyo-mono build without `leyyo gen` (52 of 58) and are measured with
+    `NODE_ENV=production`, so their builds get `leyyo gen` when their lock moves past core 2.0.291;
+    measure nvl-t101 then.
 - [nvl-1015][per] mistakes: A decorator on the wrong target stops only at import, with its source line since core 2.0.202. NestJS reports it at compile time (TS1238, file and line) (R:109). Type standard decorators by their context so tsc refuses them.
   - 2026-12-24, decided by the user: type the standard decorators by their context, so tsc refuses
     a decorator on a wrong target.
