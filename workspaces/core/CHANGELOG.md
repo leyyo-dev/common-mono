@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.283 (2026-12-24)
+
+docs: the known limits of common-2070 where the developer reads them
+
 ## 2.0.282 (2026-12-24)
 
 Answer null and empty text of optional fields from the output plan; keep context values in flat lists

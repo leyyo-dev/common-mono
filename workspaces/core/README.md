@@ -1725,7 +1725,6 @@ cut, so it ends before the shutdown hooks close the stores it writes to:
 | a wake of `timerDelayer`                                                                      | `@leyyo/flow`                                                      |
 | a sweep                                                                                       | `@leyyo/bucket-fs`, `@leyyo/caller-session`, `@leyyo/file-chunked` |
 | a watched-error report on its way to the hub                                                  | `@leyyo/app-hub`                                                   |
-| the expiry of logger levels                                                                   | `@leyyo/playbook-hook`                                             |
 | a planned write of the index files                                                            | `@leyyo/vector-faiss`                                              |
 | a background move of a large subtree of record ACLs (`resume` finishes what is left)          | `@leyyo/security-entity`                                           |
 | the terminate of a client whose connect failed                                                | `@leyyo/document-firestore`                                        |

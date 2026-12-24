@@ -529,22 +529,6 @@ maxDepth, where })`, `hasPath(from, to, { types, maxDepth })`, `ancestors` / `de
 
 ### Without a hook, nothing happens
 
-- [common-2070][low] Follow-ups of "without a hook, nothing happens" in the entity layer; what was
-  built by proposal was confirmed by the user on 2026-12-24. Left:
-  - The row "the expiry of logger levels" of core's README (deferred work) names the old hook server of
-    playbook-mono; drop it with core's next release (from common-2069).
-  - On DynamoDB, indexes added to a table that exists are created one at a time and may need minutes
-    each on AWS (not measured), so many of them may outlast the 10 minutes of `EntitySchemaHost`; the
-    next run goes on.
-  - SQLite with several processes on one file, not known to the driver: write transactions of knex,
-    Kysely, the ORMs, a lease or `native`; outside WAL a commit still freezes for the timeout behind a
-    reader of the same process; a second copy of SQLite is not seen when the application opens the
-    library itself, with `ATTACH`, a hard link or in another worker thread. The two copies were not
-    measured on Linux.
-  - TypeORM's `migrationsRun` in several processes still races on Oracle, whose locks need a grant.
-  - The import conditions of the tests of nest-vs-leyyo-mono do not come from `vitestConditions.of` of
-    `@leyyo/test` yet.
-
 - [common-2069][acc] "Without a hook, nothing happens" (rule `prd.11`), what is left (built
   2026-12-23: entity lifecycle events only for a reader, no recovery and no trash list, core's
   endpoint memory keeps nothing without a consumer and a late one reads the areas again through
