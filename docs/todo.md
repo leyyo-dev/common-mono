@@ -717,15 +717,12 @@ maxDepth, where })`, `hasPath(from, to, { types, maxDepth })`, `ancestors` / `de
     bulk jobs too, never inside `repositories.transaction` (built 2026-12-23/24; a real deadlock on
     PostgreSQL and MySQL for update and insert). To confirm (by proposal): the retries of `insert`
     and of the bulk jobs. Left: no abort was provoked on SQL Server, Oracle, Couchbase, Cosmos DB,
-    Firestore, DynamoDB or CouchDB; MongoDB's server write conflict (code 112) that outlives the
-    driver's `withTransaction` is unmapped (`@leyyo/document-mongodb` would map it to
-    `DocumentConflictError`).
+    Firestore, DynamoDB or CouchDB.
   - On DynamoDB the settle waits of new indexes overlap since 2026-12-24 (10 indexes on two empty
     tables 652 -> 69 s). Left: the indexes of one table are still created one at a time and may
     need minutes each on AWS (not measured), so many new indexes on one table may outlast the 10
-    minutes of `EntitySchemaHost` (the next run goes on); `RecordCollection._ensureOnce`
-    (record-mono) and `EntityOutboxStore.applySchema` (entity-mono) still ask for their indexes
-    one by one (`hasConcurrentIndexes`); an index deleted by hand and made again under the same
+    minutes of `EntitySchemaHost` (the next run goes on); `@leyyo/outbox-document` still asks for
+    its two indexes one by one (the document layer has no `hasConcurrentIndexes`); an index deleted by hand and made again under the same
     name still counts as filled, since the table's ready marker lists it (read, not run). Idea:
     declare the indexes in `CreateTable`.
   - The import conditions of the tests come from `vitestConditions.of` of `@leyyo/test` in every
@@ -733,14 +730,19 @@ maxDepth, where })`, `hasPath(from, to, { types, maxDepth })`, `ancestors` / `de
     timeseries-mono, graphql-mono (first in line: it has `graphql` 17, where a test can load two
     copies without `module-sync`; the user's uncommitted edit is in the way) and
     nest-vs-leyyo-mono.
-  - SQLite with several processes on one file, what is left (built 2026-12-24 in sql-mono, to
-    confirm, by proposal: a wait of 5 s for a lock, `BEGIN IMMEDIATE` by default and a plain
-    `BEGIN` only with `isReadOnly`, a second connection of one process that would block it refused
-    at once as `leyyo.sql.sqlite.second-connection`): check the transactions of the SQLite drivers
-    of orm-mono (Drizzle, MikroORM, Prisma, Sequelize, TypeORM) for a write after a read under a
-    plain `BEGIN`; not known to the driver are write transactions of knex, Kysely, a lease or
-    `native`, and outside WAL a commit still freezes for the timeout behind a reader of the same
-    process. `@leyyo/vector-sqlite` was read: its transactions start with a write.
+  - SQLite with several processes on one file, what is left (built 2026-12-24 in sql-mono and
+    orm-mono, to confirm, by proposal: a wait of 5 s for a lock, `BEGIN IMMEDIATE` by default and a
+    plain `BEGIN` only for a declared read-only transaction, also in Drizzle, MikroORM, Prisma,
+    Sequelize and TypeORM; the transactions of one Sequelize instance queue in the process and its
+    retry of a locked statement is off; a second connection of one process that would block it is
+    refused at once as `leyyo.sql.sqlite.second-connection`): not known to the driver are write
+    transactions of knex, Kysely, the ORMs, a lease or `native`; outside WAL a commit still freezes
+    for the timeout behind a reader of the same process; two copies of SQLite in one process
+    (`node:sqlite` beside the better-sqlite3 of Prisma and TypeORM or the sqlite3 of Sequelize) do
+    not see each other's file locks, only the READMEs warn (idea: refuse at start an instance on
+    the file of an attached `SqlSqlite`); two processes that start with TypeORM's `migrationsRun`
+    run the same migration twice and the second fails; Sequelize ignores `isReadOnly` and opens the
+    file for writing.
   - Couchbase: a lookup right after a write reads "not found" (relations tests, worker t646) and
     `stores.ts` races `CREATE PRIMARY INDEX`; Oracle: entity-t720 returns no rows. Not run: Cosmos
     DB, CouchDB (no opener in `stores.ts`), ClickHouse (entity-t431).
@@ -1002,10 +1004,9 @@ attached like a data source, several by name; queue and entity move onto it, ent
     check.
   - The warning of a late source had a key core refuses (`late-source`, only dot case is taken), so
     it was lost; in entity the first write of a late repository even failed: `late.source` since
-    2026-12-24 in all nine repositories. So that it is caught in every repository: turn on
-    `leyyo/developer-warning-key` of `@leyyo/cli-eslint` in the 45 `eslint.config.ts` files that
-    have only `leyyo/decorator-own-line` (the wrappers with a variable key in graphql-mono and
-    grpc-mono need a disable with its reason).
+    2026-12-24 in all nine repositories. Since 2026-12-24 `leyyo/developer-warning-key` catches such a key while it is
+    written, in every repository but cache, pubsub, search, timeseries, vector and queue (work in
+    progress there), graphql-mono (the user's edit) and nest-vs-leyyo-mono.
   - Opened as it is attached since
     2026-12-23 (fakes and memory stores only): lock (`LockHost.startLate`), protect-sql
     (`SqlKeyStoreHost.prepareLate`), delayed (a `main` attached after a start that found nothing),
