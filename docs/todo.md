@@ -1215,14 +1215,6 @@ at startup, also written to `.TODO.md` on a developer machine.
 
 - [server-452][acc] Prove the peer of the GCP provider once on a deployed function: `_peerOf` takes the right-most `X-Forwarded-For` entry (`workspaces/gcp/src/functions.ts` near 136), which Google's front end appends and a client cannot forge (from Google's docs, not checked live; send a forged header and compare). Write in `gcp/README.md` that the Functions Framework run outside Google (a local run, GKE, a VM) has a fully client-chosen `X-Forwarded-For` and no setting to read the socket, so `peer` is forgeable there; add such a setting, or refuse to start outside Cloud Functions and Cloud Run without one. (the user, 2026-12-02: acc, needs a GCP account)
 
-#### Stores (the user, 2026-12-07)
-
-- [server-722][mid] Make `workspaces/node/test/drop.test.ts` (server-t558, server-t571) pass on
-  Node.js 24.22.1, the `.nvmrc` of leyyo/server-mono: its `afterEach` `httpServer.close()` waits
-  for the connection past `maxConnections` and times out after 10 s (the second test then finds
-  the provider still attached). It passes on Node.js 26.12.1, and fails on 24 also without the
-  change of nvl-1018 (found 2026-12-24); the level is the session's own proposal.
-
 ### site
 
 #### Moved from common (2026-11-22)
