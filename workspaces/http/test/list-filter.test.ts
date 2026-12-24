@@ -1,6 +1,6 @@
 import { describe, test } from 'vitest';
 import { strict as assert } from 'node:assert';
-import { BadRequestError, parseInput, ValidationError } from '@leyyo/core';
+import { errorTexts, parseInput, ValidationError } from '@leyyo/core';
 import { testMatch } from '@leyyo/core/testing';
 import {
   HttpFilterGroup,
@@ -51,7 +51,7 @@ describe('the list filter of the pag rule', () => {
     testMatch.same(ids(requestOf({ orderBy: [{ name: 'total', direction: 'asc' }] })), [1, 2, 3]);
   });
 
-  test('[common-t1173] a field, an operator, values or a direction the list does not take is a 400', () => {
+  test('[common-t1173] a field, an operator, values or a direction the list does not take is a 422 of the input', () => {
     for (const input of [
       requestOf({ where: [{ name: 'secret', op: 'eq', values: [1] }] }),
       requestOf({ where: [{ name: 'title', op: 'matches', values: ['.*'] }] }),
@@ -60,7 +60,7 @@ describe('the list filter of the pag rule', () => {
       requestOf({ where: [{ name: '__proto__', op: 'eq', values: [1] }] }),
       requestOf({ orderBy: [{ name: 'id', direction: 'up' }] }),
     ]) {
-      assert.throws(() => httpListFilter.apply(ORDERS, input, FIELDS), BadRequestError);
+      assert.throws(() => httpListFilter.apply(ORDERS, input, FIELDS), ValidationError);
     }
   });
 
@@ -88,11 +88,11 @@ describe('groups of the list filter', () => {
     testMatch.same(ids(requestOf({ where: [lampOrDear, { name: 'isPaid', op: 'false' }] })), [2]);
     assert.throws(
       () => ids(requestOf({ where: [{ or: [{ name: 'title', op: 'eq', values: ['Lamp'] }] }] })),
-      BadRequestError,
+      ValidationError,
     );
     assert.throws(
       () => ids(requestOf({ where: [{ or: [lamp, { name: 'secret', op: 'null' }] }] })),
-      BadRequestError,
+      ValidationError,
     );
     // Through the input pipeline a group of one condition, or a group in a group, is a 422.
     for (const where of [[{ or: [lamp] }], [{ or: [lamp, { or: [lamp, lamp] }] }]]) {
@@ -104,5 +104,61 @@ describe('groups of the list filter', () => {
     );
     assert.ok(parsed.where?.[0] instanceof HttpFilterGroup);
     testMatch.same(ids(parsed), [2]);
+  });
+});
+
+describe('the answer of a refused filter (nvl-1031)', () => {
+  /** What a caller reads of each item: its path and its message. */
+  const refusalsOf = (input: HttpFilterRequest): [string, string][] => {
+    try {
+      httpListFilter.apply(ORDERS, input, FIELDS);
+    } catch (e) {
+      assert.ok(e instanceof ValidationError);
+      assert.equal(e.params['$status'], 422);
+      return e.items.map((i) => [String(i.params['path']), errorTexts.localize(i)]);
+    }
+    assert.fail('the filter was taken');
+  };
+
+  test('[common-t2128] a refused name, operator or direction names the allowed ones, at the path of the body', () => {
+    testMatch.same(refusalsOf(requestOf({ where: [{ name: 'secret', op: 'eq', values: [1] }] })), [
+      [
+        '$.where[0].name',
+        'Expected one of id, title, isPaid, total at $.where[0].name (field of the list)',
+      ],
+    ]);
+    testMatch.same(refusalsOf(requestOf({ where: [{ name: 'isPaid', op: 'gt', values: [1] }] })), [
+      [
+        '$.where[0].op',
+        'Expected one of eq, not-eq, null, not-null, undefined, not-undefined, true, false at $.where[0].op (operator of isPaid)',
+      ],
+    ]);
+    testMatch.same(refusalsOf(requestOf({ orderBy: [{ name: 'id', direction: 'up' }] })), [
+      ['$.orderBy[0].direction', 'Expected one of asc, desc at $.orderBy[0].direction (direction)'],
+    ]);
+  });
+
+  test('[common-t2129] every refusal of a request is one item of one answer; values say what the operator takes', () => {
+    const refusals = refusalsOf(
+      requestOf({
+        where: [
+          { name: 'id', op: 'between', values: [1] },
+          {
+            or: [
+              { name: 'title', op: 'eq', values: ['Lamp'] },
+              { name: 'secret', op: 'null' },
+            ],
+          },
+          { name: 'total', op: 'in' },
+        ],
+        orderBy: [{ name: 'colour', direction: 'asc' }],
+      }),
+    );
+    testMatch.same(
+      refusals.map(([path]) => path),
+      ['$.where[0].values', '$.where[1].or[1].name', '$.where[2].values', '$.orderBy[0].name'],
+    );
+    assert.match(refusals[0]?.[1] ?? '', /between of id takes 2 values of type number/);
+    assert.match(refusals[2]?.[1] ?? '', /in of total takes one or more values of type number/);
   });
 });

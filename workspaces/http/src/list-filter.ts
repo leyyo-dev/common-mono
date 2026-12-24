@@ -1,4 +1,11 @@
-import { BadRequestError, defineValidator, Field, Fqn } from '@leyyo/core';
+import {
+  ChoiceMismatchError,
+  defineValidator,
+  Field,
+  Fqn,
+  TypeMismatchError,
+  ValidationError,
+} from '@leyyo/core';
 import { HttpList, PageQuery } from './list.ts';
 import { Body } from './source.ts';
 
@@ -145,12 +152,36 @@ interface Condition<T> {
   readonly values: readonly unknown[];
 }
 
+/** The directions of a sort. */
+const DIRECTIONS = ['asc', 'desc'];
+
+/**
+ * The refusals of one filter request, collected so the caller gets all of them in one answer, as
+ * the input pipeline gives the issues of a body.
+ */
+class FilterIssues {
+  readonly items: TypeMismatchError[] = [];
+
+  /** A value that is none of `allowed`: the message names them. */
+  choice(path: string, expected: string, value: unknown, allowed: readonly string[]): void {
+    this.items.push(new ChoiceMismatchError(path, expected, typeof value, value, allowed));
+  }
+
+  /** A value of a wrong shape, with why. */
+  mismatch(path: string, expected: string, value: unknown, reason: string): void {
+    const actual = Array.isArray(value) ? 'array' : typeof value;
+    this.items.push(new TypeMismatchError(path, expected, actual, value, reason));
+  }
+}
+
 /**
  * Filters, sorts and pages a list kept in memory by a filter request (the `pag` rule, `pag.2.8`):
  * only the fields a list allows, each operator checked against the field's type and the number of
- * its values. A name, an operator or a value the list does not take is a `BadRequestError`;
- * nothing from the caller is used unchecked. `matches` is left out (a pattern of the caller could
- * make the server spend its time on one call), and so are the operators of arrays and objects.
+ * its values. A name, an operator, a value or a direction the list does not take is refused as a
+ * body of a wrong shape is: one `ValidationError` (422) with an item per refusal at its path
+ * (`$.where[0].name`), and a refused name or operator names the allowed ones (nvl-1031). Nothing
+ * from the caller is used unchecked. `matches` is left out (a pattern of the caller could make the
+ * server spend its time on one call), and so are the operators of arrays and objects.
  */
 export interface HttpListFilter {
   apply<T>(records: readonly T[], input: HttpFilterRequest, fields: HttpFilterFields<T>): T[];
@@ -161,15 +192,21 @@ class HttpListFilterImpl implements HttpListFilter {
   /**
    * The records that match the search and every condition, sorted as asked (in their own order
    * otherwise).
-   * @throws {BadRequestError} for a field, an operator, a value or a direction the list does not take.
+   * @throws {ValidationError} for fields, operators, values or directions the list does not take.
    */
   apply<T>(records: readonly T[], input: HttpFilterRequest, fields: HttpFilterFields<T>): T[] {
+    const issues = new FilterIssues();
     // Each part is a list of conditions of which one holds: a group, or one condition alone.
     const conditions = (input.where ?? []).map((c, index) =>
       'or' in c
-        ? this._group(c, index, fields)
-        : [this._condition(c, `where.${String(index)}`, fields)],
+        ? this._group(c, index, fields, issues)
+        : [this._condition(c, `$.where[${String(index)}]`, fields, issues)],
     );
+    const orders = (input.orderBy ?? []).map((o, index) => this._order(o, index, fields, issues));
+    if (issues.items.length > 0) {
+      throw ValidationError.of(issues.items);
+    }
+    const parts = conditions as Condition<T>[][];
     const query = input.query?.trim().toLowerCase() ?? '';
     const texts = Object.values(fields).filter((f) => f.type === 'text');
     const matched = records.filter(
@@ -179,14 +216,14 @@ class HttpListFilterImpl implements HttpListFilter {
             const value = f.of(r);
             return typeof value === 'string' && value.toLowerCase().includes(query);
           })) &&
-        conditions.every((part) => part.some((c) => this._matches(c.field.of(r), c.op, c.values))),
+        parts.every((part) => part.some((c) => this._matches(c.field.of(r), c.op, c.values))),
     );
-    const orders = (input.orderBy ?? []).map((o, index) => this._order(o, index, fields));
-    if (orders.length === 0) {
+    const sorts = orders as { readonly field: HttpFilterField<T>; readonly sign: number }[];
+    if (sorts.length === 0) {
       return matched;
     }
     return matched.sort((a, b) => {
-      for (const { field, sign } of orders) {
+      for (const { field, sign } of sorts) {
         const order = this._compare(field.of(a), field.of(b));
         if (order !== 0) {
           return order * sign;
@@ -206,29 +243,42 @@ class HttpListFilterImpl implements HttpListFilter {
     group: HttpFilterGroup,
     index: number,
     fields: HttpFilterFields<T>,
-  ): Condition<T>[] {
-    const at = `where.${String(index)}.or`;
+    issues: FilterIssues,
+  ): (Condition<T> | undefined)[] {
+    const at = `$.where[${String(index)}].or`;
     if (group.or.length < 2) {
-      throw new BadRequestError({ field: at, count: group.or.length });
+      issues.mismatch(at, 'leyyo.http.HttpFilterGroup', group.or, 'fewer than 2 conditions');
+      return [];
     }
-    return group.or.map((c, inner) => this._condition(c, `${at}.${String(inner)}`, fields));
+    return group.or.map((c, inner) =>
+      this._condition(c, `${at}[${String(inner)}]`, fields, issues),
+    );
   }
 
   private _condition<T>(
     c: HttpFilterCondition,
     at: string,
     fields: HttpFilterFields<T>,
-  ): Condition<T> {
-    const field = this._field(c.name, `${at}.name`, fields);
-    if (!OPS_OF[field.type].includes(c.op)) {
-      throw new BadRequestError({ field: `${at}.op`, value: c.op });
+    issues: FilterIssues,
+  ): Condition<T> | undefined {
+    const field = this._field(c.name, `${at}.name`, fields, issues);
+    if (field === undefined) {
+      return undefined;
+    }
+    const ops = OPS_OF[field.type];
+    if (!ops.includes(c.op)) {
+      issues.choice(`${at}.op`, `operator of ${c.name}`, c.op, ops);
+      return undefined;
     }
     const values = c.values ?? [];
     const arity = ARITY[c.op];
     const isCountRight = arity === 'many' ? values.length > 0 : values.length === arity;
-    const isTypeRight = values.every((v) => typeof v === JS_TYPE_OF[field.type]);
-    if (!isCountRight || !isTypeRight) {
-      throw new BadRequestError({ field: `${at}.values`, op: c.op });
+    const jsType = JS_TYPE_OF[field.type];
+    if (!isCountRight || !values.every((v) => typeof v === jsType)) {
+      const count = arity === 'many' ? 'one or more' : String(arity);
+      const reason = `${c.op} of ${c.name} takes ${count} values of type ${jsType}`;
+      issues.mismatch(`${at}.values`, `${jsType}[]`, c.values, reason);
+      return undefined;
     }
     return { field, op: c.op, values };
   }
@@ -237,21 +287,26 @@ class HttpListFilterImpl implements HttpListFilter {
     o: HttpFilterOrder,
     index: number,
     fields: HttpFilterFields<T>,
-  ): { readonly field: HttpFilterField<T>; readonly sign: number } {
-    const field = this._field(o.name, `orderBy.${String(index)}.name`, fields);
+    issues: FilterIssues,
+  ): { readonly field: HttpFilterField<T>; readonly sign: number } | undefined {
+    const at = `$.orderBy[${String(index)}]`;
+    const field = this._field(o.name, `${at}.name`, fields, issues);
     if (o.direction !== 'asc' && o.direction !== 'desc') {
-      throw new BadRequestError({
-        field: `orderBy.${String(index)}.direction`,
-        value: o.direction,
-      });
+      issues.choice(`${at}.direction`, 'direction', o.direction, DIRECTIONS);
+      return undefined;
     }
-    return { field, sign: o.direction === 'asc' ? 1 : -1 };
+    return field === undefined ? undefined : { field, sign: o.direction === 'asc' ? 1 : -1 };
   }
 
-  private _field<T>(name: string, path: string, fields: HttpFilterFields<T>): HttpFilterField<T> {
+  private _field<T>(
+    name: string,
+    path: string,
+    fields: HttpFilterFields<T>,
+    issues: FilterIssues,
+  ): HttpFilterField<T> | undefined {
     const field = Object.hasOwn(fields, name) ? fields[name] : undefined;
     if (field === undefined) {
-      throw new BadRequestError({ field: path, value: name });
+      issues.choice(path, 'field of the list', name, Object.keys(fields));
     }
     return field;
   }
