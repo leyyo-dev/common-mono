@@ -65,7 +65,7 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
 
 #### From the notes (user, 2026-11-17)
 
-- [common-86][low] Clear the `@leyyo` scope on npmjs before the first publish of 2.x (the scope is the
+- [common-86][npm] Clear the `@leyyo` scope on npmjs before the first publish of 2.x (the scope is the
   user's; the second maintainer stays, the user, 2026-12-18): 36 old `@leyyo/*` 1.x packages
   (`builder` 3.x, `http` has a 2.0.1) and the unscoped `create-leyyo` 4.1.53. npm unpublishes a
   package older than 72 hours only with one maintainer, so the 36 are deprecated instead
@@ -73,7 +73,7 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
   only for `<2`, since 2.x goes on the same names); `create-leyyo` has one maintainer and may be
   unpublished (then no new version for 24 hours, and `4.1.53` never usable again) or deprecated
   the same way. Verdaccio keeps no proxy for `@leyyo/*` and `create-leyyo` until 2.x is on npmjs.
-- [common-2010][low] Publish leyyo 2.x to the public npm registry (registry.npmjs.org has `@leyyo/core` 1.1.3
+- [common-2010][npm] Publish leyyo 2.x to the public npm registry (registry.npmjs.org has `@leyyo/core` 1.1.3
   today), after the scope is cleared (common-86): the packages of every repository, in dependency
   order, by the user's hand or on their word (the publish itself stays the user's decision,
   `npm.1.3`); then give Verdaccio its proxy for `@leyyo/*` and `create-leyyo` back. Postponed by the
