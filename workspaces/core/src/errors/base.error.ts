@@ -101,7 +101,7 @@ function initializeError(
   if (kindTool.isMultipleClass(ctor)) {
     defineHidden(err, 'items', []);
   }
-  stackTool.defineLazy(err, boundary);
+  stackTool.defineLazy(err, ctor.hasFrames === false ? undefined : boundary);
 }
 
 /**
@@ -165,6 +165,13 @@ export class BaseError extends Error {
    * where it happened. Set with `@ErrorDef({ isRefusal: true })`; inherited, a subclass overrides it.
    */
   static readonly isRefusal?: boolean;
+  /**
+   * Whether an error of the class keeps the frames of the place that made it. `false` for an error
+   * made in great numbers whose place says nothing (a field that does not fit, a path without a
+   * route): its `stack` is its name and message, with the "Caused by" sections, and making it costs
+   * about half. Set with `@ErrorDef({ hasFrames: false })`; inherited, a subclass overrides it.
+   */
+  static readonly hasFrames?: boolean;
 
   /** Structured data of the error; safe to log. */
   declare params: ErrorParams;

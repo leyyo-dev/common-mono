@@ -4,6 +4,7 @@ import { describe, test, vi } from 'vitest';
 import {
   BaseError,
   DeveloperError,
+  ErrorDef,
   Field,
   parseInput,
   Pii,
@@ -574,6 +575,34 @@ describe('MultipleError', () => {
     assert.match(stack, /\n {4}Caused by: Error: native/);
     // Indented Caused by sections of items are not sections of the error itself
     assert.equal(stack.split('\nCaused by: ').length, 1);
+  });
+
+  test('[common-t2117] a class marked hasFrames: false captures no frames: its stack is the header and what it wraps; a subclass may take them back', () => {
+    @ErrorDef({ fqn: 'velo.shop.SizeSoldOutError', status: 409, hasFrames: false })
+    class SizeSoldOutError extends BaseError {}
+    @ErrorDef({ fqn: 'velo.shop.LastSizeSoldOutError', hasFrames: true })
+    class LastSizeSoldOutError extends SizeSoldOutError {}
+
+    const capture = vi.spyOn(Error, 'captureStackTrace');
+    try {
+      const made = new SizeSoldOutError('Size {{size}} is sold out', { size: 54 });
+      assert.equal(capture.mock.calls.length, 0);
+      assert.equal(made.stack, 'SizeSoldOutError: Size 54 is sold out');
+      assert.equal(new SizeSoldOutError('Another').stack, 'SizeSoldOutError: Another');
+      const wrapped = SizeSoldOutError.from(new Error('lost'), 'Sold out');
+      assert.match(
+        wrapped.stack ?? '',
+        /^SizeSoldOutError: Sold out\nCaused by: Error: lost\n {4}at /,
+      );
+    } finally {
+      capture.mockRestore();
+    }
+    assert.match(
+      new LastSizeSoldOutError('Gone').stack ?? '',
+      /^LastSizeSoldOutError: Gone\n {4}at /,
+    );
+    const several = MultipleError.of([new SizeSoldOutError('One'), new SizeSoldOutError('Two')]);
+    assert.match(several.stack ?? '', /\n {4}at [^]*\n {4}Suppressed: SizeSoldOutError: One\n/);
   });
 
   test('[common-t588] a wrapped native AggregateError becomes a MultipleError in the chain', () => {

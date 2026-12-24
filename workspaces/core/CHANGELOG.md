@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.281 (2026-12-24)
+
+Core: errors made in great numbers capture no frames (@ErrorDef hasFrames: false), the items of a refused input first
+
 ## 2.0.280 (2026-12-24)
 
 an optional connection holds the start no longer than a background try, 10 s instead of 30 (common-t2116)

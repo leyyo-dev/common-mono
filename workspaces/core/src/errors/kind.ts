@@ -11,6 +11,7 @@ export type ErrorClass<T extends BaseError = BaseError> = (abstract new (...args
   readonly defParams?: ErrorParams;
   /** Default group (`developer`, `validation`...); inherited, a subclass overrides it. */
   readonly defGroup?: string;
+  readonly hasFrames?: boolean;
 };
 /**
  * Tells what kind an error is. The error classes register themselves when their modules load,

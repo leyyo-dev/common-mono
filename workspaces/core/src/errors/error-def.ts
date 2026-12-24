@@ -45,6 +45,11 @@ export interface ErrorDefOptions {
    * at `warn` without the stack.
    */
   readonly isRefusal?: boolean;
+  /**
+   * `false`: an error of the class captures no frames (see `BaseError.hasFrames`), for one made in
+   * great numbers whose place says nothing.
+   */
+  readonly hasFrames?: boolean;
 }
 
 // The base error classes are defined where @ErrorDef cannot reach them (`base.error.ts` and
@@ -118,6 +123,9 @@ const errorDef: DecoratorDef<ErrorDefOptions> = registry.define<ErrorDefOptions>
       }
       if (options.isRefusal !== undefined) {
         Object.defineProperty(cls, 'isRefusal', { value: options.isRefusal, configurable: true });
+      }
+      if (options.hasFrames !== undefined) {
+        Object.defineProperty(cls, 'hasFrames', { value: options.hasFrames, configurable: true });
       }
       if (options.fqn !== undefined) {
         setFqn(cls, classFqnOf(options.fqn, context.name, '@ErrorDef'));

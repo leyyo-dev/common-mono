@@ -19,15 +19,18 @@ const OMITTED = /\n {4}\.\.\. (\d+) causes? omitted$/;
  * a callback of Node itself): where it failed, instead of a section without frames (common-1747).
  */
 const MAX_NODE_FRAMES_KEPT = 3;
+/** What was captured for an error without frames (`BaseError.hasFrames`), shared by all of them. */
+const NO_FRAMES: StackHolder = Object.freeze({ name: '', message: '', stack: '' });
 /** Builds the lazy stacks of errors, with their "Caused by" and "Suppressed" sections. */
 export interface StackTool {
   /**
    * Defines `stack` as a lazy getter: the chain is joined, filtered, trimmed and cached the first
    * time the stack is read. The header is built from `name` and `message` at that moment, so
    * changes made after construction show up. A second call keeps the captured frames and only
-   * gives the error its cause.
+   * gives the error its cause. Without a `boundary` no frames are captured: the stack is the header
+   * and what the error wraps.
    */
-  defineLazy(target: Error, boundary: StackBoundary, cause?: Error): void;
+  defineLazy(target: Error, boundary: StackBoundary | undefined, cause?: Error): void;
 }
 
 /**
@@ -57,7 +60,7 @@ const LAZY_STACK: PropertyDescriptor = Object.freeze({
 });
 
 class StackToolImpl implements StackTool {
-  defineLazy(target: Error, boundary: StackBoundary, cause?: Error): void {
+  defineLazy(target: Error, boundary: StackBoundary | undefined, cause?: Error): void {
     const state = errorStateOf(target);
     if (state !== undefined) {
       // Captured when the error was created, below the same boundary: never a second time.
@@ -65,9 +68,12 @@ class StackToolImpl implements StackTool {
       state.stack = undefined;
       return;
     }
-    // captureStackTrace builds the header line from this object's name and message.
-    const holder: StackHolder = { name: target.name, message: target.message };
-    Error.captureStackTrace(holder, boundary);
+    let holder = NO_FRAMES;
+    if (boundary !== undefined) {
+      // captureStackTrace builds the header line from this object's name and message.
+      holder = { name: target.name, message: target.message };
+      Error.captureStackTrace(holder, boundary);
+    }
     Object.defineProperty(target, ERROR_STATE, {
       value: {
         holder,

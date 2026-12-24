@@ -14,6 +14,8 @@ const REASON_MESSAGE = 'Expected {{expected}} at {{path}}, got {{actual}} ({{rea
   status: 422,
   message: 'Expected {{expected}} at {{path}}, got {{actual}}',
   group: 'validation',
+  // An item of a `ValidationError` or `TypeCheckError`, which has the frames.
+  hasFrames: false,
 })
 export class TypeMismatchError extends BaseError {
   /**

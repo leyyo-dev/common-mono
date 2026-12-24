@@ -449,6 +449,12 @@ circuit of `@leyyo/util-circuit`): its call is logged as `handler refused the ca
 the error's name and message and no stack, since what made the service refuse was logged where it
 happened. A subclass keeps the mark.
 
+An error made in great numbers whose place says nothing is marked with
+`@ErrorDef({ hasFrames: false })`: it captures no frames, which is a large part of what making an
+error costs, and its `stack` is its name and message with the "Caused by" sections. The items of a
+`ValidationError` (a field that does not fit, a broken rule) are such errors: the `ValidationError`
+itself has its frames. Leave it out where the stack is how you find the place.
+
 Every call ends with a `handler finished` line with its duration, at the level of its duration
 kind (`debug` when it was quick), whatever its outcome. A failed call has its `status` on that
 line. A call refused by a client error (a 404, a 422) writes nothing at `info` on the defaults

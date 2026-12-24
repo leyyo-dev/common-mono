@@ -239,6 +239,12 @@ See `docs/security-review-2026-11.md`.
     together and the later ones queue, for every framework. Left: the CPU of refused calls (refused
     write 66 us against 49, missing route 33 against 22, unknown id 40 against 30); close it after
     the soak on core 2.0.279, or keep only that.
+  - 2026-12-24, the refused calls: each field that did not fit captured a stack of core's own walk,
+    3 µs apiece, beside the frames of its `ValidationError`. Such items capture none now
+    (`@ErrorDef({ hasFrames: false })`, common-t2117; `RouteNotFoundError` too): a refused write with
+    three wrong fields 45 -> 35 µs through the memory server, a missing route 8.0 -> about 5.7. What is
+    left of a refused call is flat in the profile, but for the one capture of an error a handler
+    throws (3.4 µs), which stays: it says where.
 - [common-2084][mid] Bring graphql-mono, the only repository the sweep of 2026-12-23 left out (it
   has an uncommitted change of the developer), to the current packages once that change is in.
   Checked on 2026-12-24 on a copy outside the repository, with the change: `npm run check`, the
@@ -680,9 +686,10 @@ maxDepth, where })`, `hasPath(from, to, { types, maxDepth })`, `ancestors` / `de
     lease or `native`; outside WAL a commit still freezes for the timeout behind a reader of the same
     process; a second copy of SQLite is not seen when the application opens the library itself, with
     `ATTACH`, a hard link or in another worker thread; TypeORM's `migrationsRun` in several processes
-    still races on SQLite with `migrationsTransactionMode` `each` or `none`, and on Oracle, whose locks
-    need a grant (PostgreSQL, MySQL and SQL Server take a lock of the database since 2026-12-24,
-    orm-t257 to orm-t259; by proposal, to confirm: a process waits for it 10 minutes at most); the
+    still races on Oracle, whose locks need a grant (SQLite in every `migrationsTransactionMode`,
+    PostgreSQL, MySQL and SQL Server are locked since 2026-12-24, orm-t256 to orm-t260; by proposal,
+    to confirm: a process waits 10 minutes at most, and SQLite's lock for `each` and `none` is an
+    empty file beside the database that stays); the
     two copies were not measured on Linux.
   - The base tests ran on every store 2026-12-24 (Couchbase, SQL Server, Oracle and Cosmos DB the
     first time; lookups are read by key since, entity-t1100). CouchDB has no transactions and is refused
