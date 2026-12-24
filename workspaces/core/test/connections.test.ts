@@ -1,4 +1,4 @@
-import { afterEach, describe, test, vi } from 'vitest';
+import { afterEach, describe, onTestFinished, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
 import {
   BaseError,
@@ -13,6 +13,7 @@ import {
   connections,
   type ConnectionSpec,
   DeveloperError,
+  Logger,
   logger,
   ServiceUnavailableError,
   testResets,
@@ -373,6 +374,18 @@ describe('retry backoff', () => {
       Array.from({ length: 7 }, () => highest.next()),
       [1000, 2000, 4000, 8000, 16_000, 30_000, 30_000],
     );
+  });
+
+  test('[common-t2130] a largest step of its own caps every wait, also below the first step', () => {
+    const capped = new RetryBackoff(() => 0.999_999, 4000);
+    testMatch.same(
+      Array.from({ length: 6 }, () => capped.next()),
+      [1000, 2000, 4000, 4000, 4000, 4000],
+    );
+    capped.reset();
+    assert.equal(capped.next(), 1000);
+    const tiny = new RetryBackoff(() => 0, 200);
+    testMatch.same([tiny.next(), tiny.next()], [100, 100]);
   });
 
   test('[common-t377] reset starts from the first step again', () => {
@@ -1086,5 +1099,53 @@ describe('restore of what waited for a connection', () => {
     await vi.advanceTimersByTimeAsync(0);
     assert.equal(runs, 1);
     assert.equal(again.isRestoring, false);
+  });
+});
+
+describe('the waits of the start tries (nvl-1047)', () => {
+  test('[common-t2131] CONNECTIONS_START_MAX_WAIT_MS caps the waits between the start tries; by default 9 tries wait at most 4 s each', async () => {
+    vi.useFakeTimers();
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const waits: unknown[] = [];
+    const proto = Logger.prototype as unknown as { readonly warn: unknown };
+    const logged = vi.spyOn(proto, 'warn', 'get').mockReturnValue((...args: unknown[]) => {
+      const extra = args[2] as { waitMs?: unknown } | undefined;
+      waits.push(extra?.waitMs);
+    });
+    onTestFinished(() => {
+      logged.mockRestore();
+    });
+    const gone = { isDown: true, opens: 0 };
+    const failing = testTool.rejectionOf(
+      connections.start({ ...spec('gone', gone), isEager: true }),
+    );
+    await vi.advanceTimersByTimeAsync(40_000);
+    assert.ok((await failing) instanceof TestUnavailableError);
+    assert.equal(gone.opens, 9);
+    assert.equal(waits.length, 8);
+    assert.ok(
+      waits.every((w) => typeof w === 'number' && w <= 4000),
+      String(waits),
+    );
+    await testResets.$testRun();
+    waits.length = 0;
+    config.load({
+      sources: [
+        testTool.source({ CONNECTIONS_START_TRIES: '4', CONNECTIONS_START_MAX_WAIT_MS: '600' }),
+      ],
+    });
+    const short = { isDown: true, opens: 0 };
+    const fails = testTool.rejectionOf(
+      connections.start({ ...spec('short', short), isEager: true }),
+    );
+    await vi.advanceTimersByTimeAsync(5_000);
+    assert.ok((await fails) instanceof TestUnavailableError);
+    assert.equal(short.opens, 4);
+    assert.ok(
+      waits.every((w) => typeof w === 'number' && w >= 300 && w <= 600),
+      String(waits),
+    );
   });
 });

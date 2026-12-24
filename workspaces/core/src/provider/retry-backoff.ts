@@ -14,19 +14,28 @@ const MAX_RETRY_MS = 30_000;
 export class RetryBackoff {
   private _stepMs = FIRST_RETRY_MS;
 
-  /** @param _random A random number in `[0, 1)`; tests pass their own. */
-  constructor(private readonly _random: () => number = Math.random) {}
+  /**
+   * @param _random A random number in `[0, 1)`; tests pass their own.
+   * @param _maxStepMs The largest step, 30 s by default; the start tries of a connection keep it
+   *   short (`CONNECTIONS_START_MAX_WAIT_MS`), so a server that comes up is found soon.
+   */
+  constructor(
+    private readonly _random: () => number = Math.random,
+    private readonly _maxStepMs: number = MAX_RETRY_MS,
+  ) {
+    this._stepMs = Math.min(FIRST_RETRY_MS, _maxStepMs);
+  }
 
-  /** The wait before the next try; the step after it doubles, up to 30 s. */
+  /** The wait before the next try; the step after it doubles, up to the largest step. */
   next(): number {
     const stepMs = this._stepMs;
-    this._stepMs = Math.min(stepMs * 2, MAX_RETRY_MS);
+    this._stepMs = Math.min(stepMs * 2, this._maxStepMs);
     const half = stepMs / 2;
     return Math.round(half + this._random() * half);
   }
 
   /** Starts the waits from the first step again, after a success or a restart of the tries. */
   reset(): void {
-    this._stepMs = FIRST_RETRY_MS;
+    this._stepMs = Math.min(FIRST_RETRY_MS, this._maxStepMs);
   }
 }

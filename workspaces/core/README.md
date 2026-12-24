@@ -565,9 +565,10 @@ An optional connection that opens at start holds it no longer than a background 
 and it is up as soon as its open ends or a later try succeeds (common-t2116).
 
 A required connection that opens at start (eager, or one that takes calls or messages) is tried
-`CONNECTIONS_START_TRIES` times (6 by default) before the start fails, with growing, jittered
-waits between the tries (0.5-1 s, 1-2 s, 2-4 s, 4-8 s, 8-16 s: about 15 to 31 s in all, near the
-27 s of TypeORM); each failed try is logged. A database that comes
+`CONNECTIONS_START_TRIES` times (9 by default) before the start fails, with growing, jittered
+waits between the tries up to `CONNECTIONS_START_MAX_WAIT_MS` (4000 by default: 0.5-1 s, 1-2 s,
+then 2-4 s each, about 13.5 to 27 s in all, the 27 s of TypeORM, and a database that comes up late
+is found within 4 s); each failed try is logged. A database that comes
 up seconds after the service does not fail the start. Only an unavailable server
 (`ServiceUnavailableError` and its subclasses) is tried again; any other error (refused
 credentials, a mistake of the setup) fails the start at once. `1` tries once. Every wait extends

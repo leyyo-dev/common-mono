@@ -8,6 +8,7 @@ import {
   ConnectionsConfig,
   DEFAULT_OPEN_TIMEOUT_MS,
   DEFAULT_PROBE_TIMEOUT_MS,
+  DEFAULT_START_MAX_WAIT_MS,
   DEFAULT_START_TRIES,
 } from '../config/connections.config.ts';
 import { closing } from './closing.ts';
@@ -432,7 +433,7 @@ class ConnectionImpl implements Connection {
    * error (refused credentials, a mistake of the setup) comes out at once.
    */
   async openAtStart(tries: number): Promise<void> {
-    const backoff = new RetryBackoff();
+    const backoff = new RetryBackoff(Math.random, startMaxWaitMs());
     for (let attempt = 1; ; attempt++) {
       try {
         await this.openNow();
@@ -962,6 +963,14 @@ function openTimeoutMs(): number {
 function startTries(): number {
   const tries = config.isLoaded ? config.get(ConnectionsConfig).startTries : DEFAULT_START_TRIES;
   return Math.max(Math.trunc(tries), 1);
+}
+
+/** The largest step of the start waits: `CONNECTIONS_START_MAX_WAIT_MS`, at least 1. */
+function startMaxWaitMs(): number {
+  const ms = config.isLoaded
+    ? config.get(ConnectionsConfig).startMaxWaitMs
+    : DEFAULT_START_MAX_WAIT_MS;
+  return Math.min(Math.max(Math.trunc(ms), 1), MAX_TIMER_MS);
 }
 
 /** The deadline of a background try: `CONNECTIONS_PROBE_TIMEOUT_MS`, the default before the load. */
