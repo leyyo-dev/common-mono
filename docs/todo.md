@@ -657,9 +657,9 @@ maxDepth, where })`, `hasPath(from, to, { types, maxDepth })`, `ancestors` / `de
     `afterInsert` once, events rolled back with the stopped try) and each record of the worker's
     bulk jobs too, never inside `repositories.transaction` (built 2026-12-23/24; a real deadlock on
     PostgreSQL and MySQL for update and insert). To confirm (by proposal): the retries of `insert`
-    and of the bulk jobs. Left: a real deadlock ran on
-    PostgreSQL, MySQL, SQL Server and Oracle (entity-t1085); no abort was provoked on Couchbase,
-    Cosmos DB, Firestore, DynamoDB or CouchDB.
+    and of the bulk jobs. Real deadlocks ran on the four SQL servers (entity-t1085), real conflicts
+    on MongoDB, Couchbase, Cosmos DB, Firestore and DynamoDB (2026-12-24, entity-t1107,
+    entity-t1108, document-t354); CouchDB has no transactions.
   - On DynamoDB a new table is made with its indexes and those of a schema settle side by side
     (2026-12-24, document-t352; 10 indexes on two empty tables 652 -> 69 s). Left: indexes added to a
     table that exists are still created one at a time and may need minutes each on AWS (not
@@ -830,7 +830,7 @@ attached like a data source, several by name; queue and entity move onto it, ent
 - [payment-6][low] Add drivers for the other providers of `workspaces.md` as they are asked for: the global
   ones (Worldpay, Authorize.Net, 2Checkout / Verifone, CyberSource, Airwallex, Payoneer,
   FastSpring, Lemon Squeezy, Skrill, NETELLER), the Turkish ones (Sipay, Param, Moka, Hepsipay),
-  North America, Europe (Klarna, Viva Wallet, Nexi, Worldline, Trustly, ...), Asia Pacific (Cashfree,
+  North America, Europe (Klarna, Mangopay, Viva Wallet, Nexi, Worldline, Trustly, ...), Asia Pacific (Cashfree,
   Paytm, PhonePe, Xendit, ...), Latin America (PagSeguro, dLocal, EBANX, ...) and the Middle East and
   Africa (PayTabs, Tap, Paymob, Flutterwave, Paystack, ...); each checked against decisions 4 and 11
   first.
@@ -846,12 +846,14 @@ attached like a data source, several by name; queue and entity move onto it, ent
     `BILLING_MOLLIE_TEST_CUSTOMER_ID` (a customer with a mandate). Mollie does not explain its status
     `suspended`; it is mapped to `unpaid`.
 
-- [payment-14][low] Marketplaces, what is left after 2026-12-24 (splits: Stripe, Adyen, PayPal,
-  Craftgate, iyzico; release and hold: Stripe with several sellers, Craftgate, iyzico; all against
-  fakes only): Mangopay (a new provider), several sellers in one payment on PayPal (an order that
-  completes in part: HTTP 207, `PARTIALLY_COMPLETED`), PayPal's delayed disbursement and its release
-  (its guide shows no fields of the release's answer).
-  - To confirm (by proposal, 2026-12-24): a refund or a partial capture without `splits` follows the
+- [payment-14][acc] Marketplaces on PayPal, what is left after 2026-12-24 (splits: Stripe, Adyen,
+  PayPal with one seller, Craftgate, iyzico; release and hold: Stripe with several sellers,
+  Craftgate, iyzico; all against fakes only). Both need an account of an approved PayPal partner:
+  - Several sellers in one payment: PayPal may capture only some of them (HTTP 207,
+    `PARTIALLY_COMPLETED`), and the payment must not read as `succeeded` then; no `PaymentStatus` says
+    it yet. Until then several sellers are refused (`splits`).
+  - Delayed disbursement and its release: the guide shows no fields of the release's answer.
+  - Decided by proposal (2026-12-24): a refund or a partial capture without `splits` follows the
     provider's own rule instead of being refused: on Stripe the platform pays the whole refund, on
     Adyen a partial capture is booked to the platform, on iyzico a partial refund comes out of the
     first seller's item.
