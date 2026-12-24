@@ -330,10 +330,6 @@ See `docs/security-review-2026-11.md`.
   the leyyo side is built. Write the gateway side of `/behind-a-gateway/`. (the user,
   2026-12-03, through leyyo-site)
 
-#### From the NestJS comparison, part 2 (user, 2026-11-22)
-
-- [caller-392][low] Drop the fallbacks for what was stored before 2026-12-14, once the longest session lifetime has passed after the update is deployed: `shouldReadRawIds` of `@leyyo/caller-session-records` (unhashed session keys, caller-216; every `set` costs one more read meanwhile) and `CALLER_COOKIE_SHOULD_READ_UNBOUND_SIGNATURES` of `@leyyo/caller-cookie` (`s:` cookies signed over the value only, caller-215).
-
 #### Security review (common-221, 2026-11-27)
 
 See `common-mono/docs/security-review-2026-11.md`.
