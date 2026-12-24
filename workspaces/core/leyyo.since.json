@@ -42,6 +42,7 @@
   "leyyo.core.ConnectionsConfig": "2.0.0",
   "leyyo.core.ConnectionsConfig.openTimeoutMs": "2.0.0",
   "leyyo.core.ConnectionsConfig.probeTimeoutMs": "2.0.0",
+  "leyyo.core.ConnectionsConfig.startMaxWaitMs": "2.0.0",
   "leyyo.core.ConnectionsConfig.startTries": "2.0.0",
   "leyyo.core.ContentTooLargeError": "2.0.0",
   "leyyo.core.CorrelationConfig": "2.0.0",
