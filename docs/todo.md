@@ -991,31 +991,6 @@ attached like a data source, several by name; queue and entity move onto it, ent
     fake and memory drivers only.
   - Known limit, kept on purpose: a source attached while the application runs gets no decorated
     classes (`@Listener`, `@Producer`, subscribers, workers).
-- [record-60][low] Follow-ups of the paging work, what is left (built 2026-12-23, by proposal: the
-  key runs with the last order term on the SQL stores and the memory store, so a descending page
-  reads the index backward without a sort on PostgreSQL, MySQL and SQLite; a descending keyset page
-  has its bound, read in two statements; a store that ignores `after` is refused,
-  `leyyo.record.store.ignored-after`; MySQL remembers a read whose sort failed, per shape):
-  - To confirm (by proposal): in a descending order, records with equal order values now come
-    greater key first (smaller first before), so a descending read is the exact reverse of the
-    ascending one.
-  - DynamoDB orders nothing in the table.
-  - To confirm (by proposal, 2026-12-24; document-mono design section 13): `ensureIndex` of MongoDB
-    and Couchbase ends a plain or partial index with the key. An older index of that name is kept
-    and named in the warning `leyyo.document.keyless.index`; drop it in a maintenance window and
-    run `ensureIndex` again. MongoDB pages need no sort in both directions, Couchbase only
-    ascending (it reads no index backward). Left: `DocumentIndex` has no direction, so an index for
-    descending pages on Couchbase is made natively: whether to add one.
-  - Strings sort by their first 250 characters (MySQL, SQL Server) or 1000 bytes (Oracle). Oracle
-    picks an index only with histograms on its hidden columns, and its drift check does not compare
-    paths.
-  - An order of several fields in mixed directions sorts on every SQL store (no index gives it).
-  - Firestore: a native `find` with a window and no `orderBy` is sent without an order; the index
-    consequence of the written-out order was seen on the emulator only.
-  - MySQL: not measured: a raised `sort_buffer_size`, concurrent claimers with big rows; the 64/64
-    bounds of `DeferredReads` are a proposal.
-  - The ignored-`after` check does not see a store that ignores `after` in a loop that removes the
-    record of the place each round, nor a `select` without the order paths.
 
 #### With the modules of later areas, at the end of the leyyo work (user, 2026-11-20)
 
