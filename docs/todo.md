@@ -839,24 +839,10 @@ attached like a data source, several by name; queue and entity move onto it, ent
   `<METHOD> <URI>\n<client-id>.<request-time>.<body>` with the merchant's private key), headers of
   their own that `HttpClient` can send; answers and notifications are checked with Antom's public
   key. Needs an Antom merchant account. Alipay is also a method of Stripe and Adyen. (the user, 2026-12-02: acc, needs an Antom merchant account)
-- [payment-6][low] Add drivers for the other providers of `workspaces.md` as they are asked for: the global
-  ones (Worldpay, Authorize.Net, 2Checkout / Verifone, CyberSource, Airwallex, Payoneer,
-  FastSpring, Lemon Squeezy, Skrill, NETELLER), the Turkish ones (Sipay, Param, Moka, Hepsipay),
-  North America, Europe (Klarna, Mangopay, Viva Wallet, Nexi, Worldline, Trustly, ...), Asia Pacific (Cashfree,
-  Paytm, PhonePe, Xendit, ...), Latin America (PagSeguro, dLocal, EBANX, ...) and the Middle East and
-  Africa (PayTabs, Tap, Paymob, Flutterwave, Paystack, ...); each checked against decisions 4 and 11
-  first.
 
 #### The base (2026-11-21)
 
 #### Later phases (2026-11-21)
-
-- [payment-12][low] Subscriptions and billing, what is left: the billing services Chargebee, Recurly,
-  Zuora, Maxio, Lago, Orb and Polar as they are asked for, like the providers of payment-6.
-  - The live tests payment-t530 to payment-t532 wait for sandboxes: `BILLING_STRIPE_SECRET_KEY`;
-    `BILLING_PADDLE_API_KEY` with `BILLING_PADDLE_TEST_PRICE_ID`; `BILLING_MOLLIE_API_KEY` with
-    `BILLING_MOLLIE_TEST_CUSTOMER_ID` (a customer with a mandate). Mollie does not explain its status
-    `suspended`; it is mapped to `unpaid`.
 
 - [payment-14][acc] Marketplaces on PayPal, what is left after 2026-12-24 (splits: Stripe, Adyen,
   PayPal with one seller, Craftgate, iyzico; release and hold: Stripe with several sellers,
@@ -1003,11 +989,6 @@ See `common-mono/docs/security-review-2026-11.md`. The unauthenticated revocatio
 #### Validators on zod
 
 #### Formats on the validator library
-
-#### Texts
-
-- [rule-5][low] Add the texts in other languages.
-  - Decided (the user, 2026-12-23): English first; other languages wait. Nothing to build until a language is named.
 
 #### Format types (user, 2026-11-15)
 
@@ -1979,6 +1960,24 @@ check of received ones; see its `docs/design.md`. Nothing is open (2026-11-26).
 
 - [orm-15][low] Support the edge adapters of Drizzle (neon-http, d1, libsql) and Prisma's driver adapters (`docs/edge.md`, "After 1.0").
 
+### payment
+
+#### Moved from phase 1 (user, 2026-12-24)
+
+- [payment-6][low] Add drivers for the other providers of `workspaces.md` as they are asked for: the global
+  ones (Worldpay, Authorize.Net, 2Checkout / Verifone, CyberSource, Airwallex, Payoneer,
+  FastSpring, Lemon Squeezy, Skrill, NETELLER), the Turkish ones (Sipay, Param, Moka, Hepsipay),
+  North America, Europe (Klarna, Mangopay, Viva Wallet, Nexi, Worldline, Trustly, ...), Asia Pacific (Cashfree,
+  Paytm, PhonePe, Xendit, ...), Latin America (PagSeguro, dLocal, EBANX, ...) and the Middle East and
+  Africa (PayTabs, Tap, Paymob, Flutterwave, Paystack, ...); each checked against decisions 4 and 11
+  first.
+- [payment-12][low] Subscriptions and billing, what is left: the billing services Chargebee, Recurly,
+  Zuora, Maxio, Lago, Orb and Polar as they are asked for, like the providers of payment-6.
+  - The live tests payment-t530 to payment-t532 wait for sandboxes: `BILLING_STRIPE_SECRET_KEY`;
+    `BILLING_PADDLE_API_KEY` with `BILLING_PADDLE_TEST_PRICE_ID`; `BILLING_MOLLIE_API_KEY` with
+    `BILLING_MOLLIE_TEST_CUSTOMER_ID` (a customer with a mandate). Mollie does not explain its status
+    `suspended`; it is mapped to `unpaid`.
+
 ### playbook
 
 - [playbook-10][low] Document and refactor the example applications of leyyo/playbook-mono (user,
@@ -1993,6 +1992,13 @@ check of received ones; see its `docs/design.md`. Nothing is open (2026-11-26).
 - [playbook-1][low] **Modules of later areas**: entity (the search documents of leyyo/entity-mono, which
   `deliver` and must not be lost) and i18n, each a module of its own on `hookChannels`. Left for
   the end of the leyyo work (the user, 2026-11-13).
+
+### rule
+
+#### Moved from phase 1 (user, 2026-12-24)
+
+- [rule-5][low] Add the texts in other languages.
+  - Decided (the user, 2026-12-23): English first; other languages wait. Nothing to build until a language is named.
 
 ### scheduler
 
