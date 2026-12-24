@@ -261,19 +261,10 @@ See `common-mono/docs/security-review-2026-11.md`.
 
 #### Type reflection (user, 2026-11-15)
 
-- [cli-16][low] Type reflection, step E, what is left: the JSDoc tags in the catalog (after common-59
-  builds it).
-
 #### Editor support (user, 2026-11-15)
 
 `@leyyo/cli-ts`, `@leyyo/cli-eslint`, `@leyyo/cli-schemas` and `leyyo editor` are built
 (2026-11-18), with the editor entries of core, common-i18n, server, entity and grpc.
-
-- [cli-25][low] Try the editor support in a real VS Code and IntelliJ on a project prepared with
-  `leyyo editor`: the completions, warnings and fixes of `@leyyo/cli-ts` and the area entries,
-  the ESLint rules, the JSON schemas and the tasks / run configurations (only tested through a
-  tsserver started in a test so far); `typescript.tsserver.nodePath` when the editor's Node is
-  older than 26.
 
 #### From the notes (user, 2026-11-17)
 
@@ -286,11 +277,6 @@ See `common-mono/docs/security-review-2026-11.md`.
 #### AI-assisted development (user, 2026-11-22)
 
 #### Release, more proposals (user, 2026-11-22)
-
-- [cli-419][low] Add the first release codemod to the `codemods` registry of `@leyyo/cli`
-  (`workspaces/base/src/local/codemods.ts`) with the first breaking release: `leyyo update` runs the
-  codemods whose release its raises cross (built 2026-12-19, cli 2.0.148, `--no-codemods` skips);
-  the registry holds only `formats`, without a release.
 
 #### From an outside review of the site (user, 2026-11-24)
 
@@ -545,8 +531,6 @@ maxDepth, where })`, `hasPath(from, to, { types, maxDepth })`, `ancestors` / `de
 
 - [common-2070][low] Follow-ups of "without a hook, nothing happens" in the entity layer; what was
   built by proposal was confirmed by the user on 2026-12-24. Left:
-  - On a store that makes collections by itself, an event only a call brings is still written without
-    any relay (elsewhere it is the developer error `leyyo.entity.outbox.no-collection`).
   - On DynamoDB, indexes added to a table that exists are created one at a time and may need minutes
     each on AWS (not measured), so many of them may outlast the 10 minutes of `EntitySchemaHost`; the
     next run goes on.
@@ -1708,6 +1692,20 @@ check of received ones; see its `docs/design.md`. Nothing is open (2026-11-26).
 - [cli-3][low] Run `leyyo convert nest` (`workspaces/base/src/convert/`) on the NestJS projects that
   move to impala-rd: every fix done by hand there becomes a rule of the converter (`nest-tables.ts`
   and its helpers), the counts of `manual` and `unknown` per reason feed its next version.
+
+#### Moved from phase 1 (user, 2026-12-24)
+
+- [cli-419][low] Add the first release codemod to the `codemods` registry of `@leyyo/cli`
+  (`workspaces/base/src/local/codemods.ts`) with the first breaking release: `leyyo update` runs the
+  codemods whose release its raises cross (built 2026-12-19, cli 2.0.148, `--no-codemods` skips);
+  the registry holds only `formats`, without a release.
+- [cli-25][low] Try the editor support in a real VS Code and IntelliJ on a project prepared with
+  `leyyo editor`: the completions, warnings and fixes of `@leyyo/cli-ts` and the area entries,
+  the ESLint rules, the JSON schemas and the tasks / run configurations (only tested through a
+  tsserver started in a test so far); `typescript.tsserver.nodePath` when the editor's Node is
+  older than 26.
+- [cli-16][low] Type reflection, step E, what is left: the JSDoc tags in the catalog (after common-59
+  builds it).
 
 ### common
 
