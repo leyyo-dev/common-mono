@@ -25,7 +25,7 @@ const overridableDef = builtin('leyyo.core.Overridable', () =>
 );
 
 const overriderDef = builtin('leyyo.core.Overrider', () =>
-  registry.define<AnyClass>({
+  registry.define<AnyClass, 'class'>({
     fqn: 'leyyo.core.Overrider',
     targets: ['class'],
     inherit: 'none',
@@ -54,7 +54,7 @@ const overrides: OverrideInfo[] = [];
  * `leyyo.core.override.twice`, when the class is defined.
  */
 export const Overrider = overriderDef.factory(
-  (target: AnyClass): UniversalDecorator =>
+  (target: AnyClass): UniversalDecorator<'class'> =>
     (value, context) => {
       // Installed before the registry links the class: the link checks what its members require
       // (`@OnShutdown` needs `@Injectable`), and the overrider gets `@Injectable` here.

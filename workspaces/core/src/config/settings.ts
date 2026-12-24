@@ -55,7 +55,7 @@ const settingsDef = builtin('leyyo.core.Settings', () =>
  * them by FQN: `{ "<fqn>": { "batchSize": 200 } }`. Read them with `settings.get(Cls)`.
  */
 export const Settings = settingsDef.factory(
-  (fqn: string | Namespace): UniversalDecorator =>
+  (fqn: string | Namespace): UniversalDecorator<'class'> =>
     (value, context) => {
       settingsDef.decorate()(value, context);
       const name = classFqnOf(fqn, context.name, '@Settings');

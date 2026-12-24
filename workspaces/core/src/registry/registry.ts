@@ -78,10 +78,14 @@ export interface DecoratorFactory<D> {
 }
 
 /** Specification of a new decorator, passed to `Registry.define`. */
-export interface DecoratorSpec<O> {
+export interface DecoratorSpec<O, K extends DecoratorTarget = DecoratorTarget> {
   /** Fully qualified name of the decorator, e.g. `leyyo.core.Component`. */
   readonly fqn: string;
-  readonly targets: readonly DecoratorTarget[];
+  /**
+   * Where it may be used. Written as a list in the spec, it types the decorator: tsc refuses it
+   * on another target (TS1238, TS1240, TS1241), as the registry does at run time.
+   */
+  readonly targets: readonly K[];
   readonly repeat?: DecoratorRepeat;
   readonly inherit?: DecoratorInherit;
   /** What the decorator is for, e.g. `validator`; `marker` by default. See `BUILTIN_CATEGORIES`. */
@@ -113,10 +117,10 @@ export interface DecoratorSpec<O> {
 }
 
 /** Specification of an alias, passed to `DecoratorDef.alias`. */
-export interface AliasSpec<O> {
+export interface AliasSpec<O, K extends DecoratorTarget = DecoratorTarget> {
   readonly fqn: string;
   /** Can only narrow: must be a subset of the original's targets. */
-  readonly targets?: readonly DecoratorTarget[];
+  readonly targets?: readonly K[];
   /** `once` is allowed when the original is `multiple`; the reverse is not. */
   readonly repeat?: DecoratorRepeat;
   /** Added to the original's tags. */
@@ -185,14 +189,26 @@ export interface RestrictedClassContext {
   readonly metadata: DecoratorMetadata;
 }
 
+/** The decorator context TypeScript passes for each target. */
+export interface DecoratorContextMap {
+  readonly class: ClassDecoratorContext | RestrictedClassContext;
+  readonly method: ClassMethodDecoratorContext;
+  readonly getter: ClassGetterDecoratorContext;
+  readonly setter: ClassSetterDecoratorContext;
+  readonly field: ClassFieldDecoratorContext;
+  readonly accessor: ClassAccessorDecoratorContext;
+}
+
 /**
- * A decorator usable on any target, also a class with a protected constructor; the registry
- * checks the target at run time.
+ * A decorator made by `def.decorate(...)`, typed by the targets of its definition: tsc refuses it
+ * on another target (TS1238 on a class, TS1240 on a field, TS1241 on a method or accessor), as
+ * the registry does at run time (nvl-1015). Without a type argument it takes every target, also a
+ * class with a protected constructor. Its context is compared both ways (as a method parameter),
+ * so a decorator of some targets still fits where any decorator is taken.
  */
-export type UniversalDecorator = (
-  value: unknown,
-  context: DecoratorContext | RestrictedClassContext,
-) => void;
+export type UniversalDecorator<K extends DecoratorTarget = DecoratorTarget> = {
+  bivarianceHack(value: unknown, context: DecoratorContextMap[K]): void;
+}['bivarianceHack'];
 
 const ENTRIES = Symbol.for('leyyo.core.registry.entries');
 const CLEAR = Symbol.for('leyyo.core.registry.clear');
@@ -240,7 +256,9 @@ export interface DecoratorDefLeyyo<O> {
  */
 export interface RegistryLeyyo {
   /** Defines a system decorator; only the core does. */
-  defineSystem<O = undefined>(spec: Omit<DecoratorSpec<O>, 'category'>): DecoratorDef<O>;
+  defineSystem<O = undefined, const K extends DecoratorTarget = DecoratorTarget>(
+    spec: Omit<DecoratorSpec<O, K>, 'category'>,
+  ): DecoratorDef<O, K>;
   /**
    * Defines a decorator whose definition is a subclass of `DecoratorDef` (e.g. a middleware
    * definition with a callback); the same checks as `define` apply, except the reserved
@@ -280,9 +298,12 @@ export interface RegistryLeyyo {
 }
 
 /** A decorator definition. `def.decorate(options)` produces the actual decorator. */
-export class DecoratorDef<O = undefined> implements DecoratorRef {
+export class DecoratorDef<
+  O = undefined,
+  K extends DecoratorTarget = DecoratorTarget,
+> implements DecoratorRef {
   readonly fqn: string;
-  readonly targets: readonly DecoratorTarget[];
+  readonly targets: readonly K[];
   readonly repeat: DecoratorRepeat;
   readonly inherit: DecoratorInherit;
   readonly category: string;
@@ -306,7 +327,7 @@ export class DecoratorDef<O = undefined> implements DecoratorRef {
    */
   constructor(
     registry: Registry,
-    spec: DecoratorSpec<O>,
+    spec: DecoratorSpec<O, K>,
     parent?: DecoratorDef<O>,
     defaults: Partial<O> = {},
   ) {
@@ -390,7 +411,7 @@ export class DecoratorDef<O = undefined> implements DecoratorRef {
    * Alias: extends a definition under a new name without changing it. An alias behaves like a
    * subtype: queries on the original also find usages of the alias. Constraints can only narrow.
    */
-  alias(spec: AliasSpec<O>): DecoratorDef<O> {
+  alias<const A extends K = K>(spec: AliasSpec<O, A>): DecoratorDef<O, A> {
     if (this.category === 'system') {
       throw new DeveloperError(
         'leyyo.core.decorator.system-alias',
@@ -420,8 +441,10 @@ export class DecoratorDef<O = undefined> implements DecoratorRef {
         },
       );
     }
-    const targets = spec.targets ?? this.targets;
-    const widened = targets.filter((t) => !this.targets.includes(t));
+    const targets: readonly DecoratorTarget[] = spec.targets ?? this.targets;
+    const widened = targets.filter(
+      (t) => !(this.targets as readonly DecoratorTarget[]).includes(t),
+    );
     if (widened.length > 0) {
       throw new DeveloperError(
         'leyyo.core.decorator.alias-widens',
@@ -447,11 +470,12 @@ export class DecoratorDef<O = undefined> implements DecoratorRef {
         },
       );
     }
-    const def = new DecoratorDef<O>(
+    const def = new DecoratorDef<O, A>(
       this._registry,
       {
         fqn: spec.fqn,
-        targets,
+        // Checked above: a subset of the original's.
+        targets: targets as readonly A[],
         repeat: spec.repeat ?? this.repeat,
         inherit: this.inherit,
         ...(spec.tags === undefined ? {} : { tags: spec.tags }),
@@ -531,7 +555,7 @@ export class DecoratorDef<O = undefined> implements DecoratorRef {
    * Produces the actual decorator. When the definition has a `replace` hook, the decorator returns
    * its result; typed wrappers (e.g. an accessor decorator) cast it to their own signature.
    */
-  decorate(...args: undefined extends O ? [options?: O] : [options: O]): UniversalDecorator {
+  decorate(...args: undefined extends O ? [options?: O] : [options: O]): UniversalDecorator<K> {
     const options = this.resolveOptions(args[0]);
     // A restricted class context is a class context at run time.
     return (value: unknown, context: DecoratorContext | RestrictedClassContext) =>
@@ -667,7 +691,9 @@ export class Registry {
    * `defineMethodInterceptor`),
    * `leyyo.core.decorator.unknown-context`, `leyyo.core.decorator.no-context` (middleware).
    */
-  define<O = undefined>(spec: DecoratorSpec<O>): DecoratorDef<O> {
+  define<O = undefined, const K extends DecoratorTarget = DecoratorTarget>(
+    spec: DecoratorSpec<O, K>,
+  ): DecoratorDef<O, K> {
     if (spec.category === 'system') {
       throw new DeveloperError(
         'leyyo.core.decorator.reserved-category',
@@ -690,15 +716,17 @@ export class Registry {
         },
       );
     }
-    return this._define(spec);
+    return this._define(spec) as unknown as DecoratorDef<O, K>;
   }
 
   /**
    * Defines a system decorator; only the core does.
    * @internal
    */
-  private _defineSystem<O = undefined>(spec: Omit<DecoratorSpec<O>, 'category'>): DecoratorDef<O> {
-    return this._define({ ...spec, category: 'system' });
+  private _defineSystem<O = undefined, const K extends DecoratorTarget = DecoratorTarget>(
+    spec: Omit<DecoratorSpec<O, K>, 'category'>,
+  ): DecoratorDef<O, K> {
+    return this._define<O>({ ...spec, category: 'system' }) as unknown as DecoratorDef<O, K>;
   }
 
   /** Adds a category, e.g. `entity` of an ORM wrapper. */

@@ -86,7 +86,7 @@ export const ENTITY_TAG = 'entity';
  * injectable without `@Injectable`.
  */
 export function defineHost<O = undefined>(spec: HostSpec<O>): DecoratorDef<O> {
-  return registry.define<O>({
+  return registry.define<O, 'class'>({
     fqn: spec.fqn,
     targets: ['class'],
     category: 'host',
@@ -98,7 +98,7 @@ export function defineHost<O = undefined>(spec: HostSpec<O>): DecoratorDef<O> {
 
 /** Defines an endpoint decorator: a method that runs as a handler in its context. */
 export function defineEndpoint<O = undefined>(spec: EndpointSpec<O>): DecoratorDef<O> {
-  return registry.define<O>({
+  return registry.define<O, 'method'>({
     fqn: spec.fqn,
     targets: ['method'],
     category: 'endpoint',
@@ -134,11 +134,19 @@ export interface IoOptions extends InputOptions, OutputOptions {
 export const VIEW = token<string>('leyyo.core.View');
 
 const inputDef = builtin('leyyo.core.Input', () =>
-  registry.define<IoOptions>({ fqn: 'leyyo.core.Input', targets: ['method'], tags: ['io'] }),
+  registry.define<IoOptions, 'method'>({
+    fqn: 'leyyo.core.Input',
+    targets: ['method'],
+    tags: ['io'],
+  }),
 );
 
 const outputDef = builtin('leyyo.core.Output', () =>
-  registry.define<IoOptions>({ fqn: 'leyyo.core.Output', targets: ['method'], tags: ['io'] }),
+  registry.define<IoOptions, 'method'>({
+    fqn: 'leyyo.core.Output',
+    targets: ['method'],
+    tags: ['io'],
+  }),
 );
 
 /**
@@ -168,7 +176,7 @@ export interface InputForOptions extends InputOptions {
 const MEDIA_TYPE = /^[a-z0-9][a-z0-9!#$&^_.+-]*\/[a-z0-9][a-z0-9!#$&^_.+-]*$/;
 
 const inputForDef = builtin('leyyo.core.InputFor', () =>
-  registry.define<InputForOptions>({
+  registry.define<InputForOptions, 'method'>({
     fqn: 'leyyo.core.InputFor',
     targets: ['method'],
     repeat: 'multiple',

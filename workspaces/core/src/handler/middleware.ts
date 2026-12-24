@@ -341,7 +341,7 @@ export interface SkipOptions {
 }
 
 const skipDef = builtin('leyyo.core.Skip', () =>
-  registry.define<SkipOptions>({
+  registry.define<SkipOptions, 'class' | 'method'>({
     fqn: 'leyyo.core.Skip',
     targets: ['class', 'method'],
     repeat: 'multiple',

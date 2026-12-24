@@ -75,7 +75,7 @@ for (const [cls, name] of [
   errorPool.register(cls);
 }
 
-const errorDef: DecoratorDef<ErrorDefOptions> = registry.define<ErrorDefOptions>({
+const errorDef: DecoratorDef<ErrorDefOptions, 'class'> = registry.define<ErrorDefOptions, 'class'>({
   fqn: 'leyyo.core.ErrorDef',
   targets: ['class'],
   inherit: 'none',

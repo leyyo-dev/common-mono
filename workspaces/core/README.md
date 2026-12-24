@@ -81,6 +81,30 @@ class MyPriceService extends PriceService {
 - The library class may have lifecycle hooks (`@OnShutdown`): the overrider runs them once, as
   the instance the container builds for the target.
 
+## Decorators typed by their targets
+
+A decorator made by `def.decorate(...)` is typed by the targets of its definition
+(`UniversalDecorator<'method'>`), so tsc refuses it on another target, with the file and the line
+(TS1238 on a class, TS1240 on a field, TS1241 on a method or an accessor), before the registry
+would refuse it at the import (nvl-1015; common-t2135 to common-t2137). The standard decorators
+of the core, the validators of `defineValidator` (on a field, and on a class too only when the spec
+lists it) and the pipes of `definePipe` (on a field) are typed this way.
+
+- `registry.define({ targets: ['method'] })` types it from the list. TypeScript infers no type
+  argument once one is given, so a definition with an option type names its targets too:
+  `registry.define<AuditOptions, 'class' | 'method'>({ targets: ['class', 'method'], ... })`,
+  `defineValidator<readonly string[], 'field' | 'class'>({ targets: ['field', 'class'], ... })`.
+  Without the second argument the definition takes every target (`define`) or the field
+  (`defineValidator`), and a list with another target does not compile.
+- A list typed as `readonly DecoratorTarget[]` and `UniversalDecorator` without an argument take
+  every target, as before.
+- A function of its own that wraps a definition is typed with the targets it allows:
+  `(fqn: string): UniversalDecorator<'class'> => (value, context) => { def.decorate()(value, context); ... }`.
+  Typed as a plain `UniversalDecorator`, its `context` is of every target, and the call of the
+  narrower decorator does not compile (TS2345).
+- A test that puts a decorator on a wrong target on purpose, to see the registry refuse it, widens
+  it: `@(Url() as UniversalDecorator)`.
+
 ## Stereotypes
 
 `stereotypes` records the role each class and definition plays. The decorator or the definer

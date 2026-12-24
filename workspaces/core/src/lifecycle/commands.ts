@@ -136,7 +136,7 @@ const NAME = /^[a-z][a-z0-9]*(-[a-z0-9]+)*(\.[a-z][a-z0-9]*(-[a-z0-9]+)*)*$/;
 
 /** The definition of `@Command`. */
 const commandDef = builtin('leyyo.core.Command', () =>
-  globalRegistry.define<CommandOptions>({
+  globalRegistry.define<CommandOptions, 'class'>({
     fqn: 'leyyo.core.Command',
     targets: ['class'],
     inherit: 'none',
@@ -190,10 +190,10 @@ type CommandDecorator = ReturnType<typeof commandDef.decorate>;
  */
 export const Command = commandDef.factory((options: CommandOptions) => {
   const decorate = commandDef.decorate(options);
-  return ((value: Parameters<CommandDecorator>[0], context: ClassDecoratorContext) => {
+  return (value: Parameters<CommandDecorator>[0], context: ClassDecoratorContext) => {
     classSources.record(context.metadata, true);
-    decorate(value, context as Parameters<CommandDecorator>[1]);
-  }) as CommandDecorator;
+    decorate(value, context);
+  };
 });
 
 /** A registered command with what its run needs. */

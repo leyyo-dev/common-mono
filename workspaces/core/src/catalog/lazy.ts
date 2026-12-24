@@ -128,7 +128,7 @@ export function lazyHashOf(kind: string, data: unknown): string {
 
 /** The definition of `@Lazy`. */
 export const lazyDef = builtin('leyyo.core.Lazy', () =>
-  registry.$leyyo.defineSystem<LazyOptions>({
+  registry.$leyyo.defineSystem<LazyOptions, 'class'>({
     fqn: 'leyyo.core.Lazy',
     targets: ['class'],
     inherit: 'none',

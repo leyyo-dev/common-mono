@@ -94,7 +94,7 @@ class DurationLimitToolImpl implements DurationLimitTool {
 export const durationLimits: DurationLimitTool = new DurationLimitToolImpl();
 
 const durationDef = builtin('leyyo.core.Duration', () =>
-  registry.define<DurationLimits>({
+  registry.define<DurationLimits, 'class' | 'method'>({
     fqn: 'leyyo.core.Duration',
     targets: ['class', 'method'],
     tags: ['duration'],

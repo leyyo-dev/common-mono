@@ -78,7 +78,7 @@ const KEY = /^[A-Za-z][A-Za-z0-9_-]*$/;
 const PATH = /^[A-Za-z][A-Za-z0-9_-]*(\.[A-Za-z][A-Za-z0-9_-]*)*$/;
 
 const configDef = builtin('leyyo.core.Config', () =>
-  registry.define<ConfigOptions>({
+  registry.define<ConfigOptions, 'class'>({
     fqn: 'leyyo.core.Config',
     targets: ['class'],
     inherit: 'none',
@@ -142,7 +142,7 @@ const configDef = builtin('leyyo.core.Config', () =>
  * (the namespace adds the class name; `FQN.of('Other')` for another name).
  */
 export const Config = configDef.factory(
-  (fqn: string | Namespace, options: ConfigOptions): UniversalDecorator =>
+  (fqn: string | Namespace, options: ConfigOptions): UniversalDecorator<'class'> =>
     (value, context) => {
       configDef.decorate(options)(value, context);
       const name = classFqnOf(fqn, context.name, '@Config');
@@ -210,7 +210,7 @@ interface AliasMark {
 }
 
 const aliasDef = builtin('leyyo.core.Alias', () =>
-  registry.define<AliasMark>({
+  registry.define<AliasMark, 'field' | 'accessor'>({
     fqn: 'leyyo.core.Alias',
     targets: ['field', 'accessor'],
     tags: ['config'],
@@ -323,7 +323,7 @@ export interface ConfigKeyOptions {
 }
 
 const configKeyDef = builtin('leyyo.core.ConfigKey', () =>
-  registry.define<ConfigKeyOptions>({
+  registry.define<ConfigKeyOptions, 'field' | 'accessor'>({
     fqn: 'leyyo.core.ConfigKey',
     targets: ['field', 'accessor'],
     tags: ['config'],
@@ -360,7 +360,7 @@ export const ConfigKey = configKeyDef.factory(
 );
 
 const clearEnvDef = builtin('leyyo.core.ClearEnv', () =>
-  registry.define<ClearEnvCheck | undefined>({
+  registry.define<ClearEnvCheck | undefined, 'field'>({
     fqn: 'leyyo.core.ClearEnv',
     targets: ['field'],
     tags: ['config'],
@@ -395,7 +395,7 @@ interface OnConfigChangeOptions {
 }
 
 const onConfigChangeDef = builtin('leyyo.core.OnConfigChange', () =>
-  registry.define<OnConfigChangeOptions>({
+  registry.define<OnConfigChangeOptions, 'method'>({
     fqn: 'leyyo.core.OnConfigChange',
     targets: ['method'],
     category: 'lifecycle',

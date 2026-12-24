@@ -136,7 +136,7 @@ export interface FormatInfo {
 }
 
 /** Specification of a validator, passed to `defineValidator`. */
-export interface ValidatorSpec<O> {
+export interface ValidatorSpec<O, K extends RuleTarget = 'field'> {
   /** FQN of the validator; also the i18n key of its violations. */
   readonly fqn: string;
   /** Message of a violation; `{{param}}` refers to the params `check` returns. */
@@ -169,7 +169,7 @@ export interface ValidatorSpec<O> {
    * object (`RequiresAny`), on a class too; then it checks the input object of the DTO after its
    * fields.
    */
-  readonly targets?: readonly ('field' | 'class')[];
+  readonly targets?: readonly K[];
   /**
    * The primitive a format type of this validator casts to (`leyyo.rule.IsIban` → `string`,
    * `leyyo.core.Port` → `number`): the JavaScript type of its values, and through it their wire
@@ -284,7 +284,7 @@ export interface RuleContext {
 
 /** A validator of a field, ready to run. */
 export interface FieldValidator {
-  readonly spec: ValidatorSpec<unknown>;
+  readonly spec: ValidatorSpec<unknown, RuleTarget>;
   readonly options: unknown;
   readonly scope: RuleScope;
 }
@@ -329,7 +329,7 @@ export interface FieldSpec {
 }
 
 const fieldDef = builtin('leyyo.core.Field', () =>
-  registry.define<FieldOptions>({
+  registry.define<FieldOptions, 'field'>({
     fqn: 'leyyo.core.Field',
     targets: ['field'],
     category: 'field',
@@ -375,7 +375,7 @@ const fieldDef = builtin('leyyo.core.Field', () =>
 );
 
 const dtoDef = builtin('leyyo.core.Dto', () =>
-  registry.define<DtoOptions | undefined>({
+  registry.define<DtoOptions | undefined, 'class'>({
     fqn: 'leyyo.core.Dto',
     targets: ['class'],
     stereotype: 'dto',
@@ -416,7 +416,7 @@ export const Field = fieldDef.factory((type?: FieldType) => {
         fix: `Run leyyo fill in the project, or write the TypeScript type of ${field} as the argument: @Field('string') for a string, @Field('number[]') for a list, @Field(AddressDto) for a DTO.`,
       });
     };
-    return empty as unknown as ReturnType<typeof fieldDef.decorate>;
+    return empty;
   }
   return fieldDef.decorate({ type });
 });
@@ -498,16 +498,24 @@ interface KeysOptions {
 }
 
 const exposeDef = builtin('leyyo.core.Expose', () =>
-  registry.define<KeysOptions>({ fqn: 'leyyo.core.Expose', targets: ['field'], tags: ['view'] }),
+  registry.define<KeysOptions, 'field'>({
+    fqn: 'leyyo.core.Expose',
+    targets: ['field'],
+    tags: ['view'],
+  }),
 );
 const excludeDef = builtin('leyyo.core.Exclude', () =>
   registry.define({ fqn: 'leyyo.core.Exclude', targets: ['field'], tags: ['view'] }),
 );
 const groupsDef = builtin('leyyo.core.Groups', () =>
-  registry.define<KeysOptions>({ fqn: 'leyyo.core.Groups', targets: ['field'], tags: ['group'] }),
+  registry.define<KeysOptions, 'field'>({
+    fqn: 'leyyo.core.Groups',
+    targets: ['field'],
+    tags: ['group'],
+  }),
 );
 const validateIfDef = builtin('leyyo.core.ValidateIf', () =>
-  registry.define<ValidateIfFn>({
+  registry.define<ValidateIfFn, 'field'>({
     fqn: 'leyyo.core.ValidateIf',
     targets: ['field'],
     tags: ['group'],
@@ -515,12 +523,15 @@ const validateIfDef = builtin('leyyo.core.ValidateIf', () =>
 );
 
 function keysDecorator(def: typeof exposeDef) {
-  function decorator<T extends string>(set: RuleSet<T>, ...keys: T[]): UniversalDecorator;
+  function decorator<T extends string>(set: RuleSet<T>, ...keys: T[]): UniversalDecorator<'field'>;
   // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters -- optional generic narrows the keys of a set named by FQN
-  function decorator<T extends string = string>(fqn: string, ...keys: T[]): UniversalDecorator;
-  function decorator(isDefault: true, ...keys: string[]): UniversalDecorator;
-  function decorator(isBound: false, ...keys: string[]): UniversalDecorator;
-  function decorator(ref: RuleSetRef, ...keys: string[]): UniversalDecorator {
+  function decorator<T extends string = string>(
+    fqn: string,
+    ...keys: T[]
+  ): UniversalDecorator<'field'>;
+  function decorator(isDefault: true, ...keys: string[]): UniversalDecorator<'field'>;
+  function decorator(isBound: false, ...keys: string[]): UniversalDecorator<'field'>;
+  function decorator(ref: RuleSetRef, ...keys: string[]): UniversalDecorator<'field'> {
     if (keys.length === 0) {
       throw new DeveloperError(
         'leyyo.core.rule-set.no-keys',
@@ -562,14 +573,14 @@ interface ScopedSpec<S> {
   readonly mode?: PipeMode;
 }
 
-const validators = new Map<DecoratorDef<unknown>, ScopedSpec<ValidatorSpec<unknown>>>();
+const validators = new Map<DecoratorDef<unknown>, ScopedSpec<ValidatorSpec<unknown, RuleTarget>>>();
 const pipes = new Map<DecoratorDef<unknown>, ScopedSpec<PipeSpec<unknown>>>();
 
 /** What a validator or pipe decorator applies: `ruleOf(MinLength(3))`. */
 export type RuleUse =
   | {
       readonly kind: 'validator';
-      readonly spec: ValidatorSpec<unknown>;
+      readonly spec: ValidatorSpec<unknown, RuleTarget>;
       readonly options: unknown;
       readonly scope: RuleScope;
     }
@@ -597,16 +608,19 @@ export function ruleOf(decorator: unknown): RuleUse | undefined {
 }
 
 /** The decorator factory of a validator or pipe in one scope, e.g. `MinLength` or `MinLength.items`. */
-export type RuleDecorator<O> = ((
+export type RuleDecorator<O, K extends RuleTarget = 'field'> = ((
   ...args: undefined extends O ? [options?: O] : [options: O]
-) => UniversalDecorator) &
+) => UniversalDecorator<K>) &
   DecoratorFactory<DecoratorDef<O>>;
+
+/** Where a validator may be written: a field, or for one of a whole object a class too. */
+export type RuleTarget = 'field' | 'class';
 
 /**
  * A validator or pipe decorator: `@MinLength(3)` checks the value, `@MinLength.items(3)` every
  * item of a collection, `.keys(3)` / `.values(3)` every key or value of a `Map` or `Record`.
  */
-export type RuleFactory<O> = RuleDecorator<O> & {
+export type RuleFactory<O, K extends RuleTarget = 'field'> = RuleDecorator<O, K> & {
   readonly items: RuleDecorator<O>;
   readonly keys: RuleDecorator<O>;
   readonly values: RuleDecorator<O>;
@@ -618,7 +632,7 @@ export type RuleFactory<O> = RuleDecorator<O> & {
  */
 export type PipeDecorator<O> = ((
   ...args: undefined extends O ? [options?: O, use?: PipeUse] : [options: O, use?: PipeUse]
-) => UniversalDecorator) &
+) => UniversalDecorator<'field'>) &
   DecoratorFactory<DecoratorDef<O>>;
 
 /** A pipe decorator: `RuleFactory` whose uses may pick their mode. */
@@ -740,7 +754,7 @@ function defineRule<O, S extends RuleSpecBase<O>>(
       const decorator = used.decorate(...([args[0]] as unknown as typeof args));
       madeRules.set(decorator, {
         kind: category,
-        spec: spec as unknown as ValidatorSpec<unknown> | PipeSpec<unknown>,
+        spec: spec as unknown as ValidatorSpec<unknown, RuleTarget> | PipeSpec<unknown>,
         options: used.resolveOptions(args[0]),
         scope,
         ...(pipe === undefined ? {} : { mode: use?.mode ?? pipe.mode }),
@@ -762,9 +776,15 @@ function defineRule<O, S extends RuleSpecBase<O>>(
  * the spec: without `<O>` the validator takes no options (`IsEmpty()`), so `IsEmpty(3)` does not
  * compile.
  */
-export function defineValidator<O = undefined>(spec: ValidatorSpec<NoInfer<O>>): RuleFactory<O> {
+export function defineValidator<O = undefined, const K extends RuleTarget = 'field'>(
+  spec: ValidatorSpec<NoInfer<O>, K>,
+): RuleFactory<O, K> {
   checkScalar(spec);
-  return defineRule<O, ValidatorSpec<O>>(spec, 'validator', validators);
+  return defineRule<O, ValidatorSpec<O, RuleTarget>>(
+    spec,
+    'validator',
+    validators,
+  ) as unknown as RuleFactory<O, K>;
 }
 
 const SCALAR_NAME = /^[A-Z][A-Za-z0-9]*$/;
@@ -773,7 +793,7 @@ const SCALAR_NAME = /^[A-Z][A-Za-z0-9]*$/;
  * A validator's own GraphQL scalar needs a primitive and a GraphQL name.
  * @throws {DeveloperError} `leyyo.core.format.invalid-scalar`.
  */
-function checkScalar(spec: ValidatorSpec<never>): void {
+function checkScalar(spec: ValidatorSpec<never, RuleTarget>): void {
   const { scalar } = spec;
   if (scalar === undefined || (spec.primitive !== undefined && SCALAR_NAME.test(scalar.name))) {
     return;
@@ -1190,7 +1210,7 @@ export function classRulesOf(cls: AnyClass): readonly FieldValidator[] {
  * @throws {DeveloperError} `leyyo.core.types.unknown-rule` when no validator has the FQN,
  * `leyyo.core.types.not-class-rule` when the validator does not target a class.
  */
-function classRuleSpecOf(where: string, rule: RecordRule): ValidatorSpec<unknown> {
+function classRuleSpecOf(where: string, rule: RecordRule): ValidatorSpec<unknown, RuleTarget> {
   const spec = formatValidatorOf(rule.fqn);
   if (spec === undefined) {
     throw new DeveloperError(
@@ -1542,7 +1562,7 @@ interface ImpliedRules {
 }
 
 /** The validator of a format FQN in the `self` scope, if one is defined. */
-function formatValidatorOf(fqn: string): ValidatorSpec<unknown> | undefined {
+function formatValidatorOf(fqn: string): ValidatorSpec<unknown, RuleTarget> | undefined {
   for (const { spec, scope } of validators.values()) {
     if (scope === 'self' && spec.fqn === fqn) {
       return spec;
@@ -1555,7 +1575,7 @@ function formatValidatorOf(fqn: string): ValidatorSpec<unknown> | undefined {
  * The primitive of a validator named as a format type; it has no default.
  * @throws {DeveloperError} `leyyo.core.format.no-primitive` when the validator has none.
  */
-function primitiveOfSpec(spec: ValidatorSpec<unknown>): FormatPrimitive {
+function primitiveOfSpec(spec: ValidatorSpec<unknown, RuleTarget>): FormatPrimitive {
   if (spec.primitive !== undefined) {
     return spec.primitive;
   }
@@ -1599,7 +1619,7 @@ export function listFormats(): readonly FormatInfo[] {
   );
 }
 
-function infoOf(spec: ValidatorSpec<unknown>, primitive: FormatPrimitive): FormatInfo {
+function infoOf(spec: ValidatorSpec<unknown, RuleTarget>, primitive: FormatPrimitive): FormatInfo {
   return {
     fqn: spec.fqn,
     primitive,
@@ -1778,11 +1798,11 @@ class FormatTypeDef implements TypeDef {
   readonly name: string;
   readonly mask?: (value: unknown) => unknown;
   readonly properties?: Readonly<Record<string, TypeProperty>>;
-  private readonly _spec: ValidatorSpec<unknown>;
+  private readonly _spec: ValidatorSpec<unknown, RuleTarget>;
   private readonly _primitive: TypeDef;
   private readonly _node: TypeNode;
 
-  constructor(name: string, spec: ValidatorSpec<unknown>, primitive: TypeDef) {
+  constructor(name: string, spec: ValidatorSpec<unknown, RuleTarget>, primitive: TypeDef) {
     this.name = name;
     this._spec = spec;
     this._primitive = primitive;

@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+  type UniversalDecorator,
   AllowExtraProperties,
   cast,
   config,
@@ -581,7 +582,7 @@ describe('shapes', () => {
 });
 
 /** A validator that checks a whole object: at least one of the keys has a value. */
-const HasAny = defineValidator<readonly string[]>({
+const HasAny = defineValidator<readonly string[], 'field' | 'class'>({
   fqn: 'velo.test.HasAny',
   targets: ['field', 'class'],
   message: 'Needs one of {{keys}}',
@@ -612,7 +613,7 @@ describe('class-level rules', () => {
   });
 
   test('[common-t1350] a rule of a class takes the message of the variant its check names, as on a field', () => {
-    const MinWidth = defineValidator<number>({
+    const MinWidth = defineValidator<number, 'field' | 'class'>({
       fqn: 'velo.test.MinWidth',
       targets: ['field', 'class'],
       message: 'Must be an image size',
@@ -724,7 +725,8 @@ describe('class-level rules', () => {
   test('[common-t762] a validator without the class target cannot be put on a class', () => {
     assert.equal(
       testTool.codeOf(() => {
-        @Url()
+        // tsc refuses it too; widened to reach the registry's check.
+        @(Url() as UniversalDecorator)
         class Wrong {}
         return Wrong;
       }),

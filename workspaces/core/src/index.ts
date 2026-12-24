@@ -235,6 +235,7 @@ export {
   type DecoratorSpec,
   type DecoratorTarget,
   type RestrictedClassContext,
+  type DecoratorContextMap,
   type UniversalDecorator,
 } from './registry/registry.ts';
 export {
@@ -517,6 +518,7 @@ export {
   type RuleContext,
   type RuleDecorator,
   type RuleFactory,
+  type RuleTarget,
   type RuleProperty,
   type RulePropertyContext,
   type RuleUse,

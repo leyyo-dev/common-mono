@@ -127,7 +127,7 @@ function hookRules(
 }
 
 const onBootstrapDef = builtin('leyyo.core.OnBootstrap', () =>
-  registry.define<HookOptions | undefined>({
+  registry.define<HookOptions | undefined, 'method'>({
     fqn: 'leyyo.core.OnBootstrap',
     targets: ['method'],
     requiresClass: [injectableDef],
@@ -135,7 +135,7 @@ const onBootstrapDef = builtin('leyyo.core.OnBootstrap', () =>
   }),
 );
 const onReadyDef = builtin('leyyo.core.OnReady', () =>
-  registry.define<HookOptions | undefined>({
+  registry.define<HookOptions | undefined, 'method'>({
     fqn: 'leyyo.core.OnReady',
     targets: ['method'],
     requiresClass: [injectableDef],
@@ -143,7 +143,7 @@ const onReadyDef = builtin('leyyo.core.OnReady', () =>
   }),
 );
 const onVerifyDef = builtin('leyyo.core.OnVerify', () =>
-  registry.define<HookOptions | undefined>({
+  registry.define<HookOptions | undefined, 'method'>({
     fqn: 'leyyo.core.OnVerify',
     targets: ['method'],
     requiresClass: [injectableDef],
@@ -151,7 +151,7 @@ const onVerifyDef = builtin('leyyo.core.OnVerify', () =>
   }),
 );
 const onServeDef = builtin('leyyo.core.OnServe', () =>
-  registry.define<HookOptions | undefined>({
+  registry.define<HookOptions | undefined, 'method'>({
     fqn: 'leyyo.core.OnServe',
     targets: ['method'],
     requiresClass: [injectableDef],
@@ -159,7 +159,7 @@ const onServeDef = builtin('leyyo.core.OnServe', () =>
   }),
 );
 const onDrainDef = builtin('leyyo.core.OnDrain', () =>
-  registry.define<HookOptions | undefined>({
+  registry.define<HookOptions | undefined, 'method'>({
     fqn: 'leyyo.core.OnDrain',
     targets: ['method'],
     requiresClass: [injectableDef],
@@ -167,7 +167,7 @@ const onDrainDef = builtin('leyyo.core.OnDrain', () =>
   }),
 );
 const onShutdownDef = builtin('leyyo.core.OnShutdown', () =>
-  registry.define<HookOptions | undefined>({
+  registry.define<HookOptions | undefined, 'method'>({
     fqn: 'leyyo.core.OnShutdown',
     targets: ['method'],
     requiresClass: [injectableDef],

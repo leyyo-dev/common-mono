@@ -117,7 +117,7 @@ type Entry =
  * @internal
  */
 export const injectableDef = builtin('leyyo.core.Injectable', () =>
-  registry.define<InjectableOptions | undefined>({
+  registry.define<InjectableOptions | undefined, 'class'>({
     fqn: 'leyyo.core.Injectable',
     targets: ['class'],
     inherit: 'none',
@@ -142,10 +142,10 @@ export const Injectable: InjectableFactory = injectableDef.factory(
   (options?: InjectableOptions) => {
     const decorate = injectableDef.decorate(options);
     // Not an onDecorate of the definition: that would keep fork() from assigning it.
-    return ((value: Parameters<InjectableDecorator>[0], context: ClassDecoratorContext) => {
+    return (value: Parameters<InjectableDecorator>[0], context: ClassDecoratorContext) => {
       classSources.record(context.metadata, true);
-      decorate(value, context as Parameters<InjectableDecorator>[1]);
-    }) as InjectableDecorator;
+      decorate(value, context);
+    };
   },
 );
 

@@ -4,6 +4,8 @@ import { join } from 'node:path';
 import { describe, onTestFinished, test } from 'vitest';
 import { strict as assert } from 'node:assert';
 import {
+  type DecoratorTarget,
+  type UniversalDecorator,
   ClearProto,
   ClosedForAssign,
   FinalClass,
@@ -520,7 +522,9 @@ describe('alias + extend', () => {
 
   test('[common-t966] an alias can only narrow', () => {
     const reg = new Registry();
-    const OnMethod = reg.define({ fqn: 'test.OnMethod', targets: ['method'] });
+    // A list typed wide, so the widening alias compiles and the registry refuses it.
+    const methodOnly: readonly DecoratorTarget[] = ['method'];
+    const OnMethod = reg.define({ fqn: 'test.OnMethod', targets: methodOnly });
     assert.equal(
       testTool.codeOf(() => OnMethod.alias({ fqn: 'test.Wider', targets: ['method', 'class'] })),
       'leyyo.core.decorator.alias-widens',
@@ -535,7 +539,8 @@ describe('alias + extend', () => {
     assert.equal(
       testTool.codeOf(() => {
         class X {
-          @ClassOnly.decorate()
+          // A wrong target tsc refuses too; widened to reach the registry's check.
+          @(ClassOnly.decorate() as UniversalDecorator)
           run(): string {
             return 'ok';
           }

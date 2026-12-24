@@ -21,7 +21,7 @@ export interface WarningTarget {
 const KEYS = Symbol.for('leyyo.core.suppress.keys');
 
 const suppressDef = builtin('leyyo.core.Suppress', () =>
-  registry.define<SuppressOptions>({
+  registry.define<SuppressOptions, 'class' | 'method'>({
     fqn: 'leyyo.core.Suppress',
     targets: ['class', 'method'],
     repeat: 'multiple',

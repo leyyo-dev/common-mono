@@ -13,7 +13,7 @@ import { classSources } from './class-sources.ts';
 import { isLazyRef, Token, type AbstractType } from './token.ts';
 
 const injectDef = builtin('leyyo.core.Inject', () =>
-  registry.define<KeyRef>({
+  registry.define<KeyRef, 'accessor'>({
     fqn: 'leyyo.core.Inject',
     targets: ['accessor'],
     category: 'di',

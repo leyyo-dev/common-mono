@@ -28,7 +28,7 @@ export interface ClearProtoOptions {
 }
 
 const clearProto = builtin('leyyo.core.ClearProto', () =>
-  registry.$leyyo.defineSystem<ClearProtoOptions | undefined>({
+  registry.$leyyo.defineSystem<ClearProtoOptions | undefined, 'class'>({
     fqn: 'leyyo.core.ClearProto',
     targets: ['class'],
     repeat: 'multiple',
@@ -70,7 +70,7 @@ const closedForAssign = builtin('leyyo.core.ClosedForAssign', () =>
 export const ClosedForAssign = closedForAssign.factory(() => closedForAssign.decorate());
 
 const fqnDecorator = builtin('leyyo.core.Fqn', () =>
-  registry.$leyyo.defineSystem<string | Namespace>({
+  registry.$leyyo.defineSystem<string | Namespace, 'class'>({
     fqn: 'leyyo.core.Fqn',
     targets: ['class'],
     inherit: 'none',

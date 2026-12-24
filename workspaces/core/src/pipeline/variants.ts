@@ -70,10 +70,16 @@ export interface Variants {
 }
 
 const discriminatorDef = builtin('leyyo.core.Discriminator', () =>
-  registry.define<FieldDeclaration>({ fqn: 'leyyo.core.Discriminator', targets: ['field'] }),
+  registry.define<FieldDeclaration, 'field'>({
+    fqn: 'leyyo.core.Discriminator',
+    targets: ['field'],
+  }),
 );
 const discriminatorKeysDef = builtin('leyyo.core.DiscriminatorKeys', () =>
-  registry.define<KeysDeclaration>({ fqn: 'leyyo.core.DiscriminatorKeys', targets: ['field'] }),
+  registry.define<KeysDeclaration, 'field'>({
+    fqn: 'leyyo.core.DiscriminatorKeys',
+    targets: ['field'],
+  }),
 );
 
 /**

@@ -4,7 +4,7 @@ import type { ConfigClass } from './decorators.ts';
 import { config } from './engine.ts';
 
 const injectConfigDef = builtin('leyyo.core.InjectConfig', () =>
-  registry.define<ConfigClass>({
+  registry.define<ConfigClass, 'accessor'>({
     fqn: 'leyyo.core.InjectConfig',
     targets: ['accessor'],
     category: 'di',
