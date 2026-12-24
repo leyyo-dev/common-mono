@@ -214,6 +214,11 @@ See `docs/security-review-2026-11.md`.
     closures and spreads (2.7 KiB), the compiled `run` frames (2 KiB), `parseInput` of a path
     parameter (1.6 KiB), the asl frame's `values` Map growing 4 -> 8 -> 16 (1.2 KiB; presize it or
     make it flat).
+  - 2026-12-24, soak again (vs-nestjs, core 2.0.277, server 2.0.143, 60 min at 250 req/s a row, all
+    900,000 answered on every row): RSS 131.6 -> 215.2 MiB (was 208.1 -> 306.9 on core 2.0.196),
+    highest heapTotal 162.8 MiB (200.2), heap floor flat at 23.8-25.1 MiB: no leak. NestJS on
+    Express 139 -> 152 MiB with a heapTotal of 62, on Fastify 146 -> 139 with 65. Left: heapTotal,
+    about 2.6 times NestJS's; V8 keeps a large heap reserved for the garbage of the requests.
 - [common-1893][mid] Bring the latency of a plain request to NestJS's (same soak): p50 / p99 Leyyo
   1.1 / 3.3 ms, NestJS on Express 0.8 / 1.8 ms, on Fastify 0.6 / 1.3 ms. First suspect: the garbage
   of common-1892; profile the CPU of one request after it.
@@ -222,6 +227,9 @@ See `docs/security-review-2026-11.md`.
     and 9.5 KiB of it is the `info` "handler finished" line of every refused call (log-66; the
     user decided on 2026-12-23: back to `debug`, core 2.0.276: a refused call 21.4 -> 4.56 µs in core's bench), the rest the stack capture, `paramTool.build` / `flatten`, `toErrorResult` and the
     masking of the error reply. Next: run the soak (nvl-66) again on the new builds.
+  - 2026-12-24, the same soak: p99 2.0 / 1.8 ms (was 3.3 / 2.9) against 1.2 / 1.1 (NestJS on
+    Express) and 1.0 (Fastify). Left: about 0.8 ms of p99; next suspect is the collection of the
+    garbage of common-1892 (trace the GC pauses against the slow requests).
 - [common-2084][mid] Run `npm run build && npm run test:dist` in graphql-mono and fix what is red:
   the only repository of the sweep of 2026-12-23 not checked (it had uncommitted changes of the
   developer). `leyyo publish` runs `test:dist` after the build since `@leyyo/cli-runner` 2.0.102
@@ -1236,6 +1244,11 @@ at startup, also written to `.TODO.md` on a developer machine.
   - 2026-12-23, core: the config section at the first `@Injectable` is not a cost of its own (the
     first decoration plus `config.load()` take 5.5–5.8 ms in either order: the same first run);
     nothing cut.
+  - 2026-12-24, measured again in the 1-vCPU container (vs-nestjs, core 2.0.277, server 2.0.143;
+    512 MB and 1024 MB): the start-up ratios of 2026-12-11 hold (plain eager 18-21 %, lazy 29-56 %
+    in favour of Leyyo, bundled equal). NestJS stays ahead at 512 MB: RSS at 60 s 4-5 % more on
+    Leyyo on every row, p99 at 60 s of the eager plain row 1.24 against 1.05 ms (was 5.17-5.77
+    against 4.12-4.57), "time answering at 30 s" from a bundle 7-8 % longer.
 - [server-532][hot] Find and cut the fixed cost per request: p50 of a later request 1.47–1.52 ms against 0.99–1.19 ms (first-minute), `GET /parts/top` 0.37–0.40 against 0.20–0.29 ms (slow-client), +137 µs per list route on the first call against +78/+50 (cold-start); cut so far (2026-12-10): the correlation header read the config section on every request (1.7 µs, now 0.1 µs) and `registry.decoratorsOf` rebuilt the effective decorators on every read (now kept until the registry changes, common-t1788); the output check of 100 000 DTOs of six fields (`cast` 360 → 171 ms, `transform` 165 → 94 ms, `serialize` 155 → 82 ms, a bench of core 2.0.171 bundled as published): the bundle's `keepNames` named a closure per field of every object cast (a `defineProperty` each), `extraModeOf` read the registry three times per object, `setOwn` used `defineProperty` for every field, `transform` copied fields it then dropped and looked for `@Secret` per object, `serialize` built a path text per value; the nine `asl.bind` per call became one `asl.capture` (server 2.0.84, about 6 µs and 3.7 KiB a call); left: re-measure, the closures named per call in `compile.ts` (12, `keepNames`), and the context set-up (vs-nestjs, nvl measurements of 2026-12-10, core 2.0.168, server 2.0.78, server-node 2.0.23; the user, 2026-12-10: "geri kalanları da hot yap").
   - Profile of 2026-12-12 (core 2.0.214, server 2.0.105, the soak app, 30 000 keep-alive reads with `--cpu-prof`, 8 connections): about 30 µs of CPU a read, `writev` 4.5 of it, no leyyo function above 0.8 µs self; the `$leyyo` view of `HandlerContext` no longer makes three named closures a call (reads +4%, about 40k -> 42k req/s). Left: a re-measure against NestJS by vs-nestjs on core 2.0.214. `asl.capture` takes the core's own store, no longer `AsyncLocalStorage.snapshot` (2026-12-14, the user asked again after keeping it on 2026-12-13): 0.03 against 0.59 µs and 180 against 610 bytes a call (Node 26); the context of another library goes along through `asl.carry({ capture, run })`, which `@leyyo/app-otel` uses for the OpenTelemetry context (common-t1923, app-t207).
   - Re-measured on 2.0.82 (vs-nestjs, server 2.0.82, core 2.0.170, file-chunked 0.2.14, 2026-12-10): a normal request before the slow clients 0.44–0.51 ms against 0.27–0.32 (Express) and 0.21–0.29 (Fastify); first-minute p50 too noisy that run, repeated on core 2.0.171.
