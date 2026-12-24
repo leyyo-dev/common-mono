@@ -643,7 +643,7 @@ maxDepth, where })`, `hasPath(from, to, { types, maxDepth })`, `ancestors` / `de
 
 #### Later
 
-- [grpc-9][low] Add the gRPC port to the Kubernetes yaml and the gateway (the devops topic).
+- [grpc-9][acc] Add the gRPC port to the Kubernetes yaml and the gateway (the devops topic).
 - [grpc-12][np] Fill `peer` of `GRPC_CALL` with Connect (its handler context does not give the
   client's address).
 
@@ -902,12 +902,12 @@ attached like a data source, several by name; queue and entity move onto it, ent
 
 #### Drivers (2026-11-21)
 
-- [payment-17][low] `@leyyo/payment-adyen`: allow a manual capture on hosted sessions once Adyen's docs
+- [payment-17][acc] `@leyyo/payment-adyen`: allow a manual capture on hosted sessions once Adyen's docs
   confirm it (refused now).
 - [payment-18][acc] `@leyyo/payment-checkoutcom`: check its error codes `payment_not_found` and
   `idempotency_key_reused` on an account (the digits of each currency and the refund's reason are
   built, 2026-12-18).
-- [payment-21][low] `@leyyo/payment-mollie`: drop the classic webhook path once Mollie opens next-gen
+- [payment-21][acc] `@leyyo/payment-mollie`: drop the classic webhook path once Mollie opens next-gen
   events of payments to every account (`lines` built 2026-12-18).
   - Note 2026-12-19: Mollie's page lists the `payment.*` events as supported on all accounts but still
     recommends classic webhooks for payments; look at a live Dashboard before dropping the path.
@@ -1249,7 +1249,7 @@ at startup, also written to `.TODO.md` on a developer machine.
 
 #### Release, more proposals (user, 2026-11-22)
 
-- [site-33][low] Record the runs against real servers, what is left (`vitestKit.useRealRun` of
+- [site-33][acc] Record the runs against real servers, what is left (`vitestKit.useRealRun` of
   `@leyyo/test` is in about 420 gated suites of 38 repos since 2026-12-23; it writes
   `docs/real-runs.json` when `LEYYO_REAL_RUNS=1`):
   - Recording runs are done in 35 repos against the catalog's containers (2026-12-23); the suites
@@ -1279,12 +1279,12 @@ which`HttpClient`cannot send;`messagebird` npm 4.0.1 unmaintained since 2023-01)
 
 #### Features (2026-11-21)
 
-- [sms-290][low] Read the delivery reports of Mutlucell, Mobildev and Yandex with `reportsOf` once each has a
+- [sms-290][acc] Read the delivery reports of Mutlucell, Mobildev and Yandex with `reportsOf` once each has a
   posted report: Mutlucell and Mobildev document only a report query, Yandex Cloud Notification Service
   only logs to Cloud Logging (checked 2026-12-20; every other driver reads its reports).
-- [sms-15][low] Let `@leyyo/sms-mutlucell` send to numbers outside Turkey once Mutlucell documents
+- [sms-15][acc] Let `@leyyo/sms-mutlucell` send to numbers outside Turkey once Mutlucell documents
   their form.
-- [sms-16][low] Send Plivo's bulk `dst` (up to 1,000 numbers, `<`-joined) in one call once Plivo
+- [sms-16][acc] Send Plivo's bulk `dst` (up to 1,000 numbers, `<`-joined) in one call once Plivo
   documents that the uuids follow the order of the numbers.
 
 #### Accounts (2026-11-21)
@@ -1299,7 +1299,7 @@ which`HttpClient`cannot send;`messagebird` npm 4.0.1 unmaintained since 2023-01)
 
 #### Drivers (2026-11-22)
 
-- [sms-19][low] Move `@leyyo/sms-mobildev` to Mobildev's JSON API (`/v1/transactional/send`, an API
+- [sms-19][acc] Move `@leyyo/sms-mobildev` to Mobildev's JSON API (`/v1/transactional/send`, an API
   key and an HMAC-SHA256 signature in `X-Signature`, a `signer` of `HttpClient`) once Mobildev
   settles its request and answer (its document shows both XML and JSON examples and placeholder
   answers).
