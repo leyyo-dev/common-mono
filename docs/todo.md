@@ -963,7 +963,9 @@ From the vs-nestjs list of 2026-12-24: every case where NestJS is ahead, on a fe
 - [nvl-1036][per] testing: A test token takes 8 lines against 3 (R:298). There is no documented way to test a role without a token; NestJS has `overrideGuard` (R:299). The runner config takes 25 lines against 7 (R:300). A missing or a fourth dependency runs the real one, where the NestJS test fails loudly and names the class (R:2777-2778).
   - 2026-12-24, decided (the session's proposal): a test container that fails loudly and names the
     class for a dependency the test did not give, opt-in (`strict`), so the tests that rely on the
-    real classes keep running.
+    real classes keep running. Built in `@leyyo/core` 2.0.293 (`new Container({ classes, strict })`,
+    `testTool.lifecycle(classes, { strict: true })`, common-t2138 to t2140); left: rerun nvl-t464,
+    nvl-t467 and nvl-t468 with it and update the scenario's README.
 - [nvl-1037][per] trace: A 503 tells the caller `Service unavailable`; NestJS passes the application's message (R:314). nestjs-pino logs the method, URL, query, headers and address on every line (R:2789). The sample takes 198 lines against 161 (R:317).
 - [nvl-1038][per] first-endpoint: The generated `GET /bikes` answers 500 until 2 lines are written (R:323). The built route needs `@Public()` and its import (R:324). `npm install` is a step of its own (R:326).
 - [nvl-1039][per] ide: The references of a nested DTO find 3 of 5 (R:337). Renaming it is not followed and the start is refused; since cli-ts of 2026-12-24 the editor underlines it (R:340). Renaming a path parameter gives a warning and the route answers 500 (R:341). `import type` is not underlined (R:343). A wrong target is caught in the editor only for `@Inject`, against 5 of 6 (R:345).
