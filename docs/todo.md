@@ -531,6 +531,8 @@ maxDepth, where })`, `hasPath(from, to, { types, maxDepth })`, `ancestors` / `de
 
 - [common-2070][low] Follow-ups of "without a hook, nothing happens" in the entity layer; what was
   built by proposal was confirmed by the user on 2026-12-24. Left:
+  - The row "the expiry of logger levels" of core's README (deferred work) names the old hook server of
+    playbook-mono; drop it with core's next release (from common-2069).
   - On DynamoDB, indexes added to a table that exists are created one at a time and may need minutes
     each on AWS (not measured), so many of them may outlast the 10 minutes of `EntitySchemaHost`; the
     next run goes on.
@@ -543,15 +545,14 @@ maxDepth, where })`, `hasPath(from, to, { types, maxDepth })`, `ancestors` / `de
   - The import conditions of the tests of nest-vs-leyyo-mono do not come from `vitestConditions.of` of
     `@leyyo/test` yet.
 
-- [common-2069][low] "Without a hook, nothing happens" (rule `prd.11`), what is left (built
+- [common-2069][acc] "Without a hook, nothing happens" (rule `prd.11`), what is left (built
   2026-12-23: entity lifecycle events only for a reader, no recovery and no trash list, core's
   endpoint memory keeps nothing without a consumer and a late one reads the areas again through
   `registerSource`, registered by server, http, grpc, websocket, broker, queue, pubsub, mqtt):
   - Decided by the user on 2026-12-24: `configChanges.audit` left (`@leyyo/app-config`); the reference
     hook server of playbook-mono is a sample receiver now; the notifications inbox
     of `@leyyo/entity`, the config client, the i18n publisher, the error trackers, the analytics
-    sinks and the scheduler's run history stay. Left: the row "the expiry of logger levels" of
-    core's README (deferred work) names the hook server; drop it with core's next release.
+    sinks and the scheduler's run history stay.
   - Doctor of the cli (built 2026-12-23/24: config files, presets and packages loaded through
     another package are read without running the project; a config-file value by section path is
     mapped through `configPath`, `keyCase`, `isConfigKey` and `configKey` of the manifest;
