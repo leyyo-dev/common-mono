@@ -904,6 +904,11 @@ From the vs-nestjs list of 2026-12-24: every case where NestJS is ahead, on a fe
     nvl-t388 to nvl-t400 again once the lock of nest-vs-leyyo-mono moves past the soak.
 - [nvl-1032][per] roles: `@HasRole('admn')` starts and refuses everyone, with no log line; NestJS's enum makes it a compile error (R:255). `getAllAndOverride` lets a method replace its class's role, while Leyyo only adds rules. NestJS warns at the start about a job it cannot register (R:2761).
 - [nvl-1033][per] texts: A text that is no error has no fallback and answers `Content-Language: de`, against English, unless `@leyyo/i18n-locale` is added (R:273). There are no plurals (R:274). The sample takes 16 files and 220 lines against 8 and 145 (R:275). A missing text or key is silent; NestJS writes a WARN line (R:277). Text keys are not typed and give no compile error (R:278).
+  - 2026-12-24, cut in `@leyyo/common-i18n` 2.0.60 (common-t2133): an error told in another
+    language than the call's is warned about once per text and language, as `texts.show` does. An
+    error whose text is in no file stays quiet on purpose: the message of its class is its text,
+    where NestJS answers the raw key. Left: the fallback of a text that is no error, plurals, the
+    lines of the sample, typed keys.
 - [nvl-1034][per] config: `.env` is left to a Node.js flag, and the message names ".env" although the file is not read (R:284). `config.get` is refused at import (R:286). The sample takes 27 lines against 15 and 18, and 150 against 93–142 (R:288). Joi's messages are plainer: "is required" against "Expected leyyo.core.PlainText at $.supplierUrl, got undefined" (R:2770). An empty value takes the default silently, where Joi refuses it (R:2771).
 - [nvl-1035][per] options: A NestJS app passes code values to `forRoot` (a function, an object of another package); Leyyo needs a provider through `attach` (W:options/suite:80).
 - [nvl-1036][per] testing: A test token takes 8 lines against 3 (R:298). There is no documented way to test a role without a token; NestJS has `overrideGuard` (R:299). The runner config takes 25 lines against 7 (R:300). A missing or a fourth dependency runs the real one, where the NestJS test fails loudly and names the class (R:2777-2778).
@@ -914,6 +919,13 @@ From the vs-nestjs list of 2026-12-24: every case where NestJS is ahead, on a fe
 - [nvl-1041][per] idempotency: There is no `storeIf` option for a failure after the side effect (R:361).
 - [nvl-1042][per] nightly-job: When the pod dies, the night is lost by default; at-least-once is opt-in (R:375). The `repeating-jobs` trade-off promises a takeover. `waitForCompletion` is one option in NestJS, against a run on a run.
 - [nvl-1043][per] signup-email: On the default language the mail carries the keys (R:387). A refused address gives the error class name, where NestJS gives the SMTP text (R:389, R:2821). A killed worker needs `QUEUE_PGBOSS_HEARTBEAT_SECONDS`, else it waits 15 min, against a 30 s lease (R:391). The outbox table at the start: the first sign-up answers 500 in 17 of 48 starts (R:392). It needs an outbox, pg-boss and a third table, against one store (R:396). Copies carry two `Message-ID`s and there is no text part (R:397).
+  - 2026-12-24, cut in `@leyyo/queue-pgboss` 2.0.55 (queue-t154, queue-t163): a running job beats
+    every 30 seconds by default (`QUEUE_PGBOSS_HEARTBEAT_SECONDS`, `0` turns it off), so a killed
+    worker's job is taken again within about half a minute, as NestJS's 30 s lease, not after
+    16 min 45 s. 2026-12-24, measured again: the first sign-up on an empty database answered 201
+    in 48 of 48 starts (fixed since `@leyyo/outbox` 2.0.6, finding 11). Left: the mail on the
+    default language, the class name of a refused address (deliberate: the SMTP text is internal),
+    the three tables, the two `Message-ID`s and the text part.
 - [nvl-1044][per] soft-delete: The start takes 67 lines against 25 (R:410). The community row takes 194 lines against 81 (R:412). Trash, restore and the deleted list are by design (hooks); the foreign key and the typed columns are the `document-entities` trade-off.
 - [nvl-1045][per] history: The entry is there when the relay passes, where NestJS writes it inside the transaction (R:420). The past state holds only the `@InHistory` fields, against the whole row (R:421). There is no package on PostgreSQL alone (R:422). The history store itself is attached by the product (hooks).
 - [nvl-1046][per] migration: There is no migration generator (R:435), no command for drift and pending migrations (R:436), no revert, only forward (R:437). The failing statement is not printed (R:438). There is no setting for TypeORM's all-or-nothing (R:2840).
