@@ -78,6 +78,8 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
   order, by the user's hand or on their word (the publish itself stays the user's decision,
   `npm.1.3`); then give Verdaccio its proxy for `@leyyo/*` and `create-leyyo` back. Postponed by the
   user on 2026-12-02 ('npm acc ve sonra'); phase 1 since 2026-12-18.
+  - Then let `leyyo new` name the Claude Code plugin of cli-mono (`plugins/leyyo`, 2026-12-24), once
+    the repository is public.
 
 #### Impala products (user, 2026-11-21)
 
@@ -369,8 +371,6 @@ See `common-mono/docs/security-review-2026-11.md`.
 #### From the NestJS comparison (user, 2026-11-22)
 
 #### AI-assisted development (user, 2026-11-22)
-
-- [cli-418][low] Publish a Leyyo plugin for Claude Code (skills over the same `llms.md` content and `leyyo mcp`), and look at the other agents' equivalents.
 
 #### Release, more proposals (user, 2026-11-22)
 
@@ -880,8 +880,15 @@ attached like a data source, several by name; queue and entity move onto it, ent
   Billing, Mollie subscriptions, and the billing services Chargebee, Recurly, Zuora, Maxio,
   Lago, Orb and Polar (plans, trials, coupons, invoices, dunning), as an area of its own.
 
-- [payment-14][low] Add marketplaces and split payments (Stripe Connect, Adyen for Platforms, PayPal
-  partner payments, Mangopay, Craftgate and iyzico sub-merchants).
+- [payment-14][low] Marketplaces, what is left after 2026-12-24 (splits: Stripe, Adyen, PayPal,
+  Craftgate, iyzico; release: Craftgate, iyzico; all against fakes only): Mangopay (a new provider),
+  several sellers in one payment on Stripe (transfers after the charge and their reversals) and on
+  PayPal (an order that completes in part), PayPal's delayed disbursement and its release, taking an
+  approval back (iyzico, Craftgate).
+  - To confirm (by proposal, 2026-12-24): a refund or a partial capture without `splits` follows the
+    provider's own rule instead of being refused: on Stripe the platform pays the whole refund, on
+    Adyen a partial capture is booked to the platform, on iyzico a partial refund comes out of the
+    first seller's item.
 - [payment-15][acc] Disputes, what is left after 2026-12-23 (read and answer: Stripe, Checkout.com, Square,
   Braintree, PayPal, Razorpay, Amazon Pay; events: Adyen, Paddle, Mercado Pago; all against fakes
   only). Each point needs an account or a provider's change:
@@ -973,9 +980,8 @@ attached like a data source, several by name; queue and entity move onto it, ent
     nest-vs-leyyo-mono.
   - entity-mono's schema host opens and makes late stores at ready and verify, and in a schema task
     (entity-t1102, 2026-12-24); run on SQLite only.
-  - search's migrate host moves to `createStartRuns` of `@leyyo/migrate` once that knows optional
-    engines that are down (sql and document moved 2026-12-24). The late pass of the migrate hosts
-    of columnar, graphdb, timeseries, vector and widecolumn ran on memory drivers only.
+  - The late pass of the migrate hosts of columnar, graphdb, timeseries, vector and widecolumn, and an
+    optional source that is down at start (every area, 2026-12-24), ran on memory drivers only.
   - The twelve hosts of the second round, the file hooks and uploaders, lock and protect-sql ran on
     fake and memory drivers only.
   - Known limit, kept on purpose: a source attached while the application runs gets no decorated
