@@ -739,6 +739,33 @@ The work is led by the comparison session; the code they change is in server-mon
     on every row but the plain eager one (1.24 against 1.08 ms), bundled level on all; RSS 3–7 % more,
     level on the bundled `@Lazy()` row only; the heap is equal (45.1 MB both). Left:
     the RSS outside the heap, and the p99 of the plain eager row.
+  - 2026-12-24, the RSS outside the heap found (vs-nestjs, core 2.0.282, server 2.0.147, the eager
+    plain row in the 1-vCPU / 512 MB container, 10 requests a second, a new connection each,
+    bytes only): both sides hold about 125 MB from 1 s to 50 s, then RSS steps up once between 50
+    and 55 s, Leyyo +12.5 to 14 MB, NestJS +7.5 to 8 MB; the heap grows 0.7 MB, code space 0.5 MB,
+    `external` and V8's malloced memory not at all. With `--no-maglev` the step is gone (123.6 MB
+    flat); without TurboFan (`--no-opt`) it stays, and `MALLOC_ARENA_MAX=1` makes it larger. So it
+    is Maglev tiering up every per-request function at once after about 500 calls (50 s at 10 a
+    second): 187 functions in that burst on Leyyo against 109 on NestJS (212 against 131 in
+    51 to 54 s; 714 against 577 Maglev compilations in the whole run), and the compile memory stays
+    with the process. The extra RSS is the number of distinct functions a request runs. Among the
+    ones only Leyyo tiers up: the `AbortSignal` and `EventTarget` path of Node.js
+    (`validateThisAbortSignal`, `isEventTarget`, `getEventsMap`, `validateEventListenerOptions`,
+    `cloneEventListenerArray`, `Listener`), `serializeUUID` (`randomUUID`), `Socket._getpeername` /
+    `remoteAddress`, and Leyyo's own `_handleCall`, `_answerRoute`, `_answer`, `AnswerControl`,
+    `HandlerCall`, `_HandlerContext`, `CallInstances`, `_ContextValues`, `invoke`, `runInScope`,
+    `resolveForward`, `fromInbound`, `toHeaders`, `writeReply`, `replyPayload`, `preflight`,
+    `checkUploads`. Next: make no `AbortController` and attach no listener per call until the
+    signal is read, read the peer address only when asked, and fold the small per-call steps
+    together; measure the step again the same way (bytes, no START needed).
+  - 2026-12-24, cut in core (common-t2121 to t2123): the handler context makes its
+    `AbortController` and the `abort` listeners of its sources only when `ctx.signal` is first read
+    or the call is aborted, and `callSignal` keeps the context and reads its signal on demand. A
+    call of core's bench 5.56 -> 5.25 to 5.39 µs (two pairs, load 3.6 to 4.7); the step 12.6 / 14.0
+    -> 11.5 / 12.3 MB (two runs each), about 15 fewer Maglev compilations. Left: the server's own
+    `signalOf` (an `AbortController` and a `close` listener per request; `HttpRequest.signal` is
+    copied by the spreads of the request in `@leyyo/server`, so it cannot be made lazy without
+    them), and the rest of the per-request functions (server-532).
 - [common-1892][per] Cut the short-lived garbage of a request (soak of 2026-12-11, nvl-66,
   `nest-vs-leyyo-mono` `workspaces/soak/results/soak-2026-12-11.json`, core 2.0.196 / server 2.0.101):
   heapUsed starts at 59 MiB under load and heapTotal settles near 200 MiB against about 60 MiB of

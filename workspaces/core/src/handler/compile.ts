@@ -705,7 +705,8 @@ async function invokeCall(
   if (isScoped) {
     callHandler.set('name', where);
     // An outgoing call given no signal stops with this call (http-324).
-    callSignal.set(ctx.signal);
+    // The signal itself is made only when something asks for it (server-562).
+    callSignal.setSource(ctx);
     if (calls !== undefined) {
       scope.set(CALL_INSTANCES, calls);
     }

@@ -2181,6 +2181,49 @@ describe('stopping a call (common-146)', () => {
     client.abort(new ConflictError());
     assert.ok(seen.reason instanceof ForbiddenError);
   });
+
+  test('[common-t2121] a followed source that aborts before the signal is first read is found aborted then, with its reason', () => {
+    const ctx = new HandlerContext({ context: 'http', host: OrderController, member: 'x', raw: 1 });
+    const first = new AbortController();
+    const second = new AbortController();
+    ctx.$leyyo.follow(first.signal);
+    ctx.$leyyo.follow(second.signal);
+    second.abort(new ForbiddenError());
+    const seen = ctx.signal;
+    assert.equal(seen.aborted, true);
+    assert.ok(seen.reason instanceof ForbiddenError);
+    assert.equal(ctx.signal, seen);
+    first.abort(new ConflictError());
+    assert.ok(seen.reason instanceof ForbiddenError);
+  });
+
+  test('[common-t2123] a source followed before the signal is read aborts it after the read, as one followed after it', () => {
+    const ctx = new HandlerContext({ context: 'http', host: OrderController, member: 'x', raw: 1 });
+    const before = new AbortController();
+    ctx.$leyyo.follow(before.signal);
+    const seen = ctx.signal;
+    assert.equal(seen.aborted, false);
+    const after = new AbortController();
+    ctx.$leyyo.follow(after.signal);
+    before.abort(new ConflictError());
+    assert.equal(seen.aborted, true);
+    assert.ok(seen.reason instanceof ConflictError);
+    after.abort(new ForbiddenError());
+    assert.ok(seen.reason instanceof ConflictError);
+  });
+
+  test('[common-t2122] an abort before the signal is read gives an aborted signal, and a source followed later leaves its reason', () => {
+    const ctx = new HandlerContext({ context: 'http', host: OrderController, member: 'x', raw: 1 });
+    const source = new AbortController();
+    ctx.$leyyo.follow(source.signal);
+    ctx.$leyyo.abort(new ConflictError('reader gone'));
+    source.abort(new ForbiddenError());
+    const late = new AbortController();
+    late.abort(new ForbiddenError());
+    ctx.$leyyo.follow(late.signal);
+    assert.equal(ctx.signal.aborted, true);
+    assert.ok(ctx.signal.reason instanceof ConflictError);
+  });
 });
 
 describe('errors mapped per class and interceptors around the whole call (common-149)', () => {

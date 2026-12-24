@@ -126,7 +126,14 @@ export class HandlerContext implements HandlerCall {
    * through a young collection, so each call outlived one or two of them (common-1892).
    */
   private _running: Promise<unknown> | undefined;
-  private readonly _controller = new AbortController();
+  /**
+   * Made at the first read of `signal` or the first abort, never per call: an `AbortController`
+   * and an `abort` listener per call made V8 tier up the `AbortSignal` and `EventTarget` path of
+   * Node.js on every service, about 1 MB of RSS more each (server-562).
+   */
+  private _controller: AbortController | undefined;
+  /** Sources `follow` was given before `signal` was read; a list only for a second one. */
+  private _sources: AbortSignal | AbortSignal[] | undefined;
 
   /** Creates the context of a call; `compileHandler` does it. */
   constructor(call: HandlerCall) {
@@ -249,16 +256,54 @@ export class HandlerContext implements HandlerCall {
    * the call.
    */
   get signal(): AbortSignal {
-    return this._controller.signal;
+    if (this._controller !== undefined) {
+      return this._controller.signal;
+    }
+    const controller = new AbortController();
+    this._controller = controller;
+    const sources = this._sources;
+    this._sources = undefined;
+    if (sources !== undefined) {
+      if (Array.isArray(sources)) {
+        for (const source of sources) {
+          this._listen(source);
+        }
+      } else {
+        this._listen(sources);
+      }
+    }
+    return controller.signal;
   }
 
   private _abort(reason: BaseError): void {
+    // An abort before `signal` was read needs no listener of its sources: the signal is aborted.
+    if (this._controller === undefined) {
+      this._sources = undefined;
+      this._controller = new AbortController();
+    }
     if (!this._controller.signal.aborted) {
       this._controller.abort(reason);
     }
   }
 
   private _follow(source: AbortSignal): void {
+    if (this._controller !== undefined) {
+      this._listen(source);
+      return;
+    }
+    // Kept until `signal` is read: a source that aborts before that is found aborted then, with
+    // its reason (server-562).
+    const sources = this._sources;
+    if (sources === undefined) {
+      this._sources = source;
+    } else if (Array.isArray(sources)) {
+      sources.push(source);
+    } else {
+      this._sources = [sources, source];
+    }
+  }
+
+  private _listen(source: AbortSignal): void {
     if (source.aborted) {
       this._abort(BaseError.cast(source.reason));
       return;
