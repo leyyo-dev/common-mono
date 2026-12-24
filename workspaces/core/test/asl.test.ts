@@ -54,6 +54,54 @@ describe('contexts', () => {
     assert.equal(asl.isActive, false);
   });
 
+  test('[common-t2118] keeps any number of values: in their order, one set again in its place, a fork with a copy of its own', () => {
+    const keys = Array.from({ length: 40 }, (_, index) =>
+      token<number>(`node-test.Many${String(index)}`),
+    );
+    const names = keys.map((k) => k.fqn);
+    // Around the 16 values up to which they are kept in lists.
+    for (const count of [1, 15, 16, 17, 18, 40]) {
+      asl.run('http', () => {
+        const used = keys.slice(0, count);
+        const [first] = used;
+        assert.ok(first !== undefined);
+        used.forEach((key, index) => {
+          assert.equal(asl.has(key), false);
+          asl.set(key, index);
+          asl.set(first, 100 + index);
+        });
+        const expected = used.map((_, index) => (index === 0 ? 99 + count : index));
+        const read = (): (number | undefined)[] => used.map((k) => asl.find(k));
+        testMatch.same(read(), expected);
+        const values = asl.snapshot()['values'] as Record<string, unknown>;
+        testMatch.same(Object.keys(values), names.slice(0, count));
+        asl.fork('event', () => {
+          testMatch.same(read(), expected);
+          asl.set(first, -1);
+          asl.set(TENANT, 't1');
+          assert.equal(asl.find(first), -1);
+        });
+        testMatch.same(read(), expected);
+        assert.equal(asl.has(TENANT), false);
+      });
+    }
+  });
+
+  test('[common-t2119] a value set to undefined is set, also beside many others', () => {
+    for (const count of [0, 20]) {
+      const values = Array.from(
+        { length: count },
+        (_, index) => [token<number>(`node-test.Other${String(index)}`), index] as const,
+      );
+      asl.$test({ values }, () => {
+        assert.equal(asl.has(TENANT), false);
+        asl.set(TENANT, undefined as unknown as string);
+        assert.equal(asl.has(TENANT), true);
+        assert.equal(asl.get(TENANT), undefined);
+      });
+    }
+  });
+
   test('[common-t234] gives each context an id and forks the path of parents', () => {
     asl.run('http', () => {
       assert.equal(asl.contextId, 1);

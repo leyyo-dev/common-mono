@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.282 (2026-12-24)
+
+Answer null and empty text of optional fields from the output plan; keep context values in flat lists
+
 ## 2.0.281 (2026-12-24)
 
 Core: errors made in great numbers capture no frames (@ErrorDef hasFrames: false), the items of a refused input first

@@ -60,6 +60,15 @@ class PlanDefaulted {
   count = 1;
 }
 
+@Fqn('test.plan.OptionalDefault')
+@Dto()
+class PlanOptionalDefault {
+  @Field('string')
+  name!: string;
+  @Field('string | undefined')
+  note?: string = 'none';
+}
+
 @Fqn('test.plan.Account')
 @Dto()
 class PlanAccount {
@@ -333,8 +342,10 @@ describe.skipIf(IS_DIST)('compiled output plans', () => {
       [{ sku: 'a', flags: [], extra: 1 }, 'test.plan.Part', {}],
       [{ flags: [] }, 'test.plan.Part', {}],
       [{ name: 'n' }, 'test.plan.Defaulted', {}],
-      // null where undefined is allowed (a lenient undefined takes it), an empty text there.
-      [{ sku: 'a', flags: [], weight: null }, 'test.plan.Part', {}],
+      // An empty text for an optional number: the lenient undefined takes it.
+      [{ sku: 'a', flags: [], weight: '' }, 'test.plan.Part', {}],
+      // null for an optional field whose class gives it a value.
+      [{ name: 'n', note: null }, 'test.plan.OptionalDefault', {}],
       // A pipe that answers an object, a pipe on an object field.
       [{ code: 'a' }, 'test.plan.Boxing', {}],
       [{ price: { cents: 1, note: null } }, 'test.plan.PipedNested', {}],
@@ -356,12 +367,13 @@ describe.skipIf(IS_DIST)('compiled output plans', () => {
     assert.equal(planned(new Map([['a', 1]]), 'Map<string, number>'), plan.NO_PLAN);
     assert.equal(
       PlanDefaulted.name +
+        PlanOptionalDefault.name +
         PlanAccount.name +
         PlanViewed.name +
         PlanChecked.name +
         PlanBoxing.name +
         PlanPipedNested.name,
-      'PlanDefaultedPlanAccountPlanViewedPlanCheckedPlanBoxingPlanPipedNested',
+      'PlanDefaultedPlanOptionalDefaultPlanAccountPlanViewedPlanCheckedPlanBoxingPlanPipedNested',
     );
   });
 
@@ -381,6 +393,69 @@ describe.skipIf(IS_DIST)('compiled output plans', () => {
     testMatch.same(planned({ code: 'abc', internal: 'x' }, 'test.plan.Piped'), { code: 'ABC' });
     testMatch.same(planned({ name: 'n', password: 'p' }, 'test.plan.Account'), { name: 'n' });
     assert.equal(PlanPiped.name, 'PlanPiped');
+  });
+
+  test('[common-t2120] null and an empty text of an optional value are answered by the plan, as the pipeline answers them', () => {
+    const members = [
+      'string',
+      'leyyo.core.PlainText',
+      'leyyo.core.Integer',
+      'number',
+      'boolean',
+      'date',
+      "'a' | 'b'",
+      "'' | 'a'",
+      'unknown',
+      'string[]',
+      'test.plan.Price',
+      'test.plan.Status',
+      'test.plan.Level',
+    ];
+    const answered: string[] = [];
+    for (const member of members) {
+      for (const type of [
+        `${member} | undefined`,
+        `${member} | null`,
+        `${member} | null | undefined`,
+      ]) {
+        for (const value of [null, '', '  ']) {
+          // As a value and as an item of a list, where an absent one is written as null.
+          for (const [whole, wholeType] of [
+            [value, type],
+            [[value], `List<${type}>`],
+          ] as const) {
+            const plain = planned(whole, wholeType);
+            if (plain === plan.NO_PLAN) {
+              continue;
+            }
+            const label = `${JSON.stringify(whole)} as ${wholeType}`;
+            assert.equal(JSON.stringify(plain), JSON.stringify(generic(whole, wholeType)), label);
+            answered.push(label);
+          }
+        }
+      }
+    }
+    for (const label of [
+      'null as date | undefined',
+      'null as leyyo.core.Integer | null | undefined',
+      'null as test.plan.Price | undefined',
+      '"" as string | undefined',
+      '["  "] as List<leyyo.core.PlainText | undefined>',
+    ]) {
+      assert.ok(answered.includes(label), label);
+    }
+    // The row of a database: an empty column is left out, the objects beside it go out as they are.
+    const rows = [
+      { sku: 'a', price: null, flags: [], weight: null },
+      { sku: 'b', flags: [true], weight: 2 },
+    ];
+    const body = planned(rows, 'test.plan.Part[]') as unknown[];
+    testMatch.same(body, [{ sku: 'a', flags: [] }, rows[1]]);
+    assert.equal(body[1], rows[1]);
+    assert.equal(JSON.stringify(body), JSON.stringify(generic(rows, 'test.plan.Part[]')));
+    // The `response` pipes run on the cast value, `undefined`, not on `null`.
+    const piped = { code: 'a', internal: null, price: null };
+    testMatch.same(planned(piped, 'test.plan.Piped'), generic(piped, 'test.plan.Piped'));
   });
 
   test('[common-t2013] the steps kept per view answer each view with its own fields, also for a list of two classes', () => {

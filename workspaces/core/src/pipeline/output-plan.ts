@@ -1,6 +1,7 @@
 import { fieldGuard } from '../auth/auth.ts';
 import type { AnyClass } from '../registry/registry.ts';
 import { substituteType, type TypeNode } from '../types/node.ts';
+import { cast } from '../types/cast.ts';
 import { resolveType } from '../types/type-registry.ts';
 import { isSentInResponse, type ViewOptions } from './output.ts';
 import { runPipes } from './input.ts';
@@ -201,7 +202,7 @@ class OutputPlanImpl implements OutputPlan {
         return (value, run, depth) => this._items(item, value, run, depth);
       }
       case 'union':
-        return this._union(node.items);
+        return this._union(node);
       case 'literal': {
         // A value of a literal type is the literal itself, `===`: `'7'` for `7` is a conversion.
         const literal = node.value;
@@ -214,11 +215,11 @@ class OutputPlanImpl implements OutputPlan {
   }
 
   /** `T | undefined`, `T | null`, `T | null | undefined` of one compiled `T`; other unions not. */
-  private _union(items: readonly TypeNode[]): Step | null {
+  private _union(union: TypeNode & { readonly kind: 'union' }): Step | null {
     let hasUndefined = false;
     let hasNull = false;
     const others: TypeNode[] = [];
-    for (const item of items) {
+    for (const item of union.items) {
       if (item.kind === 'ref' && item.name === 'undefined' && item.args.length === 0) {
         hasUndefined = true;
       } else if (item.kind === 'literal' && item.value === null) {
@@ -241,20 +242,39 @@ class OutputPlanImpl implements OutputPlan {
     if (inner === null) {
       return null;
     }
+    // What `null` becomes where `undefined` is allowed too, which takes it: asked of the walk at the
+    // first `null` and the same ever after. A row of a database has one in every empty column, and a
+    // list with a single one took the whole pipeline (common-1892).
+    let ofNull: unknown;
+    let isNullKnown = false;
     return (value, run, depth) => {
       if (value === undefined) {
         return hasUndefined ? undefined : BAIL;
       }
       if (value === null) {
-        // A lenient `undefined` takes `null` too; which member wins is the walk's business.
-        return hasNull && !hasUndefined ? null : BAIL;
+        if (!hasUndefined) {
+          return hasNull ? null : BAIL;
+        }
+        if (!isNullKnown) {
+          ofNull = this._castNull(union);
+          isNullKnown = true;
+        }
+        return ofNull;
       }
-      if (hasUndefined && typeof value === 'string' && value.trim() === '') {
-        // The lenient `undefined` takes an empty text too.
-        return BAIL;
-      }
+      // An empty text that is a `T` stays one; else the lenient `undefined` may take it, which is
+      // the walk's to say.
       return inner(value, run, depth);
     };
+  }
+
+  /** What the walk makes of `null` for `union`; `BAIL` for anything but `undefined` and `null`. */
+  private _castNull(union: TypeNode): unknown {
+    try {
+      const result = cast(null, union, { side: 'output' });
+      return result === undefined || result === null ? result : BAIL;
+    } catch {
+      return BAIL;
+    }
   }
 
   private _items(item: Step, value: unknown, run: PlanRun, depth: number): unknown {
@@ -323,7 +343,7 @@ class OutputPlanImpl implements OutputPlan {
       }
       // A field left out is still cast (and refused) by the pipeline before `transform` drops it.
       const result = step(raw, run, depth + 1);
-      if (result === BAIL) {
+      if (result === BAIL || (result === undefined && hasDefault)) {
         return BAIL;
       }
       if (

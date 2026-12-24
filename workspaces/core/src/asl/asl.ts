@@ -5,6 +5,7 @@ import { knownPii, PiiValues } from '../pipeline/known-pii.ts';
 import { setCallScope, type CallScope } from '../handler/scope.ts';
 import { backgroundWork } from '../lifecycle/background-work.ts';
 import type { Token } from '../di/token.ts';
+import { ContextValues } from './context-values.ts';
 import { noContextError } from './no-context.ts';
 
 /** Kinds of contexts: the handler contexts (`http`, `event`...), `app` for startup and `test`. */
@@ -21,7 +22,7 @@ interface Frame {
   /** Given, or made when it is first read (`_correlationIdOf`). */
   correlationId: string | undefined;
   /** Values set in this service (`asl.set`, a rule set); they win over `inbound`. */
-  readonly values: Map<Token<unknown>, unknown>;
+  readonly values: ContextValues;
   /** Values suggested by the caller (`propagation.fromHeaders`); read only where no local one is. */
   inbound: Map<Token<unknown>, unknown> | undefined;
   /** `memo`'s values; made at the first one, as `inbound` and `frozen` are (common-1892). */
@@ -272,7 +273,8 @@ export class Asl implements CallScope {
       contextId: this._nextContextId(),
       parentIds: undefined,
       correlationId: options?.correlationId,
-      values: new Map(options?.values),
+      values:
+        options?.values === undefined ? new ContextValues() : ContextValues.from(options.values),
       inbound: undefined,
       memo: undefined,
       frozen: undefined,
@@ -307,7 +309,7 @@ export class Asl implements CallScope {
       contextId: this._nextContextId(),
       parentIds: Object.freeze([...(parent.parentIds ?? []), parent.contextId]),
       correlationId: this._correlationIdOf(parent),
-      values: new Map(parent.values),
+      values: ContextValues.from(parent.values),
       inbound: parent.inbound === undefined ? undefined : new Map(parent.inbound),
       memo: undefined,
       frozen: parent.frozen === undefined ? undefined : new Set(parent.frozen),

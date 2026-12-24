@@ -176,8 +176,7 @@ See `docs/security-review-2026-11.md`.
   heapUsed starts at 59 MiB under load and heapTotal settles near 200 MiB against about 60 MiB of
   NestJS; RSS grows 208 -> 304 MiB in the first 30 min, then +3.7 MiB/h. The heapUsed floor is flat
   (22 -> 24 MiB): no leak. A sampling profile of the shop (core 2.0.212) gives per request: a list
-  of 20 about 53 KiB (core 2.0.213), a read 38, a write 54, a refused write 105, a missing route 28. Left: an answer the compiled output plan gives up (a type it does not compile, a value it
-  would convert) is still walked twice, cast to its DTOs and made plain again. A present scalar of
+  of 20 about 53 KiB (core 2.0.213), a read 38, a write 54, a refused write 105, a missing route 28. A present scalar of
   `T | undefined` that is a `T` as it is skips the check walk since 2026-12-14 (`isValue`,
   common-t1918; six such fields 2.75 -> 1.91 µs a cast). Measured 2026-12-14 on the first-minute app of
   nest-vs-leyyo-mono (coupons, billing, rentals in turn, a sampling profile that keeps collected
@@ -224,6 +223,16 @@ See `docs/security-review-2026-11.md`.
     call alive through the young collections. In a mixed load heapTotal 101 -> 67 MiB (NestJS on
     Express 60), GC 0.60 -> 0.31 ms per 1000 requests; a refused write 137 -> 67 MiB (61). Close it
     after one soak (nvl-66) on these builds; asked of vs-nestjs.
+  - 2026-12-24, bytes counted by V8 (`total_allocated_bytes`), through the memory server: a read
+    12.5 -> 11.6 KB, a list of ten 12.8 -> 11.9, a create 14.2 -> 13.3, the CPU a little less. The
+    values of a context are two flat lists up to 16 of them (a `Map` grew twice a call), a call
+    without call-scoped instances makes no map for them (common-t2118, common-t2119).
+  - 2026-12-24, the answer walked twice: one `null` in an optional field, as in every empty column of
+    a database, sent the whole answer through the pipeline. The output plan answers it now, and an
+    empty text (common-t2120): 20 rows with a `null` 46 -> 12 µs and 111 -> 5.7 KB. Still the
+    pipeline's: a conversion, an unknown key, a missing field with a default, tuples and
+    intersections. What is left of a request is flat; Node's own store copies its map in each
+    `AsyncLocalStorage.run` (0.7 KB).
 - [common-1893][mid] Bring the latency of a plain request to NestJS's (same soak): p50 / p99 Leyyo
   1.1 / 3.3 ms, NestJS on Express 0.8 / 1.8 ms, on Fastify 0.6 / 1.3 ms. First suspect: the garbage
   of common-1892; profile the CPU of one request after it.

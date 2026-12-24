@@ -409,15 +409,15 @@ export function defineAslRules<T>(fqn: string, schema: AslSchema<T>): AslRuleSet
       // Every value is checked before the first is written, so a wrong one writes nothing.
       const record = values as Record<string, unknown>;
       const active = storage.active();
-      const checked: AslField[] = [];
+      // One list a call, the fields read again by name instead of a second one (common-1892).
       const casts: unknown[] = [];
       for (const name in record) {
         const field = fieldOf(name);
-        checked.push(field);
         casts.push(check(field, record[name], frameOf(field, active)));
       }
       let index = 0;
-      for (const field of checked) {
+      for (const name in record) {
+        const field = fieldOf(name);
         storage.writeIn(
           frameOf(field, active),
           field.token,
