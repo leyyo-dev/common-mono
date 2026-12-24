@@ -457,6 +457,14 @@ the task; the points marked (session) are the session's own, not the user's.
   param is missing: in a localized text of this service every placeholder without a param is
   dropped for it. The peer's own message is left as it came (common-t2115).
 - Without `$internal` a text costs one read of a property more.
+- (session, 2026-12-24, nvl conflict-default-leak) A class names params of the same kind with
+  `@ErrorDef({ internalParams })`: they stay where they are in `params`, so the code that reads
+  `error.params['constraint']` (leyyo/record-mono, leyyo/orm-mono, the shared suites) is unchanged,
+  and the masked entry moves them under `$internal` of what a caller gets. Chosen over moving them
+  under `$internal` in every driver, which would have changed every reader in four repos; a
+  default list on `BaseError` was not taken either, since an application's own param of the same
+  name (`connection` of a socket) would vanish from its answers. The class without the option
+  pays one read of a static property when its params are masked (once per error).
 
 ## Notes on an opener and a rule that secures its route by itself (2026-12-24)
 

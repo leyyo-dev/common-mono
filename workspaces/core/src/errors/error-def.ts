@@ -50,6 +50,13 @@ export interface ErrorDefOptions {
    * great numbers whose place says nothing.
    */
   readonly hasFrames?: boolean;
+  /**
+   * Params that only the service may read: the code that catches the error and the log have them in
+   * `params`, a caller never does (its JSON, its message, a localized text), as the params under
+   * `$internal`. For what tells the inside of the service (the name of a connection, a constraint, a
+   * table). Added to those of the base class.
+   */
+  readonly internalParams?: readonly string[];
 }
 
 // The base error classes are defined where @ErrorDef cannot reach them (`base.error.ts` and
@@ -126,6 +133,15 @@ const errorDef: DecoratorDef<ErrorDefOptions> = registry.define<ErrorDefOptions>
       }
       if (options.hasFrames !== undefined) {
         Object.defineProperty(cls, 'hasFrames', { value: options.hasFrames, configurable: true });
+      }
+      if (options.internalParams !== undefined && options.internalParams.length > 0) {
+        const internalParams = [
+          ...new Set([...(cls.internalParams ?? []), ...options.internalParams]),
+        ];
+        Object.defineProperty(cls, 'internalParams', {
+          value: Object.freeze(internalParams),
+          configurable: true,
+        });
       }
       if (options.fqn !== undefined) {
         setFqn(cls, classFqnOf(options.fqn, context.name, '@ErrorDef'));

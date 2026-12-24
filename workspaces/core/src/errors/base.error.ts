@@ -172,6 +172,14 @@ export class BaseError extends Error {
    * about half. Set with `@ErrorDef({ hasFrames: false })`; inherited, a subclass overrides it.
    */
   static readonly hasFrames?: boolean;
+  /**
+   * Params that only the service reads: the code that catches the error and the log see them in
+   * `params`, a caller never does (the public JSON, the public message, a localized text drop them
+   * as they drop the params under `$internal`). For what tells the inside of the service: the name
+   * of a connection or a driver, a constraint, a table. Set with `@ErrorDef({ internalParams })`;
+   * inherited, a subclass adds its own.
+   */
+  static readonly internalParams?: readonly string[];
 
   /** Structured data of the error; safe to log. */
   declare params: ErrorParams;
@@ -369,12 +377,17 @@ export function logMessageOf(error: BaseError): string {
     return logMessageOf(source);
   }
   const template = templateOf(error);
-  const internal = template === undefined ? undefined : internalParamsOf(error.params);
-  return template === undefined || internal === undefined
+  if (template === undefined) {
+    return publicMessageOf(error);
+  }
+  const internal = internalParamsOf(error.params);
+  const entry = maskedEntryOf(error);
+  return internal === undefined && entry.internal === undefined
     ? publicMessageOf(error)
     : formatOwnText(template, {
-        ...maskedEntryOf(error).result,
-        $internal: maskParams(internal),
+        ...entry.result,
+        ...entry.internal,
+        $internal: internal === undefined ? {} : maskParams(internal),
       });
 }
 
@@ -403,11 +416,16 @@ function maskedEntryOf(error: BaseError): MaskedEntry {
   ) {
     return kept;
   }
+  const [result, internal] = splitInternal(
+    maskParams(params),
+    (error.constructor as ErrorClass).internalParams,
+  );
   const entry: MaskedEntry = {
     masker: publicMasker,
     params,
     values: Object.entries(params),
-    result: Object.freeze(maskParams(params)),
+    result: Object.freeze(result),
+    internal,
   };
   if (state !== undefined) {
     state.masked = entry;
@@ -424,6 +442,27 @@ function isSameShallow(
     return false;
   }
   return values.every(([key, value]) => Object.hasOwn(params, key) && params[key] === value);
+}
+
+/**
+ * Takes the class's `internalParams` out of the masked params: they go under `$internal` of the
+ * result too, so a text for a caller drops their placeholders as it drops those of `$internal`.
+ */
+function splitInternal(
+  masked: ErrorParams,
+  keys: readonly string[] | undefined,
+): [result: ErrorParams, internal: ErrorParams | undefined] {
+  if (!keys?.some((key) => Object.hasOwn(masked, key))) {
+    return [masked, undefined];
+  }
+  const internal: ErrorParams = {};
+  const result: ErrorParams = {};
+  for (const key of Object.keys(masked)) {
+    setOwn(keys.includes(key) ? internal : result, key, masked[key]);
+  }
+  const given = internalParamsOf(masked);
+  setOwn(result, '$internal', given === undefined ? internal : { ...given, ...internal });
+  return [result, internal];
 }
 
 /** The params of an error masked, the reserved `$` params as they are. */

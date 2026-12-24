@@ -13,6 +13,8 @@ export interface MaskedEntry {
   readonly params: ErrorParams;
   readonly values: readonly (readonly [string, unknown])[];
   readonly result: ErrorParams;
+  /** The masked params of the class's `internalParams`, taken out of `result` (only the log has them). */
+  readonly internal: ErrorParams | undefined;
   message?: { readonly template: string; readonly text: string };
 }
 

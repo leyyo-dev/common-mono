@@ -382,6 +382,64 @@ describe('i18n', () => {
     assert.equal(lines[1]?.error?.message, own);
   });
 
+  test('[common-t2124] the internal params of a class are read in params and the log, and never reach a caller', () => {
+    @ErrorDef({
+      fqn: 'test.KeyTakenError',
+      status: 409,
+      message: 'Store {{connection}} refused the write: the key is taken ({{op}})',
+      internalParams: ['connection', 'constraint', 'table'],
+    })
+    class KeyTakenError extends BaseError {}
+    const error = new KeyTakenError({
+      connection: 'main',
+      op: 'insert',
+      constraint: 'users_email_key',
+      table: 'users',
+      fields: ['email'],
+    });
+    assert.equal(error.params['constraint'], 'users_email_key');
+    assert.equal(error.message, 'Store main refused the write: the key is taken (insert)');
+    const json = error.toPublicJSON();
+    assert.deepEqual(json.params, { op: 'insert', fields: ['email'] });
+    assert.equal(json.message, 'Store refused the write: the key is taken (insert)');
+    assert.equal(errorTexts.localize(error), json.message);
+    const texts = new MapErrorTextSource({
+      tr: { KeyTakenError: '{{table}} tablosu: {{connection}}' },
+    });
+    assert.equal(localizeError(error, 'tr', texts), 'tablosu:');
+    const lines = logger.$testCapture();
+    onTestFinished(() => {
+      logger.$testReset();
+    });
+    logger.error('write failed', error);
+    assert.equal(lines[0]?.error?.message, error.message);
+    const logged = lines[0].error.params as Record<string, unknown>;
+    assert.equal(logged['table'], 'users');
+  });
+
+  test('[common-t2125] a subclass adds its internal params to those of its base, and $internal given by hand stays beside them', () => {
+    @ErrorDef({ fqn: 'test.StoreError', internalParams: ['connection'] })
+    class StoreError extends BaseError {}
+    @ErrorDef({ fqn: 'test.StoreKeyError', internalParams: ['table', 'connection'] })
+    class StoreKeyError extends StoreError {}
+    assert.deepEqual(StoreKeyError.internalParams, ['connection', 'table']);
+    assert.deepEqual(StoreError.internalParams, ['connection']);
+    const error = new StoreKeyError('{{connection}} {{table}} {{url}} {{id}}', {
+      connection: 'main',
+      table: 'users',
+      id: 7,
+      $internal: { url: 'https://a.internal' },
+    });
+    assert.equal(error.message, 'main users https://a.internal 7');
+    assert.equal(error.toPublicJSON().message, '7');
+    assert.deepEqual(error.toPublicJSON().params, { id: 7 });
+    // An error without any of them answers as before.
+    assert.deepEqual(new StoreKeyError({ id: 8 }).toPublicJSON().params, { id: 8 });
+    // The error revived from its answer has none of them.
+    const revived = reviveError(error.toPublicJSON());
+    assert.equal(revived.params['connection'], undefined);
+  });
+
   test('[common-t2115] an error revived from another service never shows the placeholder of a param it came without', () => {
     @ErrorDef({ fqn: 'test.RemoteTimeoutError', message: '{{method}} {{url}} was too slow' })
     class RemoteTimeoutError extends BaseError {}

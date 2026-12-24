@@ -455,6 +455,13 @@ error costs, and its `stack` is its name and message with the "Caused by" sectio
 `ValidationError` (a field that does not fit, a broken rule) are such errors: the `ValidationError`
 itself has its frames. Leave it out where the stack is how you find the place.
 
+Params that tell the inside of the service (the name of a connection or a driver, a constraint, a
+table) are marked on the class with `@ErrorDef({ internalParams: ['connection', 'table'] })`. The
+code that catches the error reads them in `params` and the log writes them, but no caller gets
+them: the error's JSON leaves them out, and its message and its localized texts drop their
+placeholders, as they do for the params under `$internal`. A subclass adds its own to those of its
+base.
+
 Every call ends with a `handler finished` line with its duration, at the level of its duration
 kind (`debug` when it was quick), whatever its outcome. A failed call has its `status` on that
 line. A call refused by a client error (a 404, a 422) writes nothing at `info` on the defaults
