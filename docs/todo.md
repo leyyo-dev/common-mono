@@ -866,6 +866,20 @@ From the vs-nestjs list of 2026-12-24: every case where NestJS is ahead, on a fe
 - [nvl-1015][per] mistakes: A decorator on the wrong target stops only at import, with its source line since core 2.0.202. NestJS reports it at compile time (TS1238, file and line) (R:109). Type standard decorators by their context so tsc refuses them.
   - 2026-12-24, decided by the user: type the standard decorators by their context, so tsc refuses
     a decorator on a wrong target.
+  - 2026-12-24, done in `@leyyo/core` 2.0.290 (common-t2135 to common-t2137): `def.decorate()` is
+    `UniversalDecorator<K>` of the definition's targets, so tsc refuses the core's decorators, the
+    validators and the pipes on a wrong target (TS1238, TS1240, TS1241). Five repositories had to
+    follow (wrappers typed as a plain `UniversalDecorator`, validators of a class without their
+    targets, tests of a wrong target): leyyo/rule-mono (`@leyyo/rule-validator` 2.0.30, and its
+    `commands/rule-types.cjs` reads only the first type argument), leyyo/file-mono
+    (`@leyyo/file-upload` 0.1.7), leyyo/entity-mono (`@leyyo/entity` 2.0.145), leyyo/cqrs-mono
+    (`@leyyo/cqrs` 2.0.19), leyyo/doc-mono (`@leyyo/doc` 2.0.54); every other repository compiled
+    against it unchanged (checked against the declarations before the publish).
+  - Left: TypeScript infers no type argument once one is given, so a definition with an explicit
+    option type (`registry.define<Options>({ targets: ['method'] })`, about 140 in the other
+    repositories) still takes every target until it names its targets
+    (`registry.define<Options, 'method'>`); a sweep repository by repository, each wrapper typed
+    with its targets. Measure nvl-t109 again after the soak.
 - [nvl-1016][per] mistakes: Five mistakes at once: Leyyo reports one per start and runs at the 4th start; NestJS reports 3 in the first start and runs at the 3rd (R:115-116). Collect every start error and report them in one run.
   - 2026-12-24, cut in `@leyyo/core` 2.0.287 (common-t2132): a start whose config fails names
     every `@Inject` accessor without a provider too, so the sample's starts go 1, 3, 1 -> 1, 4: it
