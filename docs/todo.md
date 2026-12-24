@@ -268,15 +268,11 @@ See `docs/security-review-2026-11.md`.
 
 #### Open standards (user, 2026-11-22)
 
-- [broker-11][low] Schema registry, what is left (`@leyyo/broker-schema-registry`; fourth round built
+- [broker-11][acc] Schema registry, what is left (`@leyyo/broker-schema-registry`; fourth round built
   2026-12-24, broker-mono design 31, by proposal: Avro and Protobuf, AWS Glue, `schemaRegistryBuild`):
-  - Run against Confluent's own registry (`normalize=true`, `/schemas/ids/{id}/subjects`,
-    `/schemas/types`; not in the container catalog yet) and with Confluent's own JSON Schema, Avro and
-    Protobuf serializers and deserializers (JSON against `shouldFrameSchemaId`); run against a
-    registry with real authentication.
   - Only on fakes, they wait for an AWS account or a LocalStack licence (protect-115) and an Azure
     account: AWS Glue, the binary refusal of SNS and SQS, binary messages of Service Bus.
-  - To confirm (by proposal): the skip trusts that the DTO's rules (`@Input`) and the JSON Schema of
+  - Decided by proposal (2026-12-24): the skip trusts that the DTO's rules (`@Input`) and the JSON Schema of
     the same DTO agree; a rule only the schema has no longer stops a `@Publish` payload at the
     publisher (a consumer with `shouldValidate` still refuses it).
 
