@@ -3548,7 +3548,7 @@ import { testTool } from '@leyyo/core/testing';
 | `testTool.flush()`                          | waits for the I/O callbacks queued so far (`setImmediate`)                                                                                                                                    |
 | `testTool.transport(sent?)`                 | a hook transport in memory: `sent`, `asked`, `handlers`, `modes`, an `answer` for `request`, `deliver(channel, data)`                                                                         |
 | `testTool.infra()`                          | health, metrics and drain needs in memory, plugged into `healthChecks`, `metricFactory` and `drainNeeds`: `checks`, `metrics` (each with its `calls`), `needs`, a settable readiness `status` |
-| `testTool.lifecycle(classes?, options?)`    | a lifecycle over a container that sees only `classes`, with a registry of its own                                                                                                             |
+| `testTool.lifecycle(classes?, options?)`    | a lifecycle over a container that sees only `classes`, with a registry of its own; `{ strict: true }` makes it strict (below)                                                                 |
 | `testTool.envOf(prefix, env?)`              | the non-empty variables `<PREFIX>_*`, keyed in camelCase (`GRAPHDB_NEO4J_URL` → `url`); a server suite runs when its keys are set                                                             |
 
 ```ts
@@ -3562,3 +3562,24 @@ hooks.add(testTool.transport(sent));
 const neo4j = testTool.envOf('GRAPHDB_NEO4J');
 describe.runIf(neo4j['url'] !== undefined)('on a server', () => { ... });
 ```
+
+### A strict container: a dependency the test did not give fails loudly
+
+A test that lists its classes (`testTool.lifecycle([OrderService])`, `new Container({ classes })`)
+still reads an `@Inject` accessor only when it is used, so a dependency the test forgot shows at
+that read, and code that catches errors around it can hide it. With `strict` the start checks
+every `@Injectable` class the container sees: each `@Inject` accessor, and each `inject()` read
+that `leyyo gen` recorded, must have a provider, or the start fails with the `DeveloperError`
+`leyyo.core.di.no-provider`, naming the missing class and the class that needs it (nvl-1036).
+
+```ts
+const lifecycle = testTool.lifecycle([OrderService], { strict: true });
+await lifecycle.start();
+// DeveloperError leyyo.core.di.no-provider:
+// No provider for StockClient, required by the @Inject accessor OrderService.stock
+
+const container = new Container({ classes: [OrderService], strict: true });
+container.provide(StockClient, { useValue: stockMock }); // or list StockClient in classes
+```
+
+It is off by default: a test that relies on the real classes of the file keeps running as before.

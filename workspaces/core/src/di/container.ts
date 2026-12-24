@@ -94,6 +94,15 @@ export interface ContainerOptions {
    * tests and isolated sub-applications.
    */
   readonly classes?: readonly AnyClass[] | ((cls: AnyClass) => boolean);
+  /**
+   * Checks at the start that every dependency of every `@Injectable` class the container sees has
+   * a provider, not only of the classes a call reaches (nvl-1036): an `@Inject` accessor, and an
+   * `inject()` read that `leyyo gen` recorded. Meant for a test with `classes`: a dependency the
+   * test neither listed nor provided fails its start with `leyyo.core.di.no-provider`, naming the
+   * class that needs it, instead of the real class running or the first read failing. Off by
+   * default, so a test that relies on the real classes of the file keeps running.
+   */
+  readonly strict?: boolean;
 }
 
 type Entry =
@@ -302,6 +311,7 @@ export interface ContainerLeyyo {
  */
 export class Container {
   private readonly _classes: ((cls: AnyClass) => boolean) | undefined;
+  private readonly _isStrict: boolean;
   /** The classes units brought into a container with its own `classes` (`$leyyo.admit`). */
   private readonly _admitted = new Set<AnyClass>();
   private readonly _providers = new Map<InjectionKey, Entry>();
@@ -373,6 +383,7 @@ export class Container {
   /** Creates a container; see `ContainerOptions`. */
   constructor(options: ContainerOptions = {}) {
     const { classes } = options;
+    this._isStrict = options.strict === true;
     if (typeof classes === 'function') {
       this._classes = classes;
     } else if (classes !== undefined) {
@@ -801,7 +812,12 @@ export class Container {
   private _missingAccessors(): DeveloperError[] {
     const missing: DeveloperError[] = [];
     const seen = new Set<InjectionKey>();
-    const queue = [...this._instances.keys(), ...this._eagerKeys(), ...this._entryPoints()];
+    const queue = [
+      ...this._instances.keys(),
+      ...this._eagerKeys(),
+      ...this._entryPoints(),
+      ...(this._isStrict ? this._seenClasses() : []),
+    ];
     for (let key = queue.shift(); key !== undefined; key = queue.shift()) {
       if (seen.has(key)) {
         continue;
@@ -822,7 +838,9 @@ export class Container {
                 requiredBy: keyLabel(key),
                 accessor,
                 ...(file === undefined ? {} : { file, where: file }),
-                hint: 'An @Inject accessor reads its key on first use; the start checks that every accessor reached from the created instances, the controllers and the policies has a provider, so a missing one fails the start instead of a call.',
+                hint: this._isStrict
+                  ? 'A strict container checks the @Inject accessors of every class it sees at the start, so a dependency the test did not give fails the start instead of the real class running.'
+                  : 'An @Inject accessor reads its key on first use; the start checks that every accessor reached from the created instances, the controllers and the policies has a provider, so a missing one fails the start instead of a call.',
                 fix: `Mark the class @Injectable(), or provide the key before start:\ncontainer.provide(${keyLabel(target)}, { useValue: ... })  // or useClass / useFactory\nCheck that the file defining it is imported somewhere, or remove the accessor ${point.member} from ${keyLabel(key)}.`,
               },
             ),
@@ -832,6 +850,50 @@ export class Container {
       queue.push(...this._dependencies(key));
     }
     return missing;
+  }
+
+  /** Every `@Injectable` class this container sees, for the checks of a strict container. */
+  private _seenClasses(): InjectionKey[] {
+    return registry
+      .classesBy(injectableDef)
+      .filter((cls) => this._sees(cls))
+      .map((cls) => this._target(cls));
+  }
+
+  /**
+   * In a strict container, the `inject()` reads `leyyo gen` recorded for the classes it sees that
+   * have no provider: the first fails the start, naming the class that reads it (nvl-1036).
+   * @throws {DeveloperError} `leyyo.core.di.no-provider`
+   */
+  private _checkReads(
+    injectsOf: (cls: AnyClass) => readonly KeyRef[],
+    whereOf?: (owner: AnyClass, target: InjectionKey) => string | undefined,
+  ): void {
+    for (const key of this._seenClasses()) {
+      const entry = this._entryOf(key);
+      if (entry?.kind !== 'class') {
+        continue;
+      }
+      const cls = entry.cls();
+      for (const dep of injectsOf(cls)) {
+        const target = this._target(dep);
+        if (this._entryOf(target) !== undefined) {
+          continue;
+        }
+        const where = whereOf?.(cls, target) ?? this._fileOf(key);
+        throw new DeveloperError(
+          'leyyo.core.di.no-provider',
+          `No provider for ${keyLabel(target)}, required by inject() in ${keyLabel(key)}${where === undefined ? '' : ` (${where})`}`,
+          {
+            key: keyLabel(target),
+            requiredBy: keyLabel(key),
+            ...(where === undefined ? {} : { where }),
+            hint: 'A strict container checks the inject() reads of every class it sees at the start, so a dependency the test did not give fails the start instead of the real class running.',
+            fix: `List the class in classes, or give it before the start:\ncontainer.provide(${keyLabel(target)}, { useValue: ... })  // or useClass / useFactory`,
+          },
+        );
+      }
+    }
   }
 
   /** The host classes (`@Controller`...) and the policies this container sees: what calls reach. */
@@ -858,6 +920,9 @@ export class Container {
     injectsOf: (cls: AnyClass) => readonly KeyRef[],
     whereOf?: (owner: AnyClass, target: InjectionKey) => string | undefined,
   ): void {
+    if (this._isStrict) {
+      this._checkReads(injectsOf, whereOf);
+    }
     const keys = new Set<InjectionKey>(this._allEntries().keys());
     for (const cls of registry.classesBy(injectableDef)) {
       if (this._sees(cls)) {

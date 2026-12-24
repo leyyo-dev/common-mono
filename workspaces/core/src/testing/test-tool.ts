@@ -116,7 +116,10 @@ export interface TestTool {
    */
   lifecycle(
     classes?: readonly AnyClass[],
-    options?: Omit<LifecycleOptions, 'container'>,
+    options?: Omit<LifecycleOptions, 'container'> & {
+      /** A strict container (`ContainerOptions.strict`): a dependency not given fails the start. */
+      readonly strict?: boolean;
+    },
   ): Lifecycle;
   /**
    * The non-empty variables that start with `<prefix>_`, keyed by the rest of the name in
@@ -273,12 +276,13 @@ class TestToolImpl implements TestTool {
 
   lifecycle(
     classes: readonly AnyClass[] = [],
-    options: Omit<LifecycleOptions, 'container'> = {},
+    options: Omit<LifecycleOptions, 'container'> & { readonly strict?: boolean } = {},
   ): Lifecycle {
+    const { strict, ...rest } = options;
     return new Lifecycle({
-      ...options,
-      container: new Container({ classes }),
-      registry: options.registry ?? checkingRegistry(),
+      ...rest,
+      container: new Container({ classes, ...(strict === undefined ? {} : { strict }) }),
+      registry: rest.registry ?? checkingRegistry(),
     });
   }
 
