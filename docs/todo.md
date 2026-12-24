@@ -1009,10 +1009,6 @@ See `common-mono/docs/security-review-2026-11.md`. The unauthenticated revocatio
   elsewhere, so ask the user where the leyyo/impala split lies when impala's side exists. Write its
   site page. (the user, 2026-12-03, through leyyo-site)
 
-#### Named properties and scopes
-
-- [rule-1][low] Add nested scopes (items of items) to the rules, once leyyo/core has them.
-
 #### Validators on zod
 
 #### Formats on the validator library

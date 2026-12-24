@@ -626,7 +626,7 @@ AwsLambdaProvider.handler()`; the Lambda request id is the correlation id of a r
   scopes with `scopes` (`Secret` is `self` only; another one throws
   `leyyo.core.rule.scope-not-allowed`), and a field without such parts fails with
   `leyyo.core.rule.scope-mismatch` when its fields are built. `scopeNodeOf(node, scope)` gives
-  the type a scope sees. Nested scopes (items of items) are left for a real use.
+  the type a scope sees. Nested scopes (items of items) are not planned (the user, 2026-12-24): a class for the inner row takes the rule.
 - **`$leyyo` views** (leyyo `nam.1`): methods and getters that only leyyo packages call sit
   behind one `@internal` getter per object, `$leyyo`, typed `<Class>Leyyo` and kept in a private
   field, delegating to private `#` members: `registry.$leyyo.apply` / `defineSystem` /
