@@ -1053,7 +1053,6 @@ From the vs-nestjs list of 2026-12-24: every case where NestJS is ahead, on a fe
 - [nvl-1065][per] Measure again, alone and by the protocol (nvl-1068), the timing rows whose NestJS side was measured on 12.6.3 (cold-start, first-minute, lazy, soak, build-cost, watch-loop, ...) and the official rows marked "to measure alone"; the Leyyo side is on core 2.0.298 since nest-vs 7584e98 (2026-12-25).
 - [nvl-1069][mid] A script that makes or checks the Scoreboard: the Margin computed, the date and core version of each figure, a column for "documented" against "best package", duplicate marks found, rows for webhook, duplicate and options.
 - [nvl-1070][mid] Hand leyyo-site the rewrite of its "NestJS: none" claims (45; by the report 12 hold, 10 have an official package, 23 are partial) and of 5 cards, and the 35 large NestJS-ahead rows to show. Also the Margin rule of nvl-1067: a gap one documented option closes is at most `clear`, the row naming the option (the Scoreboard and its Margin list are leyyo-site's).
-- [nvl-1072][per] Test Leyyo's known weak cases in the scenarios too, or write their scope down: a hung or half-open connection, the nightly job at SIGTERM, a list of an entity. Done 2026-12-25: two pods with one idempotency store (nvl-t1133).
 - [nvl-1073][per] Give "AI first hour" a NestJS arm (the model recorded, ≥ 5 runs, failed runs kept, a hidden acceptance test), and write the 9 places the agent got stuck as todo items.
 
 ### orm
