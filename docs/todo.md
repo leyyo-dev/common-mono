@@ -1057,12 +1057,6 @@ From the vs-nestjs list of 2026-12-24: every case where NestJS is ahead, on a fe
 - [nvl-1070][mid] Hand leyyo-site the rewrite of its "NestJS: none" claims (45; by the report 12 hold, 10 have an official package, 23 are partial) and of 5 cards, and the 35 large NestJS-ahead rows to show. Also the Margin rule of nvl-1067: a gap one documented option closes is at most `clear`, the row naming the option (the Scoreboard and its Margin list are leyyo-site's).
 - [nvl-1072][per] Test Leyyo's known weak cases in the scenarios too, or write their scope down: a hung or half-open connection, two pods with one idempotency store, the nightly job at SIGTERM, a list of an entity.
 - [nvl-1073][per] Give "AI first hour" a NestJS arm (the model recorded, ≥ 5 runs, failed runs kept, a hidden acceptance test), and write the 9 places the agent got stuck as todo items.
-- [nvl-1076][low] A missing timeout and a wrong `@Remote` setup fail at every call instead of at the start (leyyo/http-mono).
-- [nvl-1077][low] The drain of a stop is cut at about 9 s (server-mono-base-9 of the audit); check it against `LIFECYCLE_STOP_TIMEOUT_MS`.
-- [nvl-1078][low] `Last-Event-ID` is not read by the server-sent events, while the site claims it (#44): build it or correct the site.
-- [nvl-1079][low] Check the docs of the soft delete against `retentionMs` (5 minutes, leyyo/entity-mono `trash.settings.ts`); the audit names a "30 days" text that was not found at 23:50.
-- [nvl-1080][low] Correct `nestjs-comparison.md` (§20 "Nest has none", §24, §8, the summaries) and split "Where NestJS is ahead or equal" into ahead, equal and fixed.
-- [nvl-1082][low] `@leyyo/file-chunked` 0.2.33 with `file-chunked-files` 0.1.11 (file-236) keeps the bytes under a part in memory for up to 1 s before writing them: a SIGKILL in the middle of a chunk loses them and the client sends up to a part again (nest-vs large-upload nvl-t984, NestJS with tus is ahead again). Decide whether the second is worth it, or write the gathered bytes before a part is full when the process is asked to stop.
 
 ### orm
 
