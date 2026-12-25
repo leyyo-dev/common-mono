@@ -233,25 +233,27 @@ describe('the answer of a refused filter (nvl-1031)', () => {
       );
     });
 
-    test('[common-t2234] a name, an operator or a direction the list does not take is refused when the body is read, at its path, naming the allowed values', () => {
-      const items = itemsOf(() =>
-        parseInput(
-          {
-            where: [
-              { name: 'secret', op: 'eq', values: [1] },
-              { name: 'id', op: 'matches', values: ['*'] },
-            ],
-            orderBy: [{ name: 'id', direction: 'up' }],
-          },
-          OrderFilter,
-        ),
+    test('[common-t2234] a name, an operator or a direction the list does not take is read as text and refused by apply, at its path, naming the allowed values, as on HttpFilterRequest', () => {
+      const body = {
+        where: [
+          { name: 'secret', op: 'eq', values: [1] },
+          { name: 'id', op: 'matches', values: ['*'] },
+        ],
+        orderBy: [{ name: 'id', direction: 'up' }],
+      };
+      const parsed = parseInput<HttpFilterRequest>(body, OrderFilter);
+      const own = itemsOf(() => httpListFilter.apply(ORDERS, parsed, FIELDS));
+      const shared = itemsOf(() =>
+        httpListFilter.apply(ORDERS, parseInput(body, HttpFilterRequest), FIELDS),
       );
       testMatch.same(
-        items.map((i) => i.path),
+        own.map((i) => i.path),
         ['$.where[0].name', '$.where[1].op', '$.orderBy[0].direction'],
       );
-      assert.match(items[0]?.message ?? '', /isPaid/);
-      assert.match(items[2]?.message ?? '', /desc/);
+      testMatch.same(own, shared);
+      assert.ok(own.every((i) => i.name === 'ChoiceMismatchError'));
+      assert.match(own[0]?.message ?? '', /isPaid/);
+      assert.match(own[2]?.message ?? '', /desc/);
     });
 
     test('[common-t2235] a list without fields gets no filter request', () => {

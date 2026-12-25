@@ -5,13 +5,11 @@ import {
   DeveloperError,
   Field,
   Fqn,
-  literalType,
   refType,
   toNode,
   TypeMismatchError,
   unionType,
   ValidationError,
-  type TypeNode,
 } from '@leyyo/core';
 import { HttpList, PageQuery } from './list.ts';
 import { Body } from './source.ts';
@@ -55,6 +53,18 @@ const MinItems = defineValidator<number>({
   message: 'Must have at least {{min}} items',
   check: (value, min) => (Array.isArray(value) && value.length < min ? { min } : undefined),
   properties: { 'json-schema': (min) => ({ minItems: min }) },
+});
+
+/**
+ * The values a field of a list's own filter request takes, for its document only (`enum`): the
+ * value is still read as text and refused by `httpListFilter.apply`, so a refused name, operator
+ * or direction is one `ChoiceMismatchError` with the allowed values, as on `HttpFilterRequest`.
+ */
+const Choice = defineValidator<readonly string[]>({
+  fqn: 'leyyo.http.FilterChoice',
+  message: 'Must be one of {{values}}',
+  check: () => undefined,
+  properties: { 'json-schema': (values) => ({ enum: [...values] }) },
 });
 
 /** Conditions of a filter joined with OR: one of them holds; two at least, no group in a group. */
@@ -220,9 +230,9 @@ export interface HttpListFilter {
    * The filter request of one list, for its route's `@Input`: an `HttpFilterRequest` whose
    * condition and order name only the list's fields, whose operator is one the types of those
    * fields take and whose direction is `asc` or `desc`, so the API document lists them as enums
-   * and gives an example the route takes (nvl-1031). A name, an operator or a direction outside
-   * them is refused when the body is read, at its path (`$.where[0].name`), with the allowed
-   * values, as `apply` refuses them. `fields` are the list's fields or only their types (a
+   * and gives an example the route takes (nvl-1031). The values are still read as text: a name, an
+   * operator or a direction outside them is refused by `apply`, at its path (`$.where[0].name`),
+   * with the allowed values, one class for one refusal whichever request a route takes. `fields` are the list's fields or only their types (a
    * contract does not know the records: `{ points: { type: 'number' } }`). `fqn` names the request (`FQN.of('CustomerFilter')`); its
    * parts are `<fqn>Condition`, `<fqn>Group` and `<fqn>Order`. Call it once per list, at import.
    * @throws {DeveloperError} `leyyo.http.filter.no-fields` for a list without fields.
@@ -241,17 +251,15 @@ class HttpListFilterImpl implements HttpListFilter {
         fix: 'Give the fields the list is filtered and sorted by, as httpListFilter.apply takes them.',
       });
     }
-    const choice = (values: readonly string[]): TypeNode =>
-      unionType(...values.map((v) => literalType(v)));
-    const name = choice(names);
-    const op = choice([...new Set(names.flatMap((n) => OPS_OF[fields[n]?.type ?? 'text']))]);
-    const direction = choice(['asc', 'desc']);
+    const ops = [...new Set(names.flatMap((n) => OPS_OF[fields[n]?.type ?? 'text']))];
 
     @Fqn(`${fqn}Condition`)
     class Condition {
-      @Field(name)
+      @Field('leyyo.core.PlainText')
+      @Choice(names)
       name!: string;
-      @Field(op)
+      @Field('leyyo.core.PlainText')
+      @Choice(ops)
       op!: string;
       @Field('unknown[] | undefined')
       @MaxItems(MAX_VALUES)
@@ -268,9 +276,11 @@ class HttpListFilterImpl implements HttpListFilter {
 
     @Fqn(`${fqn}Order`)
     class Order {
-      @Field(name)
+      @Field('leyyo.core.PlainText')
+      @Choice(names)
       name!: string;
-      @Field(direction)
+      @Field('leyyo.core.PlainText')
+      @Choice(['asc', 'desc'])
       direction!: string;
     }
 
