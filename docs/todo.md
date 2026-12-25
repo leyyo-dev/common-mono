@@ -171,6 +171,9 @@ See `docs/security-review-2026-11.md`.
 
 #### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
+- [common-2236][mid] Find the assets of an application whose entry is in a subfolder (`src/catalog/main.ts`, `src/orders/main.ts`), or name in the error where they were looked for: the start failed with `leyyo.core.handler.untyped-input` (no `types.json`) in 4 of 5 runs of the task remote, and the fix (`packageAssets.useAppDir(...)` in each entry, or the entries moved to `src/`) was found only in the test kit's setup or a sentence of `p-server-aws.md`. Then give "several services in one project" a page (the generated `main.ts` hints at several entries but no page says how) (AI first hour, 2026-12-26, `docs/ai-first-hour/2026-12-26.md`).
+- [common-2237][mid] Make the page of `DEPLOY_ENV` say what an unset value does: it shows `Default: 'development'` (the field's default) while the start treats an unset `DEPLOY_ENV` as production (`DEPLOY_ENV is not set: the security checks act as in production`, `lifecycle.ts`), so a memory scheduler store was refused at `npm start` against the page (task job, run 4) (AI first hour, 2026-12-26, `docs/ai-first-hour/2026-12-26.md`).
+
 ### app
 
 #### From the SDK list (user, 2026-11-18)
@@ -202,6 +205,8 @@ See `docs/security-review-2026-11.md`.
     publisher (a consumer with `shouldValidate` still refuses it).
 
 #### Stores (the user, 2026-12-07)
+
+- [broker-637][low] Give `npm start` an in-process broker for a single process, or let `BrokerMemory` run outside tests with a stated reason (as a memory lock takes `*_MEMORY_REASON`): 3 of 5 event runs put `BrokerMemory` of `/testing` into `main.ts` against its page, with nothing refusing it (AI first hour, 2026-12-26, `docs/ai-first-hour/2026-12-26.md`).
 
 ### bucket
 
@@ -281,6 +286,8 @@ See `common-mono/docs/security-review-2026-11.md`.
 #### From an outside review of the site (user, 2026-11-24)
 
 #### From the nvl measurements (vs-nestjs session, 2026-12-03)
+
+- [cli-1046][mid] Make `npm start` of a new project work on a fresh checkout: the template's `start` runs `dist/main.js`, which exists only after a build, so 6 of 20 agents added `"prestart": "npm run build"` to meet a contract of `npm start` (AI first hour, 2026-12-26, `docs/ai-first-hour/2026-12-26.md`).
 
 ### cloud
 
@@ -597,6 +604,8 @@ See `common-mono/docs/security-review-2026-11.md`.
 ### lock
 
 A new monorepo, leyyo/lock-mono (the user, 2026-12-02): one lease and fence for every repo that holds a claim (review 2 finding family 5.1).
+
+- [lock-107][low] Make the lock store's table at start the way the scheduler's records do (`shouldCreateCollections`), or name both options alike: in production mode the scheduler's table was made and `leyyo_lock_leases` was not (`leyyo.record.missing-collection`, fixed with `LOCK_SCHEMA_ON_START`) in 2 of 5 job runs (AI first hour, 2026-12-26, `docs/ai-first-hour/2026-12-26.md`).
 
 ### migrate
 
@@ -1005,7 +1014,6 @@ From the vs-nestjs list of 2026-12-24: every case where NestJS is ahead, on a fe
 #### From the audit's NestJS comparison (report 05 of 2026-12-24, checked against the code at 23:50; the user, 2026-12-24: all of them)
 
 - [nvl-1065][per] Measure again, alone and by the protocol (nvl-1068), the timing rows whose NestJS side was measured on 12.6.3 (cold-start, first-minute, lazy, soak, build-cost, watch-loop, ...) and the official rows marked "to measure alone"; the Leyyo side is on core 2.0.298 since nest-vs 7584e98 (2026-12-25).
-- [nvl-1073][per] Give "AI first hour" a NestJS arm (the model recorded, ≥ 5 runs, failed runs kept, a hidden acceptance test), and write the 9 places the agent got stuck as todo items.
 
 ### orm
 
@@ -1325,6 +1333,7 @@ at startup, also written to `.TODO.md` on a developer machine.
   - entity-mono's base tests are recorded on all ten stores (2026-12-24).
   - Targets still loose: images on `latest` carry no version (the catalog pins none); Mercado
     Pago's test cannot tell a test user's token from a real one.
+- [site-51][low] Make the longest pages readable in parts (`entity.md` about 230 KB, the scheduler page about 130 KB, lines too long to read at once: 3 runs sliced them by headings), list the in-memory record and entity stores in `pages.md`, and show `.http({ port })` for a port of one's own (`CATALOG_PORT`) on the HTTP server page (2 runs found it only in one example) (AI first hour, 2026-12-26, `docs/ai-first-hour/2026-12-26.md`).
 
 ### sms
 
@@ -1756,6 +1765,11 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 #### Edge readiness (user, 2026-11-22)
 
 ### template
+
+### test
+
+- [test-186][mid] Read an object `body` of `app().inject(...)` as JSON (strictly), as a client's JSON body is read: without `content-type: application/json` it was read leniently, so `priceCents: "100"` answered 201 in the tests and 400 over HTTP; 3 of 5 crud runs lost the most time on it, and no page says it (AI first hour, 2026-12-26, `docs/ai-first-hour/2026-12-26.md`).
+- [test-187][low] Document the reply of `app().inject(...)` (`HttpReply`: `status`, `headers`, `body`) beside that of `app().call(...)` (`ok`, `body`, `status` only on a failure): 3 runs read it from the `.d.ts` (AI first hour, 2026-12-26, `docs/ai-first-hour/2026-12-26.md`).
 
 ### timeseries
 
