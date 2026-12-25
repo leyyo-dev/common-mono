@@ -74,6 +74,7 @@ function mapped<T>(
   hasDefaults: boolean,
   sub: MappedKind,
   derived: DerivedName,
+  has: (field: string) => boolean = () => true,
 ): DtoClass<T> {
   let resolved: readonly FieldSpec[] | undefined;
   const fieldsOnce = (): readonly FieldSpec[] => (resolved ??= fields());
@@ -96,7 +97,7 @@ function mapped<T>(
   };
   Object.defineProperty(Mapped, 'name', { value: name, configurable: true });
   setMappedFields(Mapped, fieldsOnce);
-  setMappedBases(Mapped, bases, sub);
+  setMappedBases(Mapped, bases, sub, has);
   stereotypes.$leyyo.mark(Mapped, 'dto', { sub });
   derivedNames.set(Mapped, derived);
   return Mapped as unknown as DtoClass<T>;
@@ -283,6 +284,7 @@ export function PickType<T, K extends keyof T & string>(
     true,
     'pick',
     derivedOf('pick', 'Pick', base, keys),
+    (field) => (keys as readonly string[]).includes(field),
   );
 }
 
@@ -302,6 +304,7 @@ export function OmitType<T, K extends keyof T & string>(
     true,
     'omit',
     derivedOf('omit', 'Omit', base, keys),
+    (field) => !(keys as readonly string[]).includes(field),
   );
 }
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.298 (2026-12-25)
+
+core: a type made from a class takes the decorators of its properties, as a subclass does (common-t2222..t2227)
+
 ## 2.0.297 (2026-12-25)
 
 core: loading makes no abort controller, which Cloudflare Workers refuse there (common-t2221)

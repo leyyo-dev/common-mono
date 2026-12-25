@@ -446,6 +446,9 @@ defineShape<CreateOrderDto>('velo.orders.CreateOrderDto', {
 - A partial type (`Partial<...>`, `PartialType`) fills no missing field, neither from a field
   initializer nor from a default pipe (the `default` of a format), so a PATCH never writes a
   default over a stored value (2026-12-02).
+- A type made from a DTO (`Partial<...>`, `PickType`, an interface that extends the class) keeps the
+  decorators of the properties it has, those of other packages too (`@CanView`, `@Owner`,
+  `@Description`), as a subclass does; those of the class itself (`@Entity`) stay behind (2026-12-25).
 - An answer is cast to its type, not reshaped or checked by the formats in it: a stored row that
   breaks a rule of today does not turn the whole list into a 500, and a cast that breaks a format
   lists the rule with its path (2026-12-02).

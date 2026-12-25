@@ -278,6 +278,8 @@ export interface RegistryLeyyo {
   addClearRule(metadata: DecoratorMetadataObject, rule: ClearRule): void;
   /** Mark of the `ClosedForAssign` decorator. */
   markClosed(metadata: DecoratorMetadataObject): void;
+  /** Sets who tells the classes a class takes property decorators of (`DerivationReader`). */
+  useDerivations(reader: DerivationReader): void;
   /**
    * The state of the entries: raised on every change of an entry, an assignment or a clear rule,
    * so what is read from a class's decorators may be kept while it stays (server-533).
@@ -296,6 +298,21 @@ export interface RegistryLeyyo {
    */
   onLateLink(listener: (cls: AnyClass) => void): () => void;
 }
+
+/**
+ * A class whose fields another class has without extending it (`Order` of
+ * `PickType(Order, ['id'])`), with the decorators of its properties that come along.
+ */
+export interface Derivation {
+  readonly base: AnyClass;
+  readonly carries: (entry: DecoratorEntry) => boolean;
+}
+
+/** The classes the class itself (not its parents) was made from, given its own entries. */
+export type DerivationReader = (
+  cls: AnyClass,
+  own: readonly DecoratorEntry[],
+) => readonly Derivation[];
 
 /** A decorator definition. `def.decorate(options)` produces the actual decorator. */
 export class DecoratorDef<
@@ -610,6 +627,12 @@ export class Registry {
       byMember?: ReadonlyMap<string, readonly DecoratorEntry[]>;
     }
   >();
+  /** The entries of `_effective` with those of the classes a class was made from. */
+  private readonly _derivedCache: typeof this._effectiveCache = new WeakMap();
+  private _derivations: DerivationReader = () => [];
+  /** The classes `_withDerived` is reading, and whether one of them came again on the way. */
+  private readonly _deriving = new Set<AnyClass>();
+  private _isCircular = false;
   /** Raised on every change of an entry, an assignment or a clear rule. */
   private _version = 0;
   /** The state of the registry each class last passed its constraints in (`_checkConstraints`). */
@@ -677,6 +700,9 @@ export class Registry {
       },
       markClosed: (metadata) => {
         this._markClosed(metadata);
+      },
+      useDerivations: (reader) => {
+        this._derivations = reader;
       },
       version: () => this._version,
     };
@@ -1338,7 +1364,12 @@ export class Registry {
     };
   }
 
-  /** Decorators effective on the class: inheritance, `inherit` policy and clear rules applied. */
+  /**
+   * Decorators effective on the class: inheritance, `inherit` policy and clear rules applied. A
+   * class made from others (`PickType(Order, ['id'])`, `Partial<Order>`, an interface that extends
+   * `Order`) takes the decorators of their properties as a subclass does, never those of the class
+   * itself: a type made from an entity is no second entity.
+   */
   decoratorsOf(cls: AnyClass, filter: DecoratorFilter = {}): readonly DecoratorEntry[] {
     // Resolved once, before the class is read: a factory is its definition, a wrong value fails.
     const def = filter.def === undefined ? undefined : this._refOf(filter.def);
@@ -1350,7 +1381,7 @@ export class Registry {
     // read its member many times while a server mounts its routes (server-533).
     const entries =
       filter.member === undefined
-        ? this._effective(target)
+        ? this._withDerived(target)
         : (this._effectiveByMember(target).get(filter.member) ?? NO_ENTRIES);
     return entries.filter((e) => matches(e, filter, def));
   }
@@ -1732,10 +1763,61 @@ export class Registry {
     return entries;
   }
 
-  /** The effective entries of the members of the class by member name, kept with `_effective`. */
+  /**
+   * `_effective` with the property entries of the classes each level was made from. Only the readers
+   * of a class ask for it: linking a class must not read the type records.
+   */
+  private _withDerived(cls: AnyClass): readonly DecoratorEntry[] {
+    const cached = this._derivedCache.get(cls);
+    if (cached?.version === this._version) {
+      return cached.entries;
+    }
+    if (this._deriving.has(cls)) {
+      // Records of types.json may extend each other in a circle.
+      this._isCircular = true;
+      return this._effective(cls);
+    }
+    this._deriving.add(cls);
+    try {
+      const entries = this._readDerived(cls);
+      // What was read inside a circle lacks the classes still being read; only the first is whole.
+      if (!this._isCircular || this._deriving.size === 1) {
+        this._derivedCache.set(cls, { version: this._version, entries });
+      }
+      return entries;
+    } finally {
+      this._deriving.delete(cls);
+      if (this._deriving.size === 0) {
+        this._isCircular = false;
+      }
+    }
+  }
+
+  private _readDerived(cls: AnyClass): readonly DecoratorEntry[] {
+    const derived = new Map<AnyClass, readonly DecoratorEntry[]>();
+    for (const level of this._chain(cls)) {
+      const own = [...this._ownEntries(level), ...(this._assigned.get(level) ?? [])];
+      const entries = this._derivations(level, own).flatMap(({ base, carries }) =>
+        this._withDerived(base).filter(
+          (e) =>
+            e.member !== undefined &&
+            !e.isStatic &&
+            (e.kind === 'field' || e.kind === 'accessor') &&
+            e.def.inherit !== 'none' &&
+            carries(e),
+        ),
+      );
+      if (entries.length > 0) {
+        derived.set(level, entries);
+      }
+    }
+    return derived.size === 0 ? this._effective(cls) : this._effectiveOf(cls, derived);
+  }
+
+  /** The effective entries of the members of the class by member name, kept with `_withDerived`. */
   private _effectiveByMember(cls: AnyClass): ReadonlyMap<string, readonly DecoratorEntry[]> {
-    const entries = this._effective(cls);
-    const cached = this._effectiveCache.get(cls);
+    const entries = this._withDerived(cls);
+    const cached = this._derivedCache.get(cls);
     if (cached?.byMember !== undefined) {
       return cached.byMember;
     }
@@ -1756,11 +1838,16 @@ export class Registry {
     return byMember;
   }
 
-  private _effectiveOf(cls: AnyClass): DecoratorEntry[] {
+  private _effectiveOf(
+    cls: AnyClass,
+    derived?: ReadonlyMap<AnyClass, readonly DecoratorEntry[]>,
+  ): DecoratorEntry[] {
     const chain = this._chain(cls);
     let effective: DecoratorEntry[] = [];
     chain.forEach((level, index) => {
       const isLeaf = index === chain.length - 1;
+      // Like those of a parent, and each once: a record may extend the class its class extends too.
+      effective = [...new Set([...effective, ...(derived?.get(level) ?? [])])];
       for (const rule of this._ownClearRules(level)) {
         effective = effective.filter((e) => !clears(rule, e));
       }

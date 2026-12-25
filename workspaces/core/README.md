@@ -952,6 +952,18 @@ with the DTO does; it sent them before. This holds in lists and plain objects, i
 a class that is no DTO, and in what a `toJSON` answers: it is asked of the object itself, may read
 every field, and its answer loses the fields that never leave.
 
+**Behaviour change (2026-12-25):** a type made from a DTO class takes the decorators of the
+properties it has, as a subclass does: `PickType`, `OmitType`, `PartialType`, `RequiredType`,
+`MergePatchType`, `IntersectionType`, their type expressions (`Partial<velo.Order>`), and an
+interface or an `@Infer` class whose record in `types.json` extends the class. Before,
+`registry.decoratorsOf` found none there, so a field rule such as `@CanView` was lost and the field went out. An
+interface that extends a class also takes the validators and pipes written on its properties
+(common-t2222 to common-t2227).
+
+- Decorators of the class itself are not taken: `PartialType(Order)` of an `@Entity` is no second
+  entity. Decorators with `inherit: 'none'` are not taken either.
+- `registry.classesBy` finds the class a decorator is written on, not the types made from it.
+
 `where` of a mistake in a decorator is the line of the class, not of the helpers a compiler
 writes on top of the file to run decorators (tsc's `__esDecorate`, `__runInitializers`,
 `__decorate`; esbuild's `__decorateElement`): their frames are skipped. With source maps on

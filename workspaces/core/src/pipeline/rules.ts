@@ -9,6 +9,7 @@ import {
   registry,
   type AnyClass,
   type DecoratorFactory,
+  type Derivation,
   type DecoratorDef,
   type DecoratorEntry,
   type UniversalDecorator,
@@ -879,6 +880,8 @@ function dtoOptionsOf(cls: AnyClass): DtoOptions {
 
 /** Classes made by mapped types, with the classes they were made from. */
 const mappedBases = new WeakMap<AnyClass, readonly AnyClass[]>();
+/** Whether a mapped type has a field of its bases. */
+const mappedHas = new WeakMap<AnyClass, (field: string) => boolean>();
 /** The kind of mapped type a class was made by. */
 const mappedKinds = new WeakMap<AnyClass, MappedKind>();
 
@@ -917,7 +920,9 @@ export function setMappedBases(
   cls: AnyClass,
   bases: readonly AnyClass[],
   kind: MappedKind = 'intersection',
+  has: (field: string) => boolean = () => true,
 ): void {
+  mappedHas.set(cls, has);
   mappedBases.set(cls, bases);
   mappedKinds.set(cls, kind);
 }
@@ -1768,6 +1773,84 @@ const aliasTypes = new Map<string, TypeDef>();
 recordFields.useRuleKinds({
   isRunOnEmpty: (fqn) => formatValidatorOf(fqn)?.runOnEmpty === true,
   isLogPipe: (fqn) => pipeOf(fqn)?.mode === 'log',
+});
+
+/**
+ * The classes the parents of a record name, with the decorators that come along: `Omit` and `Pick`
+ * leave those of the fields they drop, `Partial` the rules its fields lose (`PartialType`).
+ */
+function derivationsOf(
+  node: TypeNode,
+  carries: (entry: DecoratorEntry) => boolean,
+  seen: ReadonlySet<string> = new Set(),
+): readonly Derivation[] {
+  if (node.kind === 'intersection') {
+    return node.items.flatMap((i) => derivationsOf(i, carries, seen));
+  }
+  if (node.kind !== 'ref' || seen.has(node.name)) {
+    return [];
+  }
+  const [base, keys] = node.args;
+  if (base !== undefined) {
+    const inner = (also: (entry: DecoratorEntry) => boolean): readonly Derivation[] =>
+      derivationsOf(base, (e) => carries(e) && also(e), seen);
+    switch (node.name) {
+      case 'Readonly':
+      case 'Required':
+        return inner(() => true);
+      case 'Partial':
+        return inner(
+          (e) =>
+            specOf(validators, e)?.spec.runOnEmpty !== true &&
+            specOf(pipes, e)?.spec.isDefault !== true,
+        );
+      case 'ReplaceFields':
+        // Rules were written for the old type; what is no rule stays, as what hides it in logs.
+        return inner(
+          (e) =>
+            specOf(validators, e) === undefined &&
+            [undefined, 'log'].includes(specOf(pipes, e)?.spec.mode),
+        );
+      case 'Pick':
+      case 'Omit': {
+        const names = new Set(
+          (keys?.kind === 'union' ? keys.items : [keys]).map((k) =>
+            k?.kind === 'literal' ? k.value : undefined,
+          ),
+        );
+        return inner((e) => names.has(e.member) === (node.name === 'Pick'));
+      }
+    }
+  }
+  const alias = typeRecords.find(node.name)?.alias;
+  if (alias !== undefined) {
+    return derivationsOf(parseType(alias), carries, new Set([...seen, node.name]));
+  }
+  const cls = classOfNode(node);
+  return cls === undefined ? [] : [{ base: cls, carries }];
+}
+
+registry.$leyyo.useDerivations((cls, own) => {
+  const bases = mappedBases.get(cls);
+  if (bases !== undefined) {
+    const has = mappedHas.get(cls);
+    // Its types, validators and pipes are in the fields of the mapped type, changed as it says.
+    return bases.map((base) => ({
+      base,
+      carries: (e) =>
+        has?.(e.member ?? '') === true &&
+        !e.def.isA(fieldDef) &&
+        specOf(validators, e) === undefined &&
+        specOf(pipes, e) === undefined,
+    }));
+  }
+  const fqn =
+    shapeFqns.get(cls) ?? (own.some((e) => e.def.isA(inferDef)) ? peekFqn(cls) : undefined);
+  const parents = fqn === undefined ? undefined : typeRecords.find(fqn)?.extends;
+  return (parents ?? []).flatMap((p) =>
+    // The record has the types of its fields.
+    derivationsOf(parseType(p), (e) => !e.def.isA(fieldDef)).filter(({ base }) => base !== cls),
+  );
 });
 
 // Readers of DTO fields find a shape's class through `classOfNode`.
