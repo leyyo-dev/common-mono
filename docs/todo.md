@@ -888,12 +888,8 @@ From the vs-nestjs list of 2026-12-24: every case where NestJS is ahead, on a fe
   - Left: the context `onDecorate` gets is still the wide `DecoratorContext` with a K given, so a
     `context.kind === 'method'` check stays (app-mono's local events); narrow it by K in the
     registry. Measure nvl-t109 again after the soak.
-- [nvl-1016][per] mistakes: Five mistakes at once: Leyyo reports one per start and runs at the 4th start; NestJS reports 3 in the first start and runs at the 3rd (R:115-116). Collect every start error and report them in one run.
-  - 2026-12-24, cut in `@leyyo/core` 2.0.287 (common-t2132): a start whose config fails names
-    every `@Inject` accessor without a provider too, so the sample's starts go 1, 3, 1 -> 1, 4: it
-    runs at the third start with all five reported, as NestJS runs at its third with four. Left:
-    the conflict of a decorator is still thrown at the import (its source line comes with it),
-    so it is a start of its own; measure nvl-t123 and nvl-t124 again after the soak.
+- [nvl-1016][per] mistakes: Five mistakes at once: Leyyo reports 1 in the first start, NestJS 3 (R:115-116; nest-vs-leyyo-mono `workspaces/mistakes`, nvl-t123). The conflict of a decorator is thrown at the import, so it is a start of its own; report it with the start's other problems.
+  - Measured again 2026-12-26 on core 2.0.298: both run at the third start, Leyyo with all five reported, NestJS with four (nvl-t124).
 - [nvl-1017][per] input: A field added later without a rule is open (200); CASL refuses a new `creditCents` until it is allowed (403) (R:118). Offer deny by default for fields without a rule.
   - 2026-12-24, decided (the session's proposal): the default stays open; a class or the
     application may turn its fields without a rule to deny (`@FieldAccess({ default: 'deny' })`, a
@@ -904,14 +900,7 @@ From the vs-nestjs list of 2026-12-24: every case where NestJS is ahead, on a fe
     application (a class says `{ default: 'open' }` to stay open). Under deny only a `Can*` rule or
     a `@Facet` opens a field; a key stays open. Left: a nvl scenario that measures it against CASL
     (R:118) once the nest-vs lock moves.
-- [nvl-1018][per] input: 100,000 keys on the default limits: Leyyo answers 422 after 67.5 ms and blocks the event loop meanwhile (1 MiB limit); NestJS answers 413 in 2.0 ms (100 KB limit) (R:123). Fix the default limit and the cost of a wide body.
-  - 2026-12-24, cut in `@leyyo/server` 2.0.148 (server-t718 to t721, leyyo/server-mono
-    `docs/design.md`): a route tells the most root keys of a JSON body before it surely refuses it
-    (`INPUT_MAX_KEYS` and its fields of other sources), and `readBody` scans a body over 64 bytes a
-    key for its distinct root keys and gives the input a stand-in of `limit + 1` keys instead of
-    parsing it: the request of 100,000 keys 24.3 ms -> 1.9 to 2.2 ms (median of 25, load 26). Left:
-    measure nvl-t221 again once the lock of nest-vs-leyyo-mono moves past the soak of 2026-12-24
-    20:00, and arrays past `INPUT_MAX_ITEMS` inside a field are still parsed first.
+- [nvl-1018][per] input: 100,000 keys on the default limits: Leyyo refuses them before parsing since `@leyyo/server` 2.0.148, 5.6 ms against NestJS's 413 in 1.7 ms, the loop blocked 2.9 against 0.5 ms (a probe of nvl-t221 on 2026-12-26 at a load of 12 to 16; nest-vs-leyyo-mono `workspaces/input`). Arrays past `INPUT_MAX_ITEMS` inside a field are still parsed first. Measure nvl-t221 alone by the protocol with nvl-1065.
 - [nvl-1019][per] rules: Rules cost 79 lines in 2 files, 29–33 per entity; NestJS 70 lines in 1 file, 26–30 (R:131). At start Leyyo logs a count of the routes; NestJS logs one line per route (R:133). `@leyyo/doc-openapi` writes no `id` parameter and no body for a `PATCH` whose input is a type expression (R:135). The community row is `@dataui/crud` 5.3.4 (R:2676).
 - [nvl-1020][per] contract: The contract takes 13 files and 147 lines; nestia takes 6 files and 105 (R:137). A renamed answer field gives a 502 that keeps the field only in the log; nestia's 500 names it to the caller (R:141). The sample needs a disable of `no-unsafe-class-instance-assignment` (R:142).
 - [nvl-1021][per] decorators: The team's own decorators take 38 lines against 21 (R:148). The messages of a conflict or a repeat name the method without its class (R:150).
@@ -920,34 +909,12 @@ From the vs-nestjs list of 2026-12-24: every case where NestJS is ahead, on a fe
 - [nvl-1024][per] tenancy: MikroORM refuses `tenant: string | undefined` at compile time; Leyyo decides only at run time, with a 403 (R:2710). Give the tenant key a compile-time check.
 - [nvl-1025][per] api-docs: A fix per class costs +3 −1 lines against +2 −1 (R:191). Bodies are written in place, where NestJS gives a named schema. Two classes left alike answer 500, where NestJS serves the document (R:192). A broker is needed at the start (R:193). The clash message names `"Address.Response"`, which is in no source, and names no route or file (R:2713).
 - [nvl-1026][per] live: Texts that change while running need a text server, a client, a webhook route and a secret; nestjs-i18n needs one option, `watch: true` (R:197). An unfilled placeholder renders raw (`{{orderNo}}`); nestjs-i18n renders it empty. The sample takes 289 lines against 182 (R:198).
-- [nvl-1027][per] conflict: The default 409 sends the constraint, the table, the columns and the connection name to the caller; NestJS's 500 sends nothing (R:203). An unhandled conflict writes no line at the default level; NestJS writes an ERROR line (R:205). The sample takes 125 lines against 106 and 99 (R:206).
-  - 2026-12-24, the first part cut: `@ErrorDef({ internalParams })` of core 2.0.285 (common-t2124,
-    common-t2125) keeps a class's params in `params` and the log and out of every answer, and
-    `@leyyo/sql` 2.0.56 names `connection`, `driver`, `database`, `constraint`, `table` and
-    `fields` (sql-t475, sql-t476): the default 409 is `{ op }` with "SQL database rejected the
-    statement: the key is taken (insert)". The 21 sibling repos whose errors name `{{connection}}`
-    follow the same way. Left: measure nvl-t302 again after the lock moves (it stays on core 2.0.282
-    until the soak of 2026-12-24 20:00 is done) and update the conflict README; the missing line at
-    the default level follows the user's decision of 2026-12-23 (a refused call writes nothing at
-    `info`) and is not changed; the line count is the ORM's.
-- [nvl-1028][per] rate-limit: On GraphQL no rate-limit header is sent, only `retryAfterSeconds` inside the error; the throttler sends `X-RateLimit-*` and `Retry-After` (R:208, R:2728).
-  - 2026-12-24, done in `@leyyo/caller-limit` 2.0.27 and `@leyyo/graphql-http` 2.0.34
-    (caller-t432, graphql-t261): the error of a refused call carries `Retry-After`, `RateLimit` and
-    `RateLimit-Policy`, and GraphQL over HTTP sends the headers of the first error with its status.
-    The names are the IETF draft's, not `X-RateLimit-*`. Left: measure nvl-t323 again after the
-    soak, then drop the item.
+- [nvl-1027][per] conflict: An unhandled conflict writes no line at the default level; NestJS writes an ERROR line (R:205). It follows the user's decision of 2026-12-23 (a refused call writes nothing at `info`), so it is not changed; the 125 lines against 106 and 99 (R:206) are the statements an ORM writes. Leave it unless the user reopens the decision.
+  - 2026-12-26: the default 409 sends nothing of the database since `@leyyo/sql` 2.0.56 on core 2.0.285 (nvl-t302, t313 to t317 re-run on core 2.0.298, nest-vs-leyyo-mono 549ae58).
+- [nvl-1028][per] rate-limit: An allowed GraphQL call carries no rate-limit header; the throttler sends `X-RateLimit-*` on every answer (nest-vs-leyyo-mono `workspaces/rate-limit`, nvl-t323, row rate-limit-graphql-headers). The refused one carries `Retry-After`, `RateLimit` and `RateLimit-Policy` since `@leyyo/graphql-http` 2.0.34. Send `RateLimit` and `RateLimit-Policy` on an allowed GraphQL answer too, as HTTP does.
 - [nvl-1029][per] crud: The sample takes 198 lines against 131, and 232 against 191 with the document and the client (R:222). The generated routes answer 500 until they are written and given access, and the generator writes `PUT` where NestJS writes `PATCH` with `PartialType` (R:223). A forgotten field decorator answers 500 but stores the record, and from then on the list fails (R:227). A rename with a stale client gives 502 on every read (R:228).
 - [nvl-1030][per] sdk: The SDK takes 14 files and 171 lines, against 10 and 147 (a shared library) or 7 and 120 (nestia) (R:234). A renamed field gives a 502 with the field only in the log; nestia's 500 names it (R:235). The language between two Leyyo services needs `SERVER_IS_BAGGAGE_TRUSTED`.
-- [nvl-1031][per] list: A refused field answers `Bad Request` with params; NestJS names the allowed fields (R:247). The document requires `limit` and `offset`, takes any text as a filter name, and shows an example the route refuses (R:248). Errors mix 422 and 400; NestJS answers 400 always (R:249). The filter runs on an array, where nestjs-paginate filters in the database from one config (R:250).
-  - 2026-12-24, cut in `@leyyo/common-http` 2.0.88 and 2.0.89 (common-t2128, t2129, doc-t253): a
-    refused filter is one `ValidationError` (422) with an item per refusal at its path of the body
-    (`$.where[0].name`), a refused name, operator or direction names the allowed ones
-    (`ChoiceMismatchError`), values say what the operator takes; `limit` and `offset` carry their
-    defaults into the document, so it marks them optional. leyyo/playbook-mono follows (422).
-    Left: the names, operators and directions of a route's filter as enums in its document (and
-    the example it then gives), the filter of `httpListFilter` in a database (the repository of
-    leyyo/entity-mono already filters there; the comparison could add that row), and measuring
-    nvl-t388 to nvl-t400 again once the lock of nest-vs-leyyo-mono moves past the soak.
+- [nvl-1031][per] list: The document of a route's filter takes any text as a filter name and shows an example the route refuses; nestjs-paginate gives enums (R:248, row list-filter-document). Give the names, operators and directions of the filter as enums in the document. (The filter in the database is shown since 2026-12-26 by the entity row of nest-vs-leyyo-mono `workspaces/list`, nvl-t1134; the refused-field and 422 parts were cut in `@leyyo/common-http` 2.0.88 and measured.)
 - [nvl-1032][per] roles: `@HasRole('admn')` starts and refuses everyone, with no log line; NestJS's enum makes it a compile error (R:255). `getAllAndOverride` lets a method replace its class's role, while Leyyo only adds rules. NestJS warns at the start about a job it cannot register (R:2761).
   - 2026-12-24, decided by the user and done in `@leyyo/security` 2.0.51 (security-t290, t291): the
     role and group names are declared in `SecurityNames` (declaration merging) and a misspelt one
@@ -989,24 +956,11 @@ From the vs-nestjs list of 2026-12-24: every case where NestJS is ahead, on a fe
 - [nvl-1040][per] abort: A call that must outlive its caller needs a signal of its own; NestJS needs nothing (R:350).
 - [nvl-1041][per] idempotency: There is no `storeIf` option for a failure after the side effect (R:361).
 - [nvl-1042][per] nightly-job: When the pod dies, the night is lost by default; at-least-once is opt-in (R:375). The `repeating-jobs` trade-off promises a takeover. `waitForCompletion` is one option in NestJS, against a run on a run.
-- [nvl-1043][per] signup-email: On the default language the mail carries the keys (R:387). A refused address gives the error class name, where NestJS gives the SMTP text (R:389, R:2821). A killed worker needs `QUEUE_PGBOSS_HEARTBEAT_SECONDS`, else it waits 15 min, against a 30 s lease (R:391). The outbox table at the start: the first sign-up answers 500 in 17 of 48 starts (R:392). It needs an outbox, pg-boss and a third table, against one store (R:396). Copies carry two `Message-ID`s and there is no text part (R:397).
-  - 2026-12-24, cut in `@leyyo/queue-pgboss` 2.0.55 (queue-t154, queue-t163): a running job beats
-    every 30 seconds by default (`QUEUE_PGBOSS_HEARTBEAT_SECONDS`, `0` turns it off), so a killed
-    worker's job is taken again within about half a minute, as NestJS's 30 s lease, not after
-    16 min 45 s. 2026-12-24, measured again: the first sign-up on an empty database answered 201
-    in 48 of 48 starts (fixed since `@leyyo/outbox` 2.0.6, finding 11). Left: the mail on the
-    default language, the class name of a refused address (deliberate: the SMTP text is internal),
-    the three tables, the two `Message-ID`s and the text part.
+- [nvl-1043][per] signup-email: On the default language the mail carries the keys (R:387). The jobs cross an outbox, pg-boss and a third table, against one store (R:396). Copies carry two `Message-ID`s and there is no text part (R:397). (A refused address gives the class name on purpose: the SMTP text is internal. The killed worker and the first sign-up were fixed in `@leyyo/queue-pgboss` 2.0.55 and `@leyyo/outbox` 2.0.6.)
 - [nvl-1044][per] soft-delete: The start takes 67 lines against 25 (R:410). The community row takes 194 lines against 81 (R:412). Trash, restore and the deleted list are by design (hooks); the foreign key and the typed columns are the `document-entities` trade-off.
 - [nvl-1045][per] history: The entry is there when the relay passes, where NestJS writes it inside the transaction (R:420). The past state holds only the `@InHistory` fields, against the whole row (R:421). There is no package on PostgreSQL alone (R:422). The history store itself is attached by the product (hooks).
 - [nvl-1046][per] migration: There is no migration generator (R:435), no command for drift and pending migrations (R:436), no revert, only forward (R:437). The failing statement is not printed (R:438). There is no setting for TypeORM's all-or-nothing (R:2840).
-- [nvl-1047][per] db-down: Readiness on the defaults answers 200 `DEGRADED`, against 503 (R:448). With a wrong setup Leyyo listens before it has connected (R:453). The last waits are 8–16 s, against every 3 s (R:458). The wait takes only a number of tries, with no delay setting (R:459).
-  - 2026-12-24, cut in `@leyyo/core` 2.0.286 (common-t2130, t2131): the waits between the start
-    tries stop at `CONNECTIONS_START_MAX_WAIT_MS` (4000 by default, a wait 2 to 4 s) and
-    `CONNECTIONS_START_TRIES` is 9: 13.5 to 27 s in all, and a database that comes up late is
-    found within 4 s, against the 8 to 16 s of the last wait before. Left: readiness on the
-    defaults (200 `DEGRADED`), listening before connected with a wrong setup, and measuring
-    nvl-t458 and nvl-t459 again once the lock of nest-vs-leyyo-mono moves past the soak.
+- [nvl-1047][per] db-down: Readiness on the defaults answers 200 `DEGRADED`, against 503 (R:448). With a wrong setup Leyyo listens before it has connected (R:453). (The last wait is at most 4 s since core 2.0.286, measured in nvl-t690 on 2.0.295; `CONNECTIONS_START_MAX_WAIT_MS` is the delay setting.)
 - [nvl-1048][per] lost-update: Above 6 writers at once that name no revision, some get 409 by timing; TypeORM accepts them all (R:471). Express adds a weak `ETag` to every JSON answer by default (R:2853). TypeORM writes a partial `UPDATE`.
 - [nvl-1049][per] context: A timeout planned by the call has no caller (R:477). The language stops at service A unless `SERVER_IS_BAGGAGE_TRUSTED` and `PROPAGATION_TRUSTED_KINDS` are set (R:478). Saying why the scheduler may keep runs in memory takes four lines (R:2855).
 - [nvl-1050][per] metrics: Made-up requests are counted in one series per method and status; NestJS counts none (R:489). The built-in metric names are fixed, where NestJS uses the team's own (R:2859-2860).
