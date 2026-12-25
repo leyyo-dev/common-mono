@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.297 (2026-12-25)
+
+core: loading makes no abort controller, which Cloudflare Workers refuse there (common-t2221)
+
 ## 2.0.296 (2026-12-25)
 
 core: close the audit's findings: answers of type object drop hidden fields, start and shutdown mistakes are told, slow patterns refused; http: filter and shape inputs with inherited fields

@@ -260,8 +260,12 @@ export class Lifecycle {
   /** The first start, shared by `startOnce`. */
   private _starting: Promise<void> | undefined;
   private _stopping: Promise<readonly HookReport[]> | undefined;
-  /** Aborted by a `stop` during the start or a task; its reason is the `StartAbortedError`. */
-  private _abort = new AbortController();
+  /**
+   * Aborted by a `stop` during the start or a task; its reason is the `StartAbortedError`. Made at
+   * its first use (`_abortOf`): this object is made while the module loads, where Cloudflare
+   * Workers refuse a controller and the application would never start (common-t2221).
+   */
+  private _abort: AbortController | undefined;
   /** When the cleanup of an aborted start must be over (`performance.now()`). */
   private _abortDeadline: number | undefined;
   /** Loads started before `running`; the start waits for them. */
@@ -567,7 +571,7 @@ export class Lifecycle {
         activation.promise,
       );
       // A stop asked while nothing was waited for: the application never counts as running.
-      this._abort.signal.throwIfAborted();
+      this._abortOf().signal.throwIfAborted();
       this._moveTo('running');
       // A trusted kind no call has (a typo, a renamed kind), once the transports defined theirs.
       propagation.checkKinds((kind) => this._registry.isContext(kind));
@@ -710,12 +714,16 @@ export class Lifecycle {
     }
   }
 
+  private _abortOf(): AbortController {
+    return (this._abort ??= new AbortController());
+  }
+
   /**
    * `work` of the start, given up as soon as a `stop` aborts the start; what it still does is left.
    * @throws {StartAbortedError} when the start is stopped.
    */
   private async _orAborted<T>(work: () => T | Promise<T>): Promise<T> {
-    const { signal } = this._abort;
+    const { signal } = this._abortOf();
     signal.throwIfAborted();
     const aborted = Promise.withResolvers<never>();
     const onAbort = (): void => {
@@ -739,7 +747,7 @@ export class Lifecycle {
     run: (signal: AbortSignal) => Promise<void>,
     task: string,
   ): Promise<void> {
-    const { signal } = this._abort;
+    const { signal } = this._abortOf();
     signal.throwIfAborted();
     const running = run(signal);
     try {
@@ -763,7 +771,7 @@ export class Lifecycle {
   private async _stopStart(totalMs: number): Promise<readonly HookReport[]> {
     const before = new Set(this._reports);
     this._abortDeadline = performance.now() + totalMs;
-    this._abort.abort(new StartAbortedError({ stage: this._state }));
+    this._abortOf().abort(new StartAbortedError({ stage: this._state }));
     // Its error belongs to the caller of `start`.
     await this._starting?.catch(() => undefined);
     return this._reports.filter((r) => !before.has(r) && STOP_STAGES.includes(r.stage));
@@ -1088,7 +1096,7 @@ export class Lifecycle {
     this._dropLoggedAt = undefined;
     this._stopping = undefined;
     this._starting = undefined;
-    this._abort = new AbortController();
+    this._abort = undefined;
     this._abortDeadline = undefined;
   }
 
@@ -1711,7 +1719,7 @@ export class Lifecycle {
     let error: BaseError | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
     // A stop aborts the hooks of the start, never its own.
-    const stopped = STOP_STAGES.includes(stage) ? undefined : this._abort.signal;
+    const stopped = STOP_STAGES.includes(stage) ? undefined : this._abortOf().signal;
     let onStop = (): void => undefined;
     try {
       stopped?.throwIfAborted();
