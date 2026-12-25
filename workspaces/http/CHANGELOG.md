@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.91 (2026-12-25)
+
+the reason of the value form of literals (lit.2.3)
+
 ## 2.0.90 (2026-12-25)
 
 core: close the audit's findings: answers of type object drop hidden fields, start and shutdown mistakes are told, slow patterns refused; http: filter and shape inputs with inherited fields

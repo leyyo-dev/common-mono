@@ -1,3 +1,4 @@
+// leyyo-define:value-form -- names of query parameters, which are camelCase
 // leyyo-define:literal
 const ITEMS = [
   'query',
