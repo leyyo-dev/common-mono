@@ -1005,7 +1005,6 @@ From the vs-nestjs list of 2026-12-24: every case where NestJS is ahead, on a fe
 #### From the audit's NestJS comparison (report 05 of 2026-12-24, checked against the code at 23:50; the user, 2026-12-24: all of them)
 
 - [nvl-1065][per] Measure again, alone and by the protocol (nvl-1068), the timing rows whose NestJS side was measured on 12.6.3 (cold-start, first-minute, lazy, soak, build-cost, watch-loop, ...) and the official rows marked "to measure alone"; the Leyyo side is on core 2.0.298 since nest-vs 7584e98 (2026-12-25).
-- [nvl-1069][mid] Add to the Scoreboard (leyyo-site's table) a column of the date and core version of each figure (`npm run scoreboard -- --report` of nest-vs gives them), a column for "documented" against "best package", and rows for the topics duplicate and footprint. The check is `commands/scoreboard.cjs` in `npm run check` since nest-vs d3769c9 (2026-12-26); give the 13 topics without a README (cqrs, cron, di, duplicate, graphql, interceptor, messaging, options, output-routes, shutdown, validation, webhook, websocket) one with its "Tested (date, ...)" line, which the report reads.
 - [nvl-1073][per] Give "AI first hour" a NestJS arm (the model recorded, ≥ 5 runs, failed runs kept, a hidden acceptance test), and write the 9 places the agent got stuck as todo items.
 
 ### orm
