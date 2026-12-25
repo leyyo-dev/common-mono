@@ -16,12 +16,13 @@ export interface IsolatedCall {
 }
 
 /**
- * What the main thread sends a running isolated worker: abort its call, take a change of the
- * config.
+ * What the main thread sends a running isolated worker: abort its call, tell it that the
+ * caller stops, take a change of the config.
  * @internal
  */
 export type ToWorkerMessage =
   | { readonly type: 'abort'; readonly reason: 'aborted' | 'timeout' }
+  | { readonly type: 'stop' }
   | { readonly type: 'config'; readonly layers: ConfigHandover['layers'] }
   | RelayAnswerMessage;
 

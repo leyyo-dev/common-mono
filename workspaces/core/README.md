@@ -2625,6 +2625,7 @@ in a worker, so it is for the rare heavy message; common-1682).
 | Option           | Default   | Meaning                                                                                                                                               |
 | ---------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `signal`         | none      | aborts the call: the worker's `isolated.signal` aborts, then the worker is terminated after `abortGraceMs`                                            |
+| `stopSignal`     | none      | tells the worker that the caller stops: its `isolated.signal` aborts, but the call goes on to its answer (common-t2228)                               |
 | `timeoutMs`      | none      | the time the call has, a deadline from now                                                                                                            |
 | `deadline`       | none      | when the call must end, UTC epoch milliseconds; wins over `timeoutMs`                                                                                 |
 | `abortGraceMs`   | 1000      | how long the worker may take to end after an abort or the deadline before it is terminated                                                            |
@@ -2643,6 +2644,10 @@ in a worker, so it is for the rare heavy message; common-1682).
   `IsolatedTimeoutError`; the worker is told (its `isolated.signal` aborts, with the same error as
   its reason) and terminated after `abortGraceMs`. The worker aborts its own signal at the
   deadline too, and an answer that comes after it is a timeout.
+- The calls the worker's method makes without a signal of their own (`callSignal`, HTTP through
+  `@leyyo/http`) and its relayed calls are cut at an abort and at the deadline, never by
+  `stopSignal` (common-t2229). **Behaviour change (2026-12-25):** before, such an HTTP call of a worker
+  went on until the worker was terminated.
 - After the answer the worker stops its lifecycle and writes its last log lines, then is
   terminated; one that takes longer than `stopTimeoutMs` is terminated anyway. A worker that
   answered no longer keeps the process alive.

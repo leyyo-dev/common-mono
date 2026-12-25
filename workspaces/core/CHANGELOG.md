@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.299 (2026-12-25)
+
+isolated.run: stopSignal tells the worker of a stop without ending its call; the calls a worker makes are cut at an abort or the deadline
+
 ## 2.0.298 (2026-12-25)
 
 core: a type made from a class takes the decorators of its properties, as a subclass does (common-t2222..t2227)

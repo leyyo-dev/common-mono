@@ -10,6 +10,7 @@ import { logger } from '../log/logger.ts';
 import { findByFqn } from '../registry/fqn.ts';
 import type { AnyClass } from '../registry/registry.ts';
 import { isolatedCodec } from './codec.ts';
+import { callSignal } from '../asl/call-signal.ts';
 import { tracing } from '../asl/tracing.ts';
 import { IsolatedAbortedError } from './isolated-aborted.error.ts';
 import { IsolatedTimeoutError } from './isolated-timeout.error.ts';
@@ -27,7 +28,10 @@ const log = logger.named('leyyo.core.IsolatedWorker');
  * sends the answer, stops and says so; the main thread terminates it then.
  */
 class IsolatedWorkerMain {
+  /** `isolated.signal`: the call should end (an abort, the deadline, a stop of the caller). */
   private readonly _controller = new AbortController();
+  /** What the calls the method makes follow (`callSignal`): an abort or the deadline, never a stop. */
+  private readonly _cut = new AbortController();
 
   constructor(
     private readonly _port: MessagePort,
@@ -52,13 +56,13 @@ class IsolatedWorkerMain {
       (message) => {
         this._port.postMessage(message);
       },
-      this._controller.signal,
+      this._cut.signal,
       deadline,
     );
     if (deadline !== undefined) {
       setTimeout(
         () => {
-          this._controller.abort(new IsolatedTimeoutError({ ...where, deadline }));
+          this._abort(new IsolatedTimeoutError({ ...where, deadline }));
         },
         Math.max(0, deadline - Date.now()),
       ).unref();
@@ -76,9 +80,10 @@ class IsolatedWorkerMain {
       const args = call.args.map((a) => isolatedCodec.decodeValue(a));
       if (call.invoker !== undefined) {
         const invoker = this._invokerOf(call.invoker);
-        const answer: unknown = await isolatedCodec.runInContext(call.context, (): unknown =>
-          invoker(cls, call.method, args),
-        );
+        const answer: unknown = await isolatedCodec.runInContext(call.context, (): unknown => {
+          callSignal.set(this._cut.signal);
+          return invoker(cls, call.method, args);
+        });
         isolatedWorkerBridge.send(this._port, {
           type: 'result',
           value: isolatedCodec.encodeValue(answer),
@@ -99,11 +104,12 @@ class IsolatedWorkerMain {
         );
       }
       // In a span of its own, a child of the caller's trace, so its relayed calls carry it.
-      const result: unknown = await isolatedCodec.runInContext(call.context, (): unknown =>
-        tracing.run(`isolated ${this._data.target.fqn}.${call.method}`, (): unknown =>
+      const result: unknown = await isolatedCodec.runInContext(call.context, (): unknown => {
+        callSignal.set(this._cut.signal);
+        return tracing.run(`isolated ${this._data.target.fqn}.${call.method}`, (): unknown =>
           Reflect.apply(method, instance, args),
-        ),
-      );
+        );
+      });
       isolatedWorkerBridge.send(this._port, {
         type: 'result',
         value: isolatedCodec.encodeValue(result),
@@ -140,7 +146,13 @@ class IsolatedWorkerMain {
     return invoker;
   }
 
-  /** Takes a message of the main thread: an abort, a change of the config, a relayed answer. */
+  /** Ends the call: its method is told, and the calls it makes are cut. */
+  private _abort(reason: IsolatedAbortedError | IsolatedTimeoutError): void {
+    this._cut.abort(reason);
+    this._controller.abort(reason);
+  }
+
+  /** Takes a message of the main thread: an abort, a stop, a change of the config, a relayed answer. */
   private _receive(
     message: ToWorkerMessage,
     where: { readonly target: string; readonly method: string },
@@ -150,11 +162,15 @@ class IsolatedWorkerMain {
       return;
     }
     if (message.type === 'abort') {
-      this._controller.abort(
+      this._abort(
         message.reason === 'timeout'
           ? new IsolatedTimeoutError(where)
           : new IsolatedAbortedError(where),
       );
+      return;
+    }
+    if (message.type === 'stop') {
+      this._controller.abort(new IsolatedAbortedError(where));
       return;
     }
     config.$leyyo.relayer(message.layers, container).catch((e: unknown) => {

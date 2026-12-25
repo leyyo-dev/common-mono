@@ -3,6 +3,7 @@ import {
   AUTH_CLAIMS,
   AUTH_SCHEME,
   AUTH_TOKEN,
+  callSignal,
   config,
   DeveloperError,
   Fqn,
@@ -104,6 +105,36 @@ export class Report {
         // Too late: the call has settled, so the caller never gets it.
         isolated.notify({ isAfterAbort: true });
         log.info('aborted', { reason: reason instanceof Error ? reason.name : String(reason) });
+        resolve();
+      });
+    });
+  }
+
+  /** Waits for its stop, then ends its work; tells whether the calls it makes were cut meanwhile. */
+  async finishAfterStop(): Promise<{ isStopped: boolean; isCut: boolean | undefined }> {
+    const signal = isolated.signal;
+    isolated.notify('waiting');
+    await new Promise<void>((resolve) => {
+      if (signal?.aborted === true) {
+        resolve();
+        return;
+      }
+      signal?.addEventListener('abort', () => {
+        resolve();
+      });
+    });
+    // Longer than `abortGraceMs` of the test: a worker that was aborted is terminated by then.
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    return { isStopped: signal?.aborted === true, isCut: callSignal.signal?.aborted };
+  }
+
+  /** The reason the calls it makes are cut for, logged. */
+  async waitForCut(): Promise<void> {
+    const cut = callSignal.signal;
+    await new Promise<void>((resolve) => {
+      cut?.addEventListener('abort', () => {
+        const reason: unknown = cut.reason;
+        log.info('cut', { reason: reason instanceof Error ? reason.name : String(reason) });
         resolve();
       });
     });

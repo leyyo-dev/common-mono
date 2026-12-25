@@ -167,6 +167,41 @@ describe('isolated workers', { timeout: 30_000 }, () => {
     );
   });
 
+  test('[common-t2228] stopSignal only tells the worker: the call goes on to its answer and the calls it makes are not cut', async () => {
+    loadConfig();
+    const stop = new AbortController();
+    const answer = report.run('finishAfterStop', [], {
+      ...OPTIONS,
+      abortGraceMs: 20,
+      stopSignal: stop.signal,
+      onNotice: () => {
+        stop.abort();
+      },
+    });
+    testMatch.same(await answer, { isStopped: true, isCut: false });
+    // One that stopped before the call began reaches it too.
+    testMatch.same(
+      await report.run('finishAfterStop', [], {
+        ...OPTIONS,
+        stopSignal: AbortSignal.abort(),
+      }),
+      { isStopped: true, isCut: false },
+    );
+  });
+
+  test('[common-t2229] the deadline of the call cuts the calls the worker makes', async () => {
+    const records = logger.$testCapture();
+    loadConfig();
+    await assert.rejects(
+      report.run('waitForCut', [], { ...OPTIONS, timeoutMs: 1_500 }),
+      IsolatedTimeoutError,
+    );
+    const line = await testTool.until(() => records.find((r) => r.message === 'cut'), {
+      timeoutMs: 10_000,
+    });
+    assert.equal(line.fields?.['reason'], 'IsolatedTimeoutError');
+  });
+
   test('[common-t1518] a change of the config on the main thread reaches the worker; the worker cannot change it', async () => {
     const records = logger.$testCapture();
     loadConfig();

@@ -96,6 +96,13 @@ export type IsolatedResult<T, M extends keyof T> = T[M] extends (...args: never[
 export interface IsolatedRunOptions {
   /** Aborts the call: the worker's own signal (`isolated.signal`) aborts, then it is terminated. */
   readonly signal?: AbortSignal;
+  /**
+   * Tells the worker that the caller stops (a deploy) without ending the call: the worker's
+   * `isolated.signal` aborts, so its method may finish early, but the call goes on to its answer,
+   * nothing is terminated, and the calls the method makes (`callSignal`) are not cut. How long it
+   * may still take is the caller's: `signal`, the deadline, or the end of the process.
+   */
+  readonly stopSignal?: AbortSignal;
   /** The time the call has, in milliseconds; a deadline from now. */
   readonly timeoutMs?: number;
   /** When the call must end, UTC epoch milliseconds; wins over `timeoutMs`. */
@@ -198,8 +205,8 @@ export interface IsolatedRunner {
   /** Whether this thread is an isolated worker. */
   readonly isWorker: boolean;
   /**
-   * The abort signal of the call this worker runs: aborted when the caller aborts or the deadline
-   * passes. `undefined` on the main thread.
+   * The abort signal of the call this worker runs: aborted when the caller aborts or stops
+   * (`stopSignal`) or the deadline passes. `undefined` on the main thread.
    */
   readonly signal: AbortSignal | undefined;
   /**
@@ -463,6 +470,7 @@ class IsolatedRunnerImpl implements IsolatedRunner {
         isSettled = true;
         clearTimeout(deadlineTimer);
         options.signal?.removeEventListener('abort', onAbort);
+        options.stopSignal?.removeEventListener('abort', onStop);
         fn();
       };
       const stop = (reason: 'aborted' | 'timeout'): void => {
@@ -484,6 +492,14 @@ class IsolatedRunnerImpl implements IsolatedRunner {
         stop('aborted');
       };
       options.signal?.addEventListener('abort', onAbort, { once: true });
+      const onStop = (): void => {
+        this._post(worker, { type: 'stop' });
+      };
+      if (options.stopSignal?.aborted === true) {
+        onStop();
+      } else {
+        options.stopSignal?.addEventListener('abort', onStop, { once: true });
+      }
       if (deadline !== undefined) {
         deadlineTimer = setTimeout(onTimeout, Math.max(0, deadline - Date.now()));
       }
