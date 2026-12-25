@@ -24,6 +24,7 @@ export {
   type HttpFilterField,
   type HttpFilterFieldType,
   type HttpFilterFields,
+  type HttpFilterTypes,
   type HttpListFilter,
 } from './list-filter.ts';
 export type { HttpPaging } from './list.ts';

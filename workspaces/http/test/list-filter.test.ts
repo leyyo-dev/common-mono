@@ -194,4 +194,71 @@ describe('the answer of a refused filter (nvl-1031)', () => {
       ['$.where'],
     );
   });
+
+  describe('the filter request of one list', () => {
+    const OrderFilter = httpListFilter.requestOf('listfiltertest.OrderFilter', FIELDS);
+    const itemsOf = (work: () => unknown): { path: string; name: string; message: string }[] => {
+      try {
+        work();
+      } catch (e) {
+        assert.ok(e instanceof ValidationError);
+        return e.items.map((i) => ({
+          path: (i as TypeMismatchError).path,
+          name: i.constructor.name,
+          message: i.message,
+        }));
+      }
+      return [];
+    };
+
+    test("[common-t2233] a body with only the list's names, operators and directions is read and filters as apply does", () => {
+      const parsed = parseInput<HttpFilterRequest>(
+        {
+          where: [
+            {
+              or: [
+                { name: 'title', op: 'contains', values: ['lamp'] },
+                { name: 'id', op: 'eq', values: [2] },
+              ],
+            },
+          ],
+          orderBy: [{ name: 'id', direction: 'desc' }],
+        },
+        OrderFilter,
+      );
+      assert.ok(parsed instanceof OrderFilter);
+      testMatch.same(
+        httpListFilter.apply(ORDERS, parsed, FIELDS).map((o) => o.id),
+        [3, 2],
+      );
+    });
+
+    test('[common-t2234] a name, an operator or a direction the list does not take is refused when the body is read, at its path, naming the allowed values', () => {
+      const items = itemsOf(() =>
+        parseInput(
+          {
+            where: [
+              { name: 'secret', op: 'eq', values: [1] },
+              { name: 'id', op: 'matches', values: ['*'] },
+            ],
+            orderBy: [{ name: 'id', direction: 'up' }],
+          },
+          OrderFilter,
+        ),
+      );
+      testMatch.same(
+        items.map((i) => i.path),
+        ['$.where[0].name', '$.where[1].op', '$.orderBy[0].direction'],
+      );
+      assert.match(items[0]?.message ?? '', /isPaid/);
+      assert.match(items[2]?.message ?? '', /desc/);
+    });
+
+    test('[common-t2235] a list without fields gets no filter request', () => {
+      assert.throws(
+        () => httpListFilter.requestOf('listfiltertest.Empty', {}),
+        testMatch.error({ message: 'A filter request needs fields' }),
+      );
+    });
+  });
 });

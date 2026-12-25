@@ -1,10 +1,17 @@
 import {
+  arrayType,
   ChoiceMismatchError,
   defineValidator,
+  DeveloperError,
   Field,
   Fqn,
+  literalType,
+  refType,
+  toNode,
   TypeMismatchError,
+  unionType,
   ValidationError,
+  type TypeNode,
 } from '@leyyo/core';
 import { HttpList, PageQuery } from './list.ts';
 import { Body } from './source.ts';
@@ -107,6 +114,9 @@ export interface HttpFilterField<T> {
 /** The fields a list allows, by their names in a filter. */
 export type HttpFilterFields<T> = Readonly<Record<string, HttpFilterField<T>>>;
 
+/** The types of the fields a list allows, by their names: what a filter request needs of them. */
+export type HttpFilterTypes = Readonly<Record<string, { readonly type: HttpFilterFieldType }>>;
+
 /** How many values an operator takes: none, one, two (a range) or at least one. */
 type Arity = 0 | 1 | 2 | 'many';
 
@@ -206,10 +216,83 @@ class FilterIssues {
  */
 export interface HttpListFilter {
   apply<T>(records: readonly T[], input: HttpFilterRequest, fields: HttpFilterFields<T>): T[];
+  /**
+   * The filter request of one list, for its route's `@Input`: an `HttpFilterRequest` whose
+   * condition and order name only the list's fields, whose operator is one the types of those
+   * fields take and whose direction is `asc` or `desc`, so the API document lists them as enums
+   * and gives an example the route takes (nvl-1031). A name, an operator or a direction outside
+   * them is refused when the body is read, at its path (`$.where[0].name`), with the allowed
+   * values, as `apply` refuses them. `fields` are the list's fields or only their types (a
+   * contract does not know the records: `{ points: { type: 'number' } }`). `fqn` names the request (`FQN.of('CustomerFilter')`); its
+   * parts are `<fqn>Condition`, `<fqn>Group` and `<fqn>Order`. Call it once per list, at import.
+   * @throws {DeveloperError} `leyyo.http.filter.no-fields` for a list without fields.
+   */
+  requestOf(fqn: string, fields: HttpFilterTypes): typeof HttpFilterRequest;
   page<T>(all: readonly T[], paging: PageQuery): HttpList<T>;
 }
 
 class HttpListFilterImpl implements HttpListFilter {
+  requestOf(fqn: string, fields: HttpFilterTypes): typeof HttpFilterRequest {
+    const names = Object.keys(fields);
+    if (names.length === 0) {
+      throw new DeveloperError('leyyo.http.filter.no-fields', 'A filter request needs fields', {
+        fqn,
+        hint: 'The names of a filter come from the fields of its list; without any it takes no condition.',
+        fix: 'Give the fields the list is filtered and sorted by, as httpListFilter.apply takes them.',
+      });
+    }
+    const choice = (values: readonly string[]): TypeNode =>
+      unionType(...values.map((v) => literalType(v)));
+    const name = choice(names);
+    const op = choice([...new Set(names.flatMap((n) => OPS_OF[fields[n]?.type ?? 'text']))]);
+    const direction = choice(['asc', 'desc']);
+
+    @Fqn(`${fqn}Condition`)
+    class Condition {
+      @Field(name)
+      name!: string;
+      @Field(op)
+      op!: string;
+      @Field('unknown[] | undefined')
+      @MaxItems(MAX_VALUES)
+      values?: unknown[];
+    }
+
+    @Fqn(`${fqn}Group`)
+    class Group {
+      @Field(arrayType(toNode(Condition)))
+      @MinItems(2)
+      @MaxItems(MAX_CONDITIONS)
+      or!: Condition[];
+    }
+
+    @Fqn(`${fqn}Order`)
+    class Order {
+      @Field(name)
+      name!: string;
+      @Field(direction)
+      direction!: string;
+    }
+
+    @Fqn(fqn)
+    class Request extends PageQuery {
+      @Body()
+      @Field('leyyo.core.PlainText | undefined')
+      query?: string;
+      @Body()
+      @Field(
+        unionType(arrayType(unionType(toNode(Condition), toNode(Group))), refType('undefined')),
+      )
+      @MaxItems(MAX_CONDITIONS)
+      where?: (Condition | Group)[];
+      @Body()
+      @Field(unionType(arrayType(toNode(Order)), refType('undefined')))
+      @MaxItems(MAX_ORDERS)
+      orderBy?: Order[];
+    }
+    return Request;
+  }
+
   /**
    * The records that match the search and every condition, sorted as asked (in their own order
    * otherwise).
