@@ -59,13 +59,13 @@ describe('reading', () => {
     testMatch.same(packageAssets.read('settings'), []);
   });
 
-  test('[common-t259] a folder that is both a package and the application is read once', () => {
+  test('[common-t259] a folder that is both a package and the application is read once, as the application', () => {
     const a = folder({ 'i18n/en.json': '{}' });
     packageGuard.register('@test/a', a.url);
     packageAssets.useAppDir(join(a.dir, 'assets'));
     testMatch.same(
       packageAssets.folders().map((f) => f.origin),
-      ['@test/a'],
+      ['app'],
     );
   });
 
@@ -106,6 +106,26 @@ describe('reading', () => {
         ['@test/b', { from: 'b' }],
         ['app', { from: 'app' }],
       ],
+    );
+  });
+
+  test('[common-t2207] in a bundle the folder of the application stays its own, whatever registers from there', () => {
+    const bundle = folder({
+      '@test/a/i18n/en.json': '{"from":"a"}',
+      'leyyo/types.json': '{"from":"app"}',
+    });
+    packageGuard.register('@test/a', bundle.url);
+    // A package that ships no files, and the application itself.
+    packageGuard.register('@test/b', bundle.url);
+    packageGuard.register('@test/watch-error', bundle.url, { isApplication: true });
+    packageAssets.useAppDir(join(bundle.dir, 'assets'));
+    testMatch.same(
+      packageAssets.folders().map((f) => f.origin),
+      ['@test/a', 'app'],
+    );
+    testMatch.same(
+      packageAssets.read('leyyo', 'types.json').map((f) => f.origin),
+      ['app'],
     );
   });
 });

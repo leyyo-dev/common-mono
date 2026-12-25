@@ -35,10 +35,11 @@ export interface CommandOptions {
 /**
  * What a class of `@Command` does: `run` gets the options, cast into the DTO of the command, and
  * the arguments that are no options (`import-users a.csv b.csv`, and all after `--`). It throws
- * to fail the run (exit code 1).
+ * to fail the run (exit code 1). `signal` aborts when the process is asked to stop (`SIGTERM`): a
+ * long command ends its work then.
  */
 export interface CommandHandler<O = undefined> {
-  run(options: O, args: readonly string[]): void | Promise<void>;
+  run(options: O, args: readonly string[], signal: AbortSignal): void | Promise<void>;
 }
 
 /** An option of a command, as `--help` shows it. */
@@ -544,7 +545,7 @@ class CommandsImpl implements Commands {
       name,
       description: options.description,
       isCommand: true,
-      run: (args) => this._run(name, cls, args),
+      run: (args, signal) => this._run(name, cls, args, signal),
     });
     this._entries.set(name, {
       name,
@@ -557,7 +558,12 @@ class CommandsImpl implements Commands {
   }
 
   /** Runs the command: its instance from the container of the start, its arguments parsed. */
-  private async _run(name: string, cls: AnyClass, args: readonly string[]): Promise<void> {
+  private async _run(
+    name: string,
+    cls: AnyClass,
+    args: readonly string[],
+    signal: AbortSignal,
+  ): Promise<void> {
     const input = this.parse(name, args);
     if (this._container === undefined) {
       throw new DeveloperError(
@@ -571,7 +577,7 @@ class CommandsImpl implements Commands {
       );
     }
     const instance = this._container.get(cls as AbstractType<CommandHandler<unknown>>);
-    await instance.run(input.options, input.args);
+    await instance.run(input.options, input.args, signal);
   }
 
   /** The options of a DTO: which are required and what the others default to, asked of the DTO itself. */

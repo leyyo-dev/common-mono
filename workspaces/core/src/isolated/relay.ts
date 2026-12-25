@@ -1,4 +1,4 @@
-import { DeveloperError, type BaseError } from '../errors/base.error.ts';
+import { BaseError, DeveloperError } from '../errors/base.error.ts';
 import { kindTool } from '../errors/kind.ts';
 import { tracing } from '../asl/tracing.ts';
 import { isolatedCodec, type CarriedContext, type CarriedValue } from './codec.ts';
@@ -290,7 +290,12 @@ class IsolatedRelayImpl implements IsolatedRelay {
       return;
     }
     if (message.type === 'relay-result') {
-      waiting.resolve(isolatedCodec.decodeValue(message.value));
+      // Thrown here, it would end the worker and leave the caller waiting.
+      try {
+        waiting.resolve(isolatedCodec.decodeValue(message.value));
+      } catch (e) {
+        waiting.reject(BaseError.cast(e));
+      }
       return;
     }
     waiting.reject(

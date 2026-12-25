@@ -1,3 +1,4 @@
+import { MAX_TIMER_MS } from '../constants.ts';
 import { callScope } from '../handler/scope.ts';
 import { metricFactory, type MetricSpec } from '../infra/metric-factory.ts';
 
@@ -62,9 +63,13 @@ class NodeBackgroundWorkHostImpl implements BackgroundWorkHost {
   }
 
   every(intervalMs: number, run: () => Promise<void>): StopWork {
-    const timer = setInterval(() => {
-      void run();
-    }, intervalMs);
+    const timer = setInterval(
+      () => {
+        void run();
+        // A longer timer of Node.js fires after 1 ms.
+      },
+      Math.min(intervalMs, MAX_TIMER_MS),
+    );
     unrefTimer(timer);
     return () => {
       clearInterval(timer);
@@ -72,9 +77,12 @@ class NodeBackgroundWorkHostImpl implements BackgroundWorkHost {
   }
 
   retryLater(delayMs: number, run: () => Promise<void>): StopWork {
-    const timer = setTimeout(() => {
-      void run();
-    }, delayMs);
+    const timer = setTimeout(
+      () => {
+        void run();
+      },
+      Math.min(delayMs, MAX_TIMER_MS),
+    );
     unrefTimer(timer);
     return () => {
       clearTimeout(timer);

@@ -63,7 +63,8 @@ export interface PermissionQuery {
 
 /**
  * Decides whether the caller of the active call may do `action` on `resource` (an FQN, or
- * `undefined` for an action of the service); `undefined` leaves it to the fallback.
+ * `undefined` for an action of the service): only `true` allows it; `undefined` leaves it to the
+ * fallback.
  */
 export type PermissionHook = (action: string, resource: string | undefined) => boolean | undefined;
 
@@ -97,7 +98,9 @@ class PermissionCheckImpl implements PermissionCheck {
   }
 
   has(action: string, resource?: string, query: PermissionQuery = {}): boolean {
-    return this._hook?.(action, resource) ?? query.fallback ?? true;
+    const answer: unknown = this._hook?.(action, resource) ?? query.fallback ?? true;
+    // A hook that answers a truthy value of another type (a record, a promise) allows nothing.
+    return answer === true;
   }
 
   use(hook: PermissionHook): void {

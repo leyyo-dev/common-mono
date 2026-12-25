@@ -77,7 +77,10 @@ export class PackageAssets {
     return this._appDir ?? this._source.appLocation();
   }
 
-  /** Every asset folder in layer order: the packages as they registered, then the application. */
+  /**
+   * Every asset folder in layer order: the packages as they registered, then the application, which
+   * is always there; a package that shares its folder has no entry of its own.
+   */
   folders(): readonly AssetFolder[] {
     const out: AssetFolder[] = [...this._packages].map(([origin, { moduleUrl }]) => {
       let dir = this._located.get(origin);
@@ -88,8 +91,10 @@ export class PackageAssets {
       return { origin, dir };
     });
     const app = this.appDir;
-    // In a package's own repository its folder may be the application's too; it is read once.
-    return out.some((f) => f.dir === app) ? out : [...out, { origin: 'app', dir: app }];
+    // A folder that is a package's and the application's too is read once, as the application's: in
+    // a bundle a package without a folder of its own (`assets/<name>`), as the application itself
+    // when it registers its guard, is located in the application's folder.
+    return [...out.filter((f) => f.dir !== app), { origin: 'app', dir: app }];
   }
 
   /**

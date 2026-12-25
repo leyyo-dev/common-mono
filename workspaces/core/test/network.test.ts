@@ -19,6 +19,15 @@ describe('network errors', () => {
     assert.equal(networkErrors.isNetwork(coded('ESERVFAIL')), true);
   });
 
+  test('[common-t2166] a used up port range and a socket closed below the request are network errors', () => {
+    for (const code of ['EADDRNOTAVAIL', 'ENOTCONN', 'ERR_SOCKET_CLOSED']) {
+      assert.equal(networkErrors.isNetwork(coded(code)), true);
+    }
+    // The body of the caller may have broken, and a wrong certificate is no outage.
+    assert.equal(networkErrors.isNetwork(coded('ERR_STREAM_PREMATURE_CLOSE')), false);
+    assert.equal(networkErrors.isNetwork(coded('CERT_HAS_EXPIRED')), false);
+  });
+
   test('[common-t867] other codes and other values are not network errors', () => {
     assert.equal(networkErrors.codeOf(coded('ENOENT')), undefined);
     assert.equal(networkErrors.isNetwork(new Error('boom')), false);

@@ -724,6 +724,92 @@ describe('retries', () => {
     );
   });
 
+  test('[common-t2171] a state and a declaration the hub did not take at start are tried again', async () => {
+    vi.useFakeTimers();
+    const lines = logger.$testCapture();
+    const transport = testTool.transport();
+    const applied: unknown[] = [];
+    let isDown = true;
+    let requests = 0;
+    const flaky: HookTransport = {
+      send: (channel, data) =>
+        isDown ? Promise.reject(new Error('down')) : transport.send(channel, data),
+      request: (channel, data) => {
+        requests += 1;
+        transport.answer = isDown ? new Error('down') : { paused: ['orders'] };
+        return transport.request(channel, data);
+      },
+      consume: (channel, handler, options) => transport.consume(channel, handler, options),
+    };
+    hub.area({
+      name: 'test-late',
+      declare: () => ({ readers: ['orders'] }),
+      resync: {
+        channel: 'test-late.state',
+        isOn: () => true,
+        request: () => ({}),
+        apply: (state) => {
+          applied.push(state);
+        },
+      },
+    });
+    hub.use(flaky, { areas: ['test-late'] });
+    await hub.start();
+    testMatch.same(applied, []);
+    await vi.advanceTimersByTimeAsync(5000);
+    assert.ok(requests > 1);
+    // Told once: the tries after the start are quiet.
+    assert.equal(
+      lines.filter((l) => l.level === 'warn' && l.message.startsWith('the hub state')).length,
+      1,
+    );
+    isDown = false;
+    await vi.advanceTimersByTimeAsync(60_000);
+    testMatch.same(applied, [{ paused: ['orders'] }]);
+    testMatch.same(
+      transport.sent.map((e) => e.channel),
+      ['test-late.declared'],
+    );
+    // Nothing is left to try.
+    const before = requests;
+    await vi.advanceTimersByTimeAsync(120_000);
+    assert.equal(requests, before);
+  });
+
+  test('[common-t2177] a stop during the start leaves no channel of a later area listened to', async () => {
+    const transport = testTool.transport();
+    const consumed: string[] = [];
+    let letGo: () => void = () => undefined;
+    const slow = new Promise<void>((resolve) => {
+      letGo = resolve;
+    });
+    const held: HookTransport = {
+      send: (channel, data) => transport.send(channel, data),
+      request: (channel, data) => transport.request(channel, data),
+      consume: async (channel, handler, options) => {
+        consumed.push(channel);
+        await slow;
+        return transport.consume(channel, handler, options);
+      },
+    };
+    for (const name of ['test-first', 'test-second']) {
+      hub.area({
+        name,
+        channels: [{ channel: `${name}.changed`, mode: 'broadcast', apply: () => undefined }],
+      });
+    }
+    hub.use(held, { areas: ['test-first', 'test-second'] });
+    const starting = hub.start();
+    await vi.waitFor(() => {
+      assert.equal(consumed.length, 1);
+    });
+    const stopping = hub.stop();
+    letGo();
+    await Promise.all([starting, stopping]);
+    testMatch.same(consumed, ['test-first.changed']);
+    assert.equal(transport.handlers.size, 0);
+  });
+
   test('[common-t726] a subscribe that never answers is given up at HUB_CALL_TIMEOUT_MS and tried again', async () => {
     vi.useFakeTimers();
     config.load({ sources: [testTool.source({ HUB_CALL_TIMEOUT_MS: '20' })] });

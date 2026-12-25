@@ -126,6 +126,22 @@ describe('isolated workers', { timeout: 30_000 }, () => {
     assert.equal(developer.params['part'], 'totals');
   });
 
+  test('[common-t2170] an answer that does not fit its DTO rejects the call, never the process', async () => {
+    loadConfig();
+    const uncaught: unknown[] = [];
+    const onUncaught = (e: unknown): void => {
+      uncaught.push(e);
+    };
+    process.on('uncaughtException', onUncaught);
+    try {
+      const error = await testTool.rejectionOf(report.run('misfit', [], OPTIONS));
+      assert.ok(error instanceof IsolatedWorkerError, String(error));
+    } finally {
+      process.off('uncaughtException', onUncaught);
+    }
+    testMatch.same(uncaught, []);
+  });
+
   test('[common-t1517] an abort and a deadline reach the signal of the worker and end the call', async () => {
     const records = logger.$testCapture();
     loadConfig();

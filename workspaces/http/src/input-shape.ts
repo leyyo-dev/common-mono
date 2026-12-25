@@ -1,4 +1,4 @@
-import { typeRecords, type TypeRecordField } from '@leyyo/core';
+import { formatType, recordFields, typeRecords } from '@leyyo/core';
 import type { HttpMethod, HttpRoute } from './route.ts';
 import { sourcesOf, type FieldSource, type HttpSource } from './source.ts';
 
@@ -26,7 +26,8 @@ export interface InputShape {
 export interface InputShapes {
   /**
    * The shape of the input of `route`. The fields of an interface input are read from its record
-   * in `types.json` and those of the types it extends; none of them has a decorator, so each goes
+   * in `types.json` and those of the types it extends or is an alias of, through `Omit`, `Pick`,
+   * `Partial` and the other utility types too (`recordFields` of `@leyyo/core`); none of them has a decorator, so each goes
    * to the header or the cookie its record names (`InHeader<T>`, `InCookie<T>`), else to the path
    * when the path names it, else to `defaultSource`.
    * @param route The route, as `routesOf` gives it.
@@ -45,9 +46,6 @@ export interface InputShapes {
 /** Methods whose fields go to the query by default; the others put them in the body. */
 const QUERY_METHODS: readonly HttpMethod[] = ['GET', 'HEAD', 'DELETE', 'OPTIONS'];
 
-/** The name of a recorded type without its type arguments: `velo.Page<velo.Order>` → `velo.Page`. */
-const BASE_NAME = /^[^<]+/;
-
 class InputShapesImpl implements InputShapes {
   of(
     route: HttpRoute,
@@ -63,13 +61,13 @@ class InputShapesImpl implements InputShapes {
     if (node === undefined) {
       return { kind: 'request', sources: [], name: undefined };
     }
-    const fields = node.kind === 'ref' ? this._fieldsOf(node.name, new Set()) : undefined;
-    if (fields === undefined || node.kind !== 'ref') {
+    const fields = recordFields.findOfType(node);
+    if (fields === undefined) {
       return { kind: 'value', sources: [], name: undefined };
     }
     return {
       kind: 'fields',
-      sources: [...fields].map(([field, record]): FieldSource => {
+      sources: Object.entries(fields).map(([field, record]): FieldSource => {
         const marked = record.source;
         if (marked !== undefined) {
           const name = marked.name ?? field;
@@ -87,39 +85,15 @@ class InputShapesImpl implements InputShapes {
           isExplicit: false,
         };
       }),
-      name: node.name,
+      name:
+        node.kind === 'ref' && typeRecords.find(node.name) !== undefined
+          ? node.name
+          : formatType(node),
     };
   }
 
   defaultSourceOf(method: HttpMethod): HttpSource {
     return QUERY_METHODS.includes(method) ? 'query' : 'body';
-  }
-
-  /**
-   * The fields of a recorded type and of the types it extends, by name (a field of the type itself
-   * over an inherited one); `undefined` when the type has no record or its record has no fields
-   * (an alias of a union).
-   */
-  private _fieldsOf(fqn: string, seen: Set<string>): Map<string, TypeRecordField> | undefined {
-    const name = BASE_NAME.exec(fqn)?.[0].trim() ?? fqn;
-    if (seen.has(name)) {
-      return new Map();
-    }
-    seen.add(name);
-    const record = typeRecords.find(name);
-    if (record === undefined || (record.fields === undefined && record.extends === undefined)) {
-      return undefined;
-    }
-    const out = new Map<string, TypeRecordField>();
-    for (const parent of record.extends ?? []) {
-      for (const [field, value] of this._fieldsOf(parent, seen) ?? []) {
-        out.set(field, value);
-      }
-    }
-    for (const [field, value] of Object.entries(record.fields ?? {})) {
-      out.set(field, value);
-    }
-    return out;
   }
 }
 

@@ -1,10 +1,9 @@
 import { processHost } from './process-host.ts';
-import { tasks } from './tasks.ts';
 
 /** The signals a running application drains on: Kubernetes sends `SIGTERM`, a terminal `SIGINT`. */
 const SIGNALS: readonly NodeJS.Signals[] = ['SIGTERM', 'SIGINT'];
 
-/** What the signals stop: a running lifecycle. */
+/** What the signals stop: a lifecycle that starts, runs or runs a task. */
 interface Stoppable {
   stop(): Promise<readonly { readonly error?: unknown }[]>;
 }
@@ -12,15 +11,16 @@ interface Stoppable {
 /**
  * The default answer to the shutdown signals: without it Node.js ends the process at once on
  * `SIGTERM`, so a consumer never commits its offset or leaves its group and a running job is cut.
- * When the application is running and nothing else listens to `SIGTERM` or `SIGINT` (no
+ * From the start of the application on, while nothing else listens to `SIGTERM` or `SIGINT` (no
  * `@leyyo/app-infra`, whose `InfraHost` takes them with its drain delay and force exit, and no
- * handler of the application's own), the first signal stops every running lifecycle (its drain
+ * handler of the application's own), the first signal stops every lifecycle (its drain
  * and shutdown hooks, within `LIFECYCLE_STOP_TIMEOUT_MS`) and exits with 0, or 1 when a hook
- * failed; a second signal starts nothing new. A run of `leyyo run` takes no signal.
+ * failed; a second signal starts nothing new. A lifecycle that still starts gives its start up and
+ * closes what it opened; a task of `leyyo run` that does not end in time exits with 143.
  */
 export interface ShutdownSignals {
   /**
-   * Called by the lifecycle when it runs: listens to the signals for it, unless something else
+   * Called by the lifecycle when it starts, and again when it runs: listens to the signals for it, unless something else
    * listens to them already.
    */
   take(lifecycle: Stoppable, onSignal?: (signal: NodeJS.Signals) => void): void;
@@ -45,9 +45,6 @@ class ShutdownSignalsImpl implements ShutdownSignals {
   }
 
   take(lifecycle: Stoppable, onSignal?: (signal: NodeJS.Signals) => void): void {
-    if (tasks.isTask) {
-      return;
-    }
     this._onSignal ??= onSignal;
     if (!this.isListening && SIGNALS.some((s) => processHost.hasSignalListener(s))) {
       // Another owner (app-infra, the application) answers them.

@@ -123,6 +123,8 @@ interface ValueSetup {
 }
 
 const NO_ERROR = Symbol('no-error');
+/** The message of a line whose first argument is no text (`promise.catch(log.error)`). */
+const NO_MESSAGE = 'an error without a message was logged';
 const MAX_HELD = 1000;
 /** The most loggers one logger keeps by name (`named`); more names get a new logger per call. */
 const MAX_NAMED = 1000;
@@ -350,7 +352,8 @@ export class Logger {
   }
 
   /**
-   * The method of a level bound to this logger, so it may be passed on (`promise.catch(log.error)`);
+   * The method of a level bound to this logger, so it may be passed on (`promise.catch(log.error)`: the
+   * line says `NO_MESSAGE` and holds the error);
    * the bound methods are made once per state of the switch.
    */
   private _method(level: LineLevel): LogMethod {
@@ -420,6 +423,17 @@ export class Logger {
     args: readonly unknown[],
     durationMs: number | undefined,
   ): LogRecord {
+    if (typeof message !== 'string') {
+      // `promise.catch(log.error)`: what was thrown stands where the message belongs.
+      const [fields] = args;
+      const isFields = typeof fields === 'object' && !(fields instanceof Error);
+      return this._safeBuild(
+        level,
+        NO_MESSAGE,
+        isFields ? [message, fields] : [message, undefined],
+        durationMs,
+      );
+    }
     try {
       return this._build(level, message, args, durationMs);
     } catch (e) {

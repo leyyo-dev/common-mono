@@ -67,6 +67,11 @@ export class Report {
     };
   }
 
+  /** A summary whose month is no text. */
+  misfit(): Summary {
+    return Object.assign(new Summary(), { month: { broken: true } });
+  }
+
   /** The stamp back, with a note of the server-set fields the worker received. */
   stamp(stamp: Stamp): Stamp {
     return Object.assign(new Stamp(), stamp, {

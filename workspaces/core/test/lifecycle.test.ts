@@ -16,11 +16,13 @@ import {
   Lifecycle,
   LifecycleHookError,
   LifecycleTimeoutError,
+  StartAbortedError,
   lifecycleExtensions,
   lazyRef,
   logger,
   OnBootstrap,
   Fqn,
+  processHost,
   typeRecords,
   OnDrain,
   OnReady,
@@ -212,7 +214,7 @@ describe('start and stop', () => {
     assert.equal((stopped as DeveloperError).code, 'leyyo.core.lifecycle.invalid-transition');
   });
 
-  test('[common-t1711] startOnce answers a failed start with its own error', async () => {
+  test('[common-t1711] startOnce answers a failed start with its error, also to the calls that wait for it', async () => {
     @Injectable()
     class Broken {
       @OnBootstrap()
@@ -220,11 +222,53 @@ describe('start and stop', () => {
         throw new TypeError('boot failed');
       }
     }
+    const exit = vi.spyOn(processHost, 'exit').mockReturnValue();
     const { lifecycle } = setup([Broken]);
-    const first = await testTool.rejectionOf(lifecycle.startOnce());
-    const second = await testTool.rejectionOf(lifecycle.startOnce());
+    const [first, second] = await Promise.all([
+      testTool.rejectionOf(lifecycle.startOnce()),
+      testTool.rejectionOf(lifecycle.startOnce()),
+    ]);
     assert.equal(second, first);
     assert.equal(lifecycle.state, 'failed');
+    assert.equal(exit.mock.calls.length, 0);
+  });
+
+  test('[common-t2152] a call after a failed start ends the process, so the platform starts a new environment', async () => {
+    @Injectable()
+    class Broken {
+      @OnBootstrap()
+      boot(): void {
+        throw new TypeError('boot failed');
+      }
+    }
+    const exit = vi.spyOn(processHost, 'exit').mockReturnValue();
+    const { lifecycle } = setup([Broken]);
+    const first = await testTool.rejectionOf(lifecycle.startOnce());
+    // The exit does nothing here, as on an isolate: the call still gets the error.
+    assert.equal(await testTool.rejectionOf(lifecycle.startOnce()), first);
+    assert.deepEqual(exit.mock.calls, [[1]]);
+  });
+
+  test('[common-t2158] shutdown hooks that wait for each other stop the start, which still runs them', async () => {
+    const closed: string[] = [];
+    @Injectable()
+    class First {
+      @OnShutdown({ after: [lazyRef(() => Second)] })
+      close(): void {
+        closed.push('first');
+      }
+    }
+    @Injectable()
+    class Second {
+      @OnShutdown({ after: [First] })
+      close(): void {
+        closed.push('second');
+      }
+    }
+    const { lifecycle } = setup([First, Second]);
+    const error = await testTool.rejectionOf(lifecycle.start());
+    assert.equal((error as DeveloperError).code, 'leyyo.core.order.cycle');
+    assert.deepEqual(closed.sort(), ['first', 'second']);
   });
 
   test('[common-t811] `before` puts a hook ahead of another class, which need not know it', async () => {
@@ -1388,5 +1432,88 @@ describe('concurrent hooks (common-227)', () => {
       },
       testMatch.error({ code: 'leyyo.core.lifecycle.concurrent-stop' }),
     );
+  });
+});
+
+describe('a stop during the start', () => {
+  test('[common-t2161] stop() ends a hook on its way, closes what opened and rejects the start', async () => {
+    const steps: string[] = [];
+    const reached = Promise.withResolvers<undefined>();
+    @Injectable()
+    class Opened {
+      @OnBootstrap()
+      boot(): void {
+        steps.push('open');
+      }
+      @OnShutdown()
+      close(): void {
+        steps.push('close');
+      }
+    }
+    @Injectable()
+    class Waiting {
+      private readonly opened = inject(Opened);
+      @OnBootstrap()
+      async boot(call: HookCall): Promise<void> {
+        assert.ok(this.opened);
+        call.signal.addEventListener('abort', () => {
+          steps.push(`aborted by ${(call.signal.reason as Error).name}`);
+        });
+        reached.resolve(undefined);
+        // A database that never answers.
+        await new Promise<void>(() => undefined);
+      }
+      @OnReady()
+      ready(): void {
+        steps.push('ready');
+      }
+    }
+    const { lifecycle } = setup([Opened, Waiting]);
+    const records = logger.$testCapture();
+    const starting = testTool.rejectionOf(lifecycle.start());
+    await reached.promise;
+    const reports = await lifecycle.stop();
+    const error = await starting;
+    assert.ok(error instanceof StartAbortedError);
+    testMatch.like(error.params, { stage: 'bootstrap' });
+    testMatch.same(steps, ['open', 'aborted by StartAbortedError', 'close']);
+    testMatch.same(
+      reports.map((r) => `${r.stage} ${r.member}`),
+      ['shutdown close'],
+    );
+    assert.equal(lifecycle.state, 'failed');
+    // Asked for, so no error line.
+    testMatch.same(
+      records.filter((r) => r.level === 'error').map((r) => r.message),
+      [],
+    );
+    assert.ok(records.some((r) => r.message === 'application start stopped'));
+  });
+
+  test('[common-t2162] a provider that never settles is given up at a stop, not at its timeout', async () => {
+    const { container, lifecycle } = setup([], 60_000);
+    const called = Promise.withResolvers<undefined>();
+    container.provide(token<string>('lifecycle-test.never'), {
+      useFactory: () => {
+        called.resolve(undefined);
+        return new Promise<string>(() => undefined);
+      },
+    });
+    const starting = testTool.rejectionOf(lifecycle.start());
+    await called.promise;
+    await lifecycle.stop();
+    assert.ok((await starting) instanceof StartAbortedError);
+  });
+
+  test('[common-t2163] a hook may stop the start it runs in', async () => {
+    @Injectable()
+    class Stopper {
+      @OnServe()
+      async serve(): Promise<void> {
+        await lifecycle.stop();
+      }
+    }
+    const { lifecycle } = setup([Stopper]);
+    assert.ok((await testTool.rejectionOf(lifecycle.start())) instanceof StartAbortedError);
   });
 });

@@ -117,7 +117,8 @@ class PlainWalk {
         this._field(plain, key, fields[key]);
       }
       // A field on the wire only (`variants.define('kind', ...)` for a type without `kind`).
-      const cls = (value as { constructor?: unknown }).constructor;
+      const proto = Object.getPrototypeOf(value) as { readonly constructor?: unknown } | null;
+      const cls = proto?.constructor;
       if (typeof cls === 'function' && cls !== Object) {
         for (const rule of this._wireFieldsOf(cls as AnyClass)) {
           if (!(rule.field in plain)) {

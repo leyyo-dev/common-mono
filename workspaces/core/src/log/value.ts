@@ -6,6 +6,8 @@ import { MultipleError } from '../errors/multiple.error.ts';
 import { internalParamsOf, setOwn } from '../errors/param-tool.ts';
 import { knownPii } from '../pipeline/known-pii.ts';
 import { redact } from '../pipeline/output.ts';
+import type { AnyClass } from '../registry/registry.ts';
+import { isDto } from '../pipeline/rules.ts';
 import { piiMasker } from '../pipeline/pii-masker.ts';
 
 /** What replaces a masked value. */
@@ -652,6 +654,26 @@ function cut(text: string, options: LogValueOptions, track: LogValueTrack): stri
   return `${text.slice(0, max)}…[+${String(text.length - max)} chars]`;
 }
 
+function isBuffer(value: object): value is ArrayBufferLike {
+  return (
+    value instanceof ArrayBuffer ||
+    (typeof SharedArrayBuffer !== 'undefined' && value instanceof SharedArrayBuffer)
+  );
+}
+
+/** Whether `redact` answers the value as it is, without a copy of what it holds. */
+function isOpaque(value: object): boolean {
+  if (Array.isArray(value) || value instanceof Set || value instanceof Map) {
+    return false;
+  }
+  const proto = Object.getPrototypeOf(value) as { constructor?: unknown } | null;
+  if (proto === null || proto === Object.prototype) {
+    return false;
+  }
+  const cls = proto.constructor;
+  return !(typeof cls === 'function' && isDto(cls as AnyClass));
+}
+
 function toPlain(
   value: unknown,
   ancestors: object[],
@@ -684,6 +706,10 @@ function toPlain(
   if (value instanceof Date) {
     return Number.isNaN(value.getTime()) ? null : value.toISOString();
   }
+  if (ArrayBuffer.isView(value) || isBuffer(value)) {
+    // Never its content: a buffer of some megabytes would be walked byte by byte.
+    return `[Bytes: ${String(value.byteLength)}]`;
+  }
   if (value instanceof Error) {
     // The message as the log writes it everywhere: a template filled with the masked params, never
     // the raw message, which holds a `@Pii` or `@Secret` param in clear text.
@@ -700,6 +726,9 @@ function toPlain(
     return '[Deep]';
   }
   const path = [...ancestors, value];
+  // The log copy (`redact`) keeps an instance of a class that is no DTO as it is, so the DTOs in it
+  // are not masked yet.
+  const maskedOf = isOpaque(value) ? logCopyOf : (item: unknown) => item;
   const { maxItems, maxKeys } = options.limits;
   if (Array.isArray(value) || value instanceof Set) {
     const items = [...(value as Iterable<unknown>)];
@@ -727,7 +756,7 @@ function toPlain(
       ? maskContact(item)
       : options.isPiiKey(lower)
         ? REDACTED
-        : toPlain(item, path, depth + 1, options, track);
+        : toPlain(maskedOf(item), path, depth + 1, options, track);
     if (plain === undefined) {
       continue;
     }

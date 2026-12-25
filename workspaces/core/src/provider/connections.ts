@@ -1,6 +1,6 @@
 import { hookTime } from '../lifecycle/hook-time.ts';
 import { config } from '../config/engine.ts';
-import { DeveloperError } from '../errors/base.error.ts';
+import { BaseError, DeveloperError } from '../errors/base.error.ts';
 import { ServiceUnavailableError } from '../errors/http.errors.ts';
 import { logger } from '../log/logger.ts';
 import { backgroundWork, type StopWork } from '../lifecycle/background-work.ts';
@@ -144,8 +144,8 @@ export interface Connection {
   /**
    * Opens it on its first use: does nothing once it opened, and concurrent first uses wait on one
    * open. An optional connection known to be down fails at once (`assertUp`); one whose open fails
-   * is marked down and tried again in the background, and the error comes out. A required one
-   * rethrows the error of its open, and its next use tries again. One whose area was stopped
+   * is marked down and tried again in the background, and the error comes out. So is a required
+   * one, but its next use tries again at once. One whose area was stopped
    * (`connections.stop`, at shutdown) never opens again: it fails with its unavailable error.
    * @throws {Error} what its open throws, or its unavailable error.
    */
@@ -239,6 +239,11 @@ class ConnectionImpl implements Connection {
   /** The open under way, shared by the callers meanwhile. */
   private _opening: Promise<void> | undefined;
   private _openAbort: AbortController | undefined;
+  /**
+   * When the open under way passed its deadline without settling. Its callers have their error; a
+   * new open starts only `GIVEN_UP_WAITS` deadlines later, as with a try given up.
+   */
+  private _openGivenUpAt: number | undefined;
   /** Distinguishes work started before a stop from work of a restarted host. */
   private _generation = 0;
   private _isUp = true;
@@ -397,8 +402,8 @@ class ConnectionImpl implements Connection {
     try {
       await this._begin();
     } catch (e) {
-      // A mistake in the setup is never a connection that is down; a required one has no tries.
-      if (!this.isRequired && !(e instanceof DeveloperError)) {
+      // A mistake in the setup is never a connection that is down.
+      if (!(e instanceof DeveloperError)) {
         this.markDown(e);
       }
       throw e;
@@ -414,10 +419,13 @@ class ConnectionImpl implements Connection {
    * brings it up (common-t2116).
    */
   async openNow(): Promise<void> {
+    const timeoutMs = this.isRequired
+      ? openTimeoutMs()
+      : Math.min(openTimeoutMs(), probeTimeoutMs());
+    // The open ends before the hook that waits for it, so its error names the connection.
+    hookTime.extend(timeoutMs + HOOK_MARGIN_MS);
     try {
-      await this._begin(
-        this.isRequired ? openTimeoutMs() : Math.min(openTimeoutMs(), probeTimeoutMs()),
-      );
+      await this._begin(timeoutMs);
     } catch (e) {
       if (this.isRequired || e instanceof DeveloperError) {
         throw e;
@@ -450,9 +458,9 @@ class ConnectionImpl implements Connection {
           tries,
           waitMs,
         });
-        // The wait and the next try fit in the hook that starts it, whatever its own limit: the
-        // tries the configuration asks for all happen, and the last failure is the cause.
-        hookTime.extend(waitMs + openTimeoutMs());
+        // The wait and the next try (`openNow`) fit in the hook that starts it, whatever its own
+        // limit: the tries the configuration asks for all happen, and the last failure is the cause.
+        hookTime.extend(waitMs + HOOK_MARGIN_MS);
         await new Promise<void>((resolve) => {
           setTimeout(resolve, waitMs);
         });
@@ -469,6 +477,7 @@ class ConnectionImpl implements Connection {
     if (this._isStopped) {
       return Promise.reject(this._spec.unavailable());
     }
+    this._leaveHungOpen();
     if (this._opening !== undefined) {
       return this._opening;
     }
@@ -494,7 +503,8 @@ class ConnectionImpl implements Connection {
       );
     });
     const timer = setTimeout(() => {
-      const error = new ServiceUnavailableError({ ...about, op: 'open-timeout' });
+      this._openGivenUpAt = Date.now();
+      const error = this._openTimeoutOf(spec, about);
       this.markDown(error);
       controller.abort(error);
     }, timeoutMs);
@@ -512,12 +522,20 @@ class ConnectionImpl implements Connection {
           await closing.quietly(() => spec.closeLate?.(), about);
         }
       })
+      .catch((e: unknown) => {
+        // Its callers got the timeout: the driver's own reason is told here only.
+        if (isCurrent() && this._openGivenUpAt !== undefined && e !== signal.reason) {
+          log.warn('an open past its deadline failed', e, about);
+        }
+        throw e;
+      })
       .finally(() => {
         if (!isCurrent()) {
           return;
         }
         this._opening = undefined;
         this._openAbort = undefined;
+        this._openGivenUpAt = undefined;
         if (!this._isUp && this._isTriedAgain) {
           this._schedule();
         }
@@ -528,6 +546,35 @@ class ConnectionImpl implements Connection {
     own.shared = shared;
     this._opening = shared;
     return shared;
+  }
+
+  /** The area's own error for an open past its deadline, with the deadline as its cause. */
+  private _openTimeoutOf(
+    spec: ConnectionSpec,
+    about: { readonly area: string; readonly connection: string; readonly timeoutMs: number },
+  ): Error {
+    const timeout = new ServiceUnavailableError({ ...about, op: 'open-timeout' });
+    const error = spec.unavailable();
+    if (!(error instanceof BaseError)) {
+      return timeout;
+    }
+    error.$causes.push(timeout);
+    return error;
+  }
+
+  /**
+   * Stops waiting for an open that passed its deadline long ago and never settles: every later
+   * use would get its old error, and the connection would stay down after its server came back.
+   */
+  private _leaveHungOpen(): void {
+    if (
+      this._openGivenUpAt !== undefined &&
+      Date.now() - this._openGivenUpAt >= GIVEN_UP_WAITS * probeTimeoutMs()
+    ) {
+      this._opening = undefined;
+      this._openAbort = undefined;
+      this._openGivenUpAt = undefined;
+    }
   }
 
   /**
@@ -574,6 +621,7 @@ class ConnectionImpl implements Connection {
     // generation): it is not waited for, and its client is closed if it opens late (`closeLate`).
     this._opening = undefined;
     this._openAbort = undefined;
+    this._openGivenUpAt = undefined;
     this._isStopped = false;
     this._backoff.reset();
     this._isOpened = false;
@@ -637,7 +685,8 @@ class ConnectionImpl implements Connection {
   private _schedule(): void {
     if (
       this._isStopped ||
-      this._opening !== undefined ||
+      // Planned when it settles; one past its deadline may never do so.
+      (this._opening !== undefined && this._openGivenUpAt === undefined) ||
       this._isTrying ||
       this._cancelTry !== undefined
     ) {
@@ -661,10 +710,28 @@ class ConnectionImpl implements Connection {
    * opens the connection after all, the connection is up.
    */
   private async _try(): Promise<void> {
-    if (this._isStopped || this._opening !== undefined) {
+    if (this._isStopped) {
+      return;
+    }
+    this._leaveHungOpen();
+    if (this._opening !== undefined) {
+      this._schedule();
       return;
     }
     const generation = this._generation;
+    // A required one that never opened has no client to probe: its open is the try, shared with
+    // the calls that open it meanwhile.
+    if (this.isRequired && !this._isOpened) {
+      this._isTrying = true;
+      await this._begin().catch(() => undefined);
+      if (generation === this._generation) {
+        this._isTrying = false;
+        if (!this._isUp) {
+          this._schedule();
+        }
+      }
+      return;
+    }
     const timeoutMs = probeTimeoutMs();
     if (this._givenUp !== undefined) {
       if (Date.now() - this._givenUp.at < GIVEN_UP_WAITS * timeoutMs) {
@@ -682,12 +749,7 @@ class ConnectionImpl implements Connection {
     const probe = Promise.resolve()
       // Called on the spec, so a spec object whose methods use `this` keeps it (`open` at the
       // start is called the same way).
-      // A required one that never opened has no client to probe: its open is the try.
-      .then(() =>
-        this._spec.probe === undefined || (this.isRequired && !this._isOpened)
-          ? this._spec.open()
-          : this._spec.probe(),
-      )
+      .then(() => (this._spec.probe === undefined ? this._spec.open() : this._spec.probe()))
       .then(
         () => 'up' as const,
         () => 'down' as const,
@@ -935,7 +997,10 @@ class ConnectionsImpl implements Connections {
     } else {
       // Opened again after `stop(area)`: its tries may run again.
       connection.respec(spec);
-      connection.resume();
+      // A live one keeps its state and its open under way.
+      if (connection.isHalted) {
+        connection.resume();
+      }
     }
     return connection;
   }
@@ -950,6 +1015,9 @@ class ConnectionsImpl implements Connections {
  * whose open never settles would otherwise keep the connection down for good).
  */
 const GIVEN_UP_WAITS = 5;
+
+/** How much longer than an open the hook waiting for it may take. */
+const HOOK_MARGIN_MS = 1000;
 
 /** The caller deadline for a shared open, with the default before config loads. */
 function openTimeoutMs(): number {

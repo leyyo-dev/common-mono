@@ -1850,9 +1850,6 @@ memory.
 - [vector-5][nth] **Hybrid search, sparse vectors, reranking**: through `native` until then.
 - [vector-6][nth] **Batches**: `upsert` sends one request; large loads split by the application.
 - [vector-7][nth] **Index options**: HNSW parameters (`m`, `efConstruction`, `ef`) per collection.
-- [vector-8][acc] **Weaviate suite** (2026-11-08): not run after the `dsr` migration; `cr.weaviate.io` did
-  not resolve on the developer machine, so the image could not be pulled. Run it on `ly-weaviate` with
-  `VECTOR_WEAVIATE_HTTP_HOST`, `_HTTP_PORT`, `_GRPC_PORT`.
 - [vector-9][nth] **SQLite sharing**: `VectorSqlite` always opens its own connection, since sqlite-vec
   needs `allowExtension` in `.native(...)` and `shareOf` never shares a root with `.native(...)`.
   Sharing would need `shareOf` to compare the `.native(...)` options too (`dsr.5.5` allows it).

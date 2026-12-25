@@ -14,8 +14,10 @@ export interface TaskSpec {
    * Does the work, with the application's config and connections open (the bootstrap stage ran;
    * no server listens and no consumer takes messages). Throws to fail the run.
    * @param args What followed the task name on the command line.
+   * @param signal Aborted when the process is asked to stop (`SIGTERM`): a long task ends its work
+   * then. It has half of the stop's time; after that the process closes and exits with 143.
    */
-  run(args: readonly string[]): Promise<void>;
+  run(args: readonly string[], signal: AbortSignal): Promise<void>;
   /**
    * A command of the application's own command line (a class of `@Command`, registered at the
    * start): it is the application's, so its name needs no area, and the first argument of the
@@ -36,6 +38,11 @@ export interface TaskRequest {
    * prints the commands.
    */
   readonly isArgv?: boolean;
+  /**
+   * Whether `LEYYO_TASK_ARGS` is not a JSON array of texts: the start stops with a usage error, as
+   * a task without the arguments meant for it may do more than asked (`--dry-run`).
+   */
+  readonly hasInvalidArgs?: boolean;
 }
 
 /**
@@ -77,6 +84,8 @@ export interface Tasks {
    * that stubs `process.exit`). Only for tests.
    */
   $testRequest(name: string, args?: readonly string[], shouldExit?: boolean): void;
+  /** Reads the request of the environment again, as when the process starts. Only for tests. */
+  $testReadEnv(): void;
   /**
    * Forgets the request; the tasks stay, as the modules that defined them are not loaded again.
    * Only for tests.
@@ -141,6 +150,10 @@ class TasksImpl implements Tasks {
     this._requested = { name, args, shouldExit };
   }
 
+  $testReadEnv(): void {
+    this._requested = this._fromEnv();
+  }
+
   $testReset(): void {
     this._requested = undefined;
   }
@@ -171,16 +184,17 @@ class TasksImpl implements Tasks {
     if (name === undefined || name === '') {
       return undefined;
     }
-    let args: readonly string[] = [];
+    const text = process.env['LEYYO_TASK_ARGS'] ?? '';
+    let args: unknown;
     try {
-      const parsed: unknown = JSON.parse(process.env['LEYYO_TASK_ARGS'] ?? '[]');
-      if (Array.isArray(parsed)) {
-        args = parsed.map((a) => String(a));
-      }
+      args = text === '' ? [] : JSON.parse(text);
     } catch {
-      // Arguments that are not a JSON array are left out; the task sees none.
+      args = undefined;
     }
-    return { name, args, shouldExit: true };
+    // This runs while the module loads: the start reports it.
+    return Array.isArray(args) && args.every((a) => typeof a === 'string')
+      ? { name, args, shouldExit: true }
+      : { name, args: [], shouldExit: true, hasInvalidArgs: true };
   }
 }
 

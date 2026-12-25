@@ -12,6 +12,7 @@ import {
   Pii,
   redact,
   Secret,
+  transform,
   AllowExtraProperties,
   cast,
   config,
@@ -403,6 +404,31 @@ describe('ReplaceFields, the form of a mapped type alias', () => {
     ).pause;
     assert.equal(pause.at, 'x');
     assert.ok(pause.until instanceof Date);
+  });
+
+  test('[common-t2154] a replaced field that is @Secret or @Pii stays hidden', () => {
+    @Fqn('velo.ops.Person')
+    class Person {
+      @Field('date')
+      @Pii()
+      birthDate!: Date;
+      @Field('date')
+      @Secret()
+      resetAt!: Date;
+    }
+    assert.equal(fieldsOf(Person).length, 2);
+    class Stored {
+      @Field('ReplaceFields<velo.ops.Person, date, string>')
+      person!: { birthDate: string; resetAt: string };
+    }
+    const stored = parseInput<Stored>(
+      { person: { birthDate: '1990-05-17', resetAt: '2026-12-24' } },
+      Stored,
+    );
+    const logged = JSON.stringify(transform(stored, 'log'));
+    assert.ok(!logged.includes('1990') && !logged.includes('2026'), logged);
+    const sent = JSON.stringify(transform(stored, 'response'));
+    assert.ok(!sent.includes('resetAt'), sent);
   });
 
   test('[common-t1575] it nests in the other utility types and needs a DTO', () => {

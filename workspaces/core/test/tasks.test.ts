@@ -3,14 +3,17 @@ import { strict as assert } from 'node:assert';
 import {
   asl,
   callHandler,
+  CommandUsageError,
   DeveloperError,
   Injectable,
   OnBootstrap,
   OnReady,
   OnShutdown,
   logger,
+  processHost,
   tasks,
   testResets,
+  StartAbortedError,
 } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 
@@ -51,6 +54,35 @@ describe('tasks', () => {
       ).code,
       'leyyo.core.task.duplicate',
     );
+  });
+
+  test('[common-t2156] LEYYO_TASK_ARGS that is not a JSON array of texts ends the start before the task runs', async () => {
+    let runs = 0;
+    tasks.define({
+      name: 'tasks-test.args',
+      description: 'Args',
+      run: () => {
+        runs += 1;
+        return Promise.resolve();
+      },
+    });
+    const exit = vi.spyOn(processHost, 'exit').mockReturnValue();
+    const written = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+    const start = async (text: string): Promise<void> => {
+      vi.stubEnv('LEYYO_TASK', 'tasks-test.args');
+      vi.stubEnv('LEYYO_TASK_ARGS', text);
+      tasks.$testReadEnv();
+      vi.unstubAllEnvs();
+      await testTool.lifecycle([]).start();
+    };
+    for (const text of ['--dry-run', '"--dry-run"', '{"dryRun":true}', '[1]']) {
+      await assert.rejects(start(text), CommandUsageError);
+      assert.equal(runs, 0, text);
+      assert.deepEqual(exit.mock.calls.at(-1), [2], text);
+      assert.match(String(written.mock.calls.at(-1)?.[0]), /LEYYO_TASK_ARGS/);
+    }
+    await start('["--dry-run"]');
+    assert.equal(runs, 1);
   });
 
   test('[common-t1045] a run opens the bootstrap stage only, runs the task and shuts down', async () => {
@@ -211,5 +243,61 @@ describe('tasks', () => {
     await testTool.lifecycle([], { stopTimeoutMs: 200 }).start();
     testMatch.same(steps, ['exit 0']);
     assert.ok(Date.now() - startedAt < 5_000);
+  });
+});
+
+describe('a stop during a task', () => {
+  const exits = (): (number | string | null | undefined)[] => {
+    const codes: (number | string | null | undefined)[] = [];
+    vi.spyOn(process, 'exit').mockImplementation((code) => {
+      codes.push(code);
+      return undefined as never;
+    });
+    return codes;
+  };
+
+  test('[common-t2164] the task gets the signal, ends its work, and its process exits with 0', async () => {
+    const codes = exits();
+    const reached = Promise.withResolvers<undefined>();
+    tasks.define({
+      name: 'tasks-test.listens',
+      description: 'Ends at the signal',
+      run: (_args, signal) =>
+        new Promise((resolve) => {
+          signal.addEventListener('abort', () => {
+            resolve();
+          });
+          reached.resolve(undefined);
+        }),
+    });
+    tasks.$testRequest('tasks-test.listens', [], true);
+    const lifecycle = testTool.lifecycle([]);
+    const starting = lifecycle.start();
+    await reached.promise;
+    await lifecycle.stop();
+    await starting;
+    testMatch.same(codes, [0]);
+  });
+
+  test('[common-t2165] a task that ignores the signal is cut after half of the stop time and exits with 143', async () => {
+    const codes = exits();
+    const reached = Promise.withResolvers<undefined>();
+    tasks.define({
+      name: 'tasks-test.deaf',
+      description: 'Never ends',
+      run: () => {
+        reached.resolve(undefined);
+        return new Promise(() => undefined);
+      },
+    });
+    tasks.$testRequest('tasks-test.deaf', [], true);
+    const lifecycle = testTool.lifecycle([], { stopTimeoutMs: 200 });
+    const starting = testTool.rejectionOf(lifecycle.start());
+    await reached.promise;
+    const startedAt = performance.now();
+    await lifecycle.stop();
+    assert.ok(performance.now() - startedAt < 2000);
+    assert.ok((await starting) instanceof StartAbortedError);
+    testMatch.same(codes, [143]);
   });
 });

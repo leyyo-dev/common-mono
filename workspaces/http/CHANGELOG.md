@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.90 (2026-12-25)
+
+core: close the audit's findings: answers of type object drop hidden fields, start and shutdown mistakes are told, slow patterns refused; http: filter and shape inputs with inherited fields
+
 ## 2.0.87 (2026-12-23)
 
 a refused call is quiet on the defaults again; the frame is read once per context write, invoke takes an after, the attach guard reads call sites (server-532, server-533)

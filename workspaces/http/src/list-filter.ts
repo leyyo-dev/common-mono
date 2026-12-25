@@ -9,6 +9,21 @@ import {
 import { HttpList, PageQuery } from './list.ts';
 import { Body } from './source.ts';
 
+/** The most conditions of a filter, those of its groups counted: each runs on every record. */
+const MAX_CONDITIONS = 100;
+/** The most fields a list is sorted by. */
+const MAX_ORDERS = 10;
+/** The most values of one condition (`in`, `not-in`). */
+const MAX_VALUES = 1000;
+
+/** A list has at most this many items; the document says `maxItems`. */
+const MaxItems = defineValidator<number>({
+  fqn: 'leyyo.http.MaxItems',
+  message: 'Must have at most {{max}} items',
+  check: (value, max) => (Array.isArray(value) && value.length > max ? { max } : undefined),
+  properties: { 'json-schema': (max) => ({ maxItems: max }) },
+});
+
 /** One condition of a filter (`pag.2.5`): a field of the record, an operator and its values. */
 @Fqn('leyyo.http.HttpFilterCondition')
 export class HttpFilterCondition {
@@ -20,6 +35,7 @@ export class HttpFilterCondition {
   op!: string;
   /** None, one, two (a range) or any number, as the operator takes. */
   @Field('unknown[] | undefined')
+  @MaxItems(MAX_VALUES)
   values?: unknown[];
 }
 
@@ -40,6 +56,7 @@ export class HttpFilterGroup {
   /** The conditions, one of which holds. */
   @Field('leyyo.http.HttpFilterCondition[]')
   @MinItems(2)
+  @MaxItems(MAX_CONDITIONS)
   or!: HttpFilterCondition[];
 }
 
@@ -68,10 +85,12 @@ export class HttpFilterRequest extends PageQuery {
   /** The conditions, joined with AND; a group among them joins its own conditions with OR. */
   @Body()
   @Field('(leyyo.http.HttpFilterCondition | leyyo.http.HttpFilterGroup)[] | undefined')
+  @MaxItems(MAX_CONDITIONS)
   where?: (HttpFilterCondition | HttpFilterGroup)[];
   /** The sort, its first field first. */
   @Body()
   @Field('leyyo.http.HttpFilterOrder[] | undefined')
+  @MaxItems(MAX_ORDERS)
   orderBy?: HttpFilterOrder[];
 }
 
@@ -150,6 +169,8 @@ interface Condition<T> {
   readonly field: HttpFilterField<T>;
   readonly op: string;
   readonly values: readonly unknown[];
+  /** The values of `in` and `not-in`, found at once instead of one by one on every record. */
+  readonly set: ReadonlySet<unknown>;
 }
 
 /** The directions of a sort. */
@@ -196,6 +217,13 @@ class HttpListFilterImpl implements HttpListFilter {
    */
   apply<T>(records: readonly T[], input: HttpFilterRequest, fields: HttpFilterFields<T>): T[] {
     const issues = new FilterIssues();
+    // The groups together may hold more than each may; checked before any of them is read.
+    const count = (input.where ?? []).reduce((sum, c) => sum + ('or' in c ? c.or.length : 1), 0);
+    if (count > MAX_CONDITIONS) {
+      const reason = `more than ${String(MAX_CONDITIONS)} conditions`;
+      issues.mismatch('$.where', 'leyyo.http.HttpFilterCondition[]', input.where, reason);
+      throw ValidationError.of(issues.items);
+    }
     // Each part is a list of conditions of which one holds: a group, or one condition alone.
     const conditions = (input.where ?? []).map((c, index) =>
       'or' in c
@@ -216,7 +244,7 @@ class HttpListFilterImpl implements HttpListFilter {
             const value = f.of(r);
             return typeof value === 'string' && value.toLowerCase().includes(query);
           })) &&
-        parts.every((part) => part.some((c) => this._matches(c.field.of(r), c.op, c.values))),
+        parts.every((part) => part.some((c) => this._matches(c.field.of(r), c.op, c))),
     );
     const sorts = orders as { readonly field: HttpFilterField<T>; readonly sign: number }[];
     if (sorts.length === 0) {
@@ -280,7 +308,7 @@ class HttpListFilterImpl implements HttpListFilter {
       issues.mismatch(`${at}.values`, `${jsType}[]`, c.values, reason);
       return undefined;
     }
-    return { field, op: c.op, values };
+    return { field, op: c.op, values, set: new Set(arity === 'many' ? values : []) };
   }
 
   private _order<T>(
@@ -311,8 +339,8 @@ class HttpListFilterImpl implements HttpListFilter {
     return field;
   }
 
-  private _matches(value: unknown, op: string, values: readonly unknown[]): boolean {
-    const [a, b] = values;
+  private _matches(value: unknown, op: string, c: Omit<Condition<never>, 'field'>): boolean {
+    const [a, b] = c.values;
     switch (op) {
       case 'null':
         return value === null;
@@ -335,7 +363,7 @@ class HttpListFilterImpl implements HttpListFilter {
       case 'between':
         return this._isSet(value) && this._compare(value, a) >= 0 && this._compare(value, b) <= 0;
       case 'in':
-        return values.includes(value);
+        return c.set.has(value);
       case 'starts':
         return typeof value === 'string' && value.startsWith(String(a));
       case 'ends':
@@ -344,7 +372,7 @@ class HttpListFilterImpl implements HttpListFilter {
         return typeof value === 'string' && value.includes(String(a));
       default:
         // `not-x` is the opposite of `x`; the operators were checked before.
-        return !this._matches(value, op.slice('not-'.length), values);
+        return !this._matches(value, op.slice('not-'.length), c);
     }
   }
 

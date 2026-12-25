@@ -104,6 +104,10 @@ interface ShareWalk {
   /** What the walk knows of each class of the answer, found once per walk (server-534). */
   readonly plans: Map<unknown, SharePlan | undefined>;
   hasCircle: boolean;
+  /** Whether `JSON.stringify` writes the result, not `serialize`: a `toJSON` is asked there. */
+  readonly isJson: boolean;
+  /** The key of the value walked next, as `toJSON` gets it. */
+  key: string;
   /** Whether the object walked now has an object among its values. */
   hasObjectChild: boolean;
 }
@@ -116,7 +120,7 @@ interface SharePlan {
   /** Fields with response pipes. */
   readonly piped: ReadonlyMap<string, FieldSpec>;
   /** The keys the caller may see, when the class limits them (`fieldGuard`). */
-  readonly isVisible: ((key: string) => boolean) | undefined;
+  readonly isVisible: ((key: string) => unknown) | undefined;
 }
 
 /**
@@ -135,9 +139,32 @@ export function transformShared(value: unknown, options: ViewOptions = {}): unkn
     plans: new Map(),
     hasCircle: false,
     hasObjectChild: false,
+    isJson: false,
+    key: '',
   };
   const result = share(value, walk, options, 0);
   return walk.hasCircle ? transform(value, 'response', options) : result;
+}
+
+/**
+ * The response form of an object that `JSON.stringify` writes next, not `serialize`: the fields
+ * that never leave are taken out of what is written, so a value with a `toJSON` is asked for its
+ * answer first, itself and not a copy (common-t2220). The value itself when nothing of it changes;
+ * `undefined` when something does and it holds itself, which has no JSON.
+ * @internal
+ */
+export function transformJson(value: object, options: ViewOptions): unknown {
+  const walk: ShareWalk = {
+    open: new Set(),
+    copies: new Map(),
+    plans: new Map(),
+    hasCircle: false,
+    hasObjectChild: false,
+    isJson: true,
+    key: '',
+  };
+  const result = share(value, walk, options, 0);
+  return walk.hasCircle && result !== value ? undefined : result;
 }
 
 function share(value: unknown, walk: ShareWalk, options: ViewOptions, depth: number): unknown {
@@ -202,15 +229,137 @@ function planOf(cls: unknown, walk: ShareWalk, options: ViewOptions): SharePlan 
   return plan;
 }
 
+/** Whether `JSON.stringify` asks the value for its own answer. */
+function hasToJson(value: object): value is object & { toJSON(key: string): unknown } {
+  return typeof (value as { readonly toJSON?: unknown }).toJSON === 'function';
+}
+
+/**
+ * Whether an instance of a class that is no DTO is written by its own fields, so a DTO it holds
+ * must follow its field rules (common-t2218): not a date, bytes, a pattern or a stream.
+ */
+function isHolder(value: object): boolean {
+  return !(
+    value instanceof Date ||
+    ArrayBuffer.isView(value) ||
+    value instanceof RegExp ||
+    Symbol.asyncIterator in value
+  );
+}
+
 function shareObject(value: object, walk: ShareWalk, options: ViewOptions, depth: number): unknown {
+  if (!walk.isJson) {
+    return shareFields(value, walk, options, depth);
+  }
+  if (!isHolder(value)) {
+    return value;
+  }
+  return hasToJson(value)
+    ? shareAnswer(value, walk, options, depth)
+    : shareFields(value, walk, options, depth);
+}
+
+/** A value that writes itself: its `toJSON` answer without what may not leave. */
+function shareAnswer(
+  value: object & { toJSON(key: string): unknown },
+  walk: ShareWalk,
+  options: ViewOptions,
+  depth: number,
+): unknown {
+  let answer: unknown;
+  try {
+    answer = value.toJSON(walk.key);
+  } catch {
+    // `JSON.stringify` asks it again and fails the answer with the same error.
+    return value;
+  }
+  if (typeof answer !== 'object' || answer === null || !isHolder(answer)) {
+    return value;
+  }
+  if (answer !== value && walk.open.has(answer)) {
+    walk.hasCircle = true;
+    return value;
+  }
+  // The answer is not asked for a `toJSON` of its own, as `JSON.stringify` does not either.
+  const isNew = !walk.open.has(answer);
+  if (isNew) {
+    walk.open.add(answer);
+  }
+  let shared = shareFields(answer, walk, options, depth);
+  if (isNew) {
+    walk.open.delete(answer);
+  }
+  const plan =
+    answer === value || Array.isArray(answer)
+      ? undefined
+      : planOf((value as { constructor?: unknown }).constructor, walk, options);
+  if (plan !== undefined) {
+    shared = withoutHidden(value, answer, shared as object, plan);
+  }
+  return shared === answer ? value : shared;
+}
+
+/** The answer of a DTO's `toJSON` (`{ ...this }`) with the field rules of the DTO. */
+function withoutHidden(value: object, answer: object, shared: object, plan: SharePlan): object {
+  const out: Record<string, unknown> = {};
+  let hasChange = false;
+  for (const key of Object.keys(shared)) {
+    let item = (shared as Record<string, unknown>)[key];
+    if (
+      plan.dropped.has(key) ||
+      (plan.isVisible !== undefined && plan.fields.has(key) && plan.isVisible(key) !== true)
+    ) {
+      hasChange = true;
+      continue;
+    }
+    const field = plan.piped.get(key);
+    const raw = (answer as Record<string, unknown>)[key];
+    if (field !== undefined && raw === (value as Record<string, unknown>)[key]) {
+      const info = { owner: value.constructor as AnyClass, name: key, node: field.node };
+      item = runPipes(item, field.pipes.get('response') ?? [], 'response', info);
+      hasChange = true;
+      if (item === REMOVE) {
+        continue;
+      }
+    }
+    setOwn(out, key, item);
+  }
+  return hasChange ? out : shared;
+}
+
+/** A set or a map for JSON: the same one unless something in it may not leave. */
+function shareCollection(
+  value: Set<unknown> | Map<unknown, unknown>,
+  walk: ShareWalk,
+  options: ViewOptions,
+  depth: number,
+): unknown {
+  if (value instanceof Set) {
+    const items = [...value].map((i) => share(i, walk, options, depth + 1));
+    const raw = [...value];
+    return items.every((i, index) => i === raw[index]) ? value : new Set(items);
+  }
+  let hasChange = false;
+  const out = new Map<unknown, unknown>();
+  for (const [key, item] of value) {
+    const shared = share(item, walk, options, depth + 1);
+    hasChange ||= shared !== item;
+    out.set(key, shared);
+  }
+  return hasChange ? out : value;
+}
+
+/** A value by its own items or fields. */
+function shareFields(value: object, walk: ShareWalk, options: ViewOptions, depth: number): unknown {
   if (Array.isArray(value)) {
     const items = value as unknown[];
     let out: unknown[] | undefined;
     for (let index = 0; index < items.length; index++) {
       const item = items[index];
+      walk.key = String(index);
       const shared = share(item, walk, options, depth + 1);
       if (out === undefined && shared !== item) {
-        out = value instanceof List ? new List() : [];
+        out = value instanceof List && !walk.isJson ? new List() : [];
         out.push(...items.slice(0, index));
       }
       out?.push(shared);
@@ -219,14 +368,16 @@ function shareObject(value: object, walk: ShareWalk, options: ViewOptions, depth
   }
   if (value instanceof Set || value instanceof Map) {
     // Rare in answers: copied as transform copies them.
-    return copy(value, 'response', new WeakMap(), options, depth);
+    return walk.isJson
+      ? shareCollection(value, walk, options, depth)
+      : copy(value, 'response', new WeakMap(), options, depth);
   }
   const proto = Object.getPrototypeOf(value) as object | null;
   const isPlain = proto === null || proto === Object.prototype;
   // The value of a shape is a plain object: its fields are those of the shape it was cast to.
   const cls = isPlain ? shapeOfValue(value) : (proto as { constructor?: unknown }).constructor;
   const plan = cls === undefined ? undefined : planOf(cls, walk, options);
-  if (!isPlain && plan === undefined) {
+  if (!isPlain && plan === undefined && !isHolder(value)) {
     return value;
   }
   const keys = Object.keys(value);
@@ -238,11 +389,12 @@ function shareObject(value: object, walk: ShareWalk, options: ViewOptions, depth
     let result: unknown;
     if (
       plan !== undefined &&
-      (plan.dropped.has(key) || (plan.isVisible !== undefined && !plan.isVisible(key)))
+      (plan.dropped.has(key) || (plan.isVisible !== undefined && plan.isVisible(key) !== true))
     ) {
       result = REMOVE;
     } else {
       const field = plan?.piped.get(key);
+      walk.key = key;
       result =
         field === undefined
           ? share(item, walk, options, depth + 1)
@@ -257,9 +409,17 @@ function shareObject(value: object, walk: ShareWalk, options: ViewOptions, depth
               },
             );
     }
+    if (walk.isJson && key === 'toJSON' && typeof item === 'function') {
+      // Asked already; a copy that kept it would answer the original.
+      result = out === undefined ? item : REMOVE;
+    }
     if (out === undefined && result !== item) {
-      out = Object.create(proto) as object;
+      // `JSON.stringify` needs no class, and must not ask the copy for a `toJSON`.
+      out = (walk.isJson ? {} : Object.create(proto)) as object;
       for (const done of keys.slice(0, index)) {
+        if (walk.isJson && done === 'toJSON') {
+          continue;
+        }
         setOwn(out, done, (value as Record<string, unknown>)[done]);
       }
     }
@@ -397,15 +557,33 @@ function copy(
   // The value of a shape is a plain object: its fields are those of the shape it was cast to.
   const cls = isPlain ? shapeOfValue(value) : (proto as { constructor?: unknown }).constructor;
   const dto = typeof cls === 'function' && isDto(cls as AnyClass);
-  if (!isPlain && !dto) {
+  if (!isPlain && !dto && (mode === 'log' || !isHolder(value))) {
     // Dates, buffers, class instances that are not DTOs: kept as they are.
     return value;
+  }
+  if (!isPlain && !dto) {
+    // Copied only when something in it may not leave: a copy has no private fields (`#x`), so
+    // a response pipe could not call its methods.
+    const walk: ShareWalk = {
+      open: new Set(),
+      copies: new Map(),
+      plans: new Map(),
+      hasCircle: false,
+      hasObjectChild: false,
+      isJson: false,
+      key: '',
+    };
+    const shared = share(value, walk, options, depth);
+    if (!walk.hasCircle) {
+      seen.set(value, shared);
+      return shared;
+    }
   }
   const out = Object.create(proto) as object;
   seen.set(value, out);
   const fields = dto ? fieldMapOf(cls as AnyClass) : undefined;
   // Logs see every field; only responses follow the caller's field rules.
-  const isVisible =
+  const isVisible: ((field: string) => unknown) | undefined =
     dto && mode === 'response' ? fieldGuard.viewerOf(cls as AnyClass, options.caller) : undefined;
   for (const key of Object.keys(value)) {
     // A field that does not leave is never copied.
@@ -413,7 +591,7 @@ function copy(
     if (field !== undefined && !isSent(field, mode, options)) {
       continue;
     }
-    if (isVisible !== undefined && !isVisible(key)) {
+    if (isVisible !== undefined && isVisible(key) !== true) {
       continue;
     }
     const item = copy((value as Record<string, unknown>)[key], mode, seen, options, depth + 1);

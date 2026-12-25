@@ -95,7 +95,11 @@ recorded in `types.json`, read at the first access of its `input` or `output`.
 `inputShapes.of(route)` gives where each field of its input goes, for the server and the remote
 client alike: a field of an interface input marked `InHeader<T, 'Name'>` or `InCookie<T, 'name'>`
 of `@leyyo/rule-types` goes to that header or cookie (by the field's own name without one), as
-`@Header` and `@Cookie` do on a DTO class.
+`@Header` and `@Cookie` do on a DTO class. The marks of the fields it takes from a parent count too,
+also through an alias or a utility type (`extends Omit<Cart, 'status'>`).
+**Behaviour change (2026-12-25):** such parents gave no fields, so a header or a path parameter among
+them was not read from its place, and an alias of a type with fields was read as one value
+(common-t2198, common-t2199). An alias of a union or of a `MergePatch` is still one value.
 
 A route with `@InputFor(mediaType, type)` of `@leyyo/core` (common-1987) takes another input type
 for a body in that media type: `route.inputFor` lists them by media type (the type and its DTO

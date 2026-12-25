@@ -236,6 +236,14 @@ export interface CreateOrderDto {
     does.
   - A parent with no FQN (a library's, with no manifest) is flattened into the child with a
     warning: an interface has no decorators to lose.
+  - A parent may be a utility type or a type alias of one (`Omit<velo.Order, 'id'>`, `Partial`,
+    `Pick`, `Required`, `Readonly`, `ReplaceFields`, an intersection of them): the core maps the
+    fields with their rules and marks. **Behaviour change (2026-12-25):** such a parent gave no
+    fields and said nothing; one whose fields cannot be told is now a developer error
+    (`leyyo.core.types.parent-without-fields`; common-t2188 to common-t2190).
+  - A `@Field` of an `@Infer` class gives the type of its field only; `ServerSet`, `Secret` and the
+    rule tags of the TypeScript type stay. **Behaviour change (2026-12-25):** they were lost, so a
+    client could set a server-set field (common-t2191).
   - A class's `implements` inherits nothing and is not followed.
 - Type aliases are known the same way (user, 2026-11-15), except function types:
   - an object type (`type CreateOrderDto = { iban: Iban; ... }`) is a shape like an interface, with

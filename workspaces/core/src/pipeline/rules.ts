@@ -25,12 +25,13 @@ import {
 import { peekFqn, setFqn } from '../registry/fqn.ts';
 import { typeRecords, type TypeRecord, type TypeRecordField } from './type-records.ts';
 import { unionMembers } from '../types/union-members.ts';
+import { recordFields } from './record-fields.ts';
 import { ruleRelations, type RuleCover } from './rule-relations.ts';
 import type { ExtraMode } from './extra-mode.ts';
 import { classOfNode } from '../types/type-registry.ts';
 import { ruleSets, type RuleSet, type RuleSetKind, type RuleSetRef } from './rule-set.ts';
 import { contractNames } from '../types/contract-names.ts';
-import { formatType, substituteType, type TypeNode } from '../types/node.ts';
+import type { TypeNode } from '../types/node.ts';
 import {
   FAILED,
   type TypeDef,
@@ -154,6 +155,12 @@ export interface ValidatorSpec<O, K extends RuleTarget = 'field'> {
   readonly check: (value: unknown, options: O, ctx: WalkContext) => ErrorParams | undefined;
   /** Also checks `undefined` and `null` (e.g. a required rule); other validators skip them. */
   readonly runOnEmpty?: boolean;
+  /**
+   * It runs a regular expression whose time may grow faster than the text (`Matches`). On a field
+   * it is skipped for a value that a length or size rule of the field refuses (`MaxLength`, or a
+   * rule with a `maxLength` in its `json-schema`), in whatever order they are written.
+   */
+  readonly runsPattern?: boolean;
   /**
    * Checks the options when the decorator factory is called (`MinLength(-1)`), so a wrong use
    * fails as the class is defined; throws a `DeveloperError`.
@@ -978,39 +985,6 @@ function inferredRecordOf(cls: AnyClass): TypeRecord | undefined {
   return typeRecords.get(fqn, cls.name);
 }
 
-/**
- * The fields of a record with those of the records it extends first; a field of its own wins. A
- * parent with type arguments (`com.x.Page<com.x.Order>`, cli-671) gives its fields with its type
- * parameters bound to them.
- */
-function recordFieldsOf(record: TypeRecord, depth = 0): Readonly<Record<string, TypeRecordField>> {
-  const inherited = (record.extends ?? []).flatMap((entry) => {
-    const node = entry.includes('<') ? parseType(entry) : undefined;
-    const ref = node?.kind === 'ref' ? node : undefined;
-    const parent = depth < 16 ? typeRecords.find(ref?.name ?? entry) : undefined;
-    if (parent === undefined) {
-      return [];
-    }
-    const fields = Object.entries(recordFieldsOf(parent, depth + 1));
-    const bindings = new Map<string, TypeNode>();
-    (parent.params ?? []).forEach((param, index) => {
-      const arg = ref?.args[index];
-      if (arg !== undefined) {
-        bindings.set(param, arg);
-      }
-    });
-    if (bindings.size === 0) {
-      return fields;
-    }
-    return fields.map(([name, field]): [string, TypeRecordField] => {
-      const own = parseType(field.type);
-      const bound = substituteType(own, bindings);
-      return bound === own ? [name, field] : [name, { ...field, type: formatType(bound) }];
-    });
-  });
-  return { ...Object.fromEntries(inherited), ...(record.fields ?? {}) };
-}
-
 /** The rules of the fields of a shape that its type cannot say, by field name. */
 export type ShapeRules<T> = Readonly<
   Partial<Record<keyof T & string, readonly UniversalDecorator[]>>
@@ -1304,17 +1278,27 @@ export function fieldsOf(cls: AnyClass): readonly FieldSpec[] {
   let fields = fieldCache.get(cls);
   if (fields === undefined) {
     const entries = registry.decoratorsOf(cls);
+    const record = inferredRecordOf(cls);
+    const marked = record === undefined ? {} : recordFields.of(record);
     const explicit = entries.flatMap((e) =>
       e.def.isA(fieldDef) && e.member !== undefined
-        ? [buildExplicitField(cls, e.member, (e.options as FieldOptions).type, entries)]
+        ? [
+            buildExplicitField(
+              cls,
+              e.member,
+              (e.options as FieldOptions).type,
+              entries,
+              Object.hasOwn(marked, e.member) ? marked[e.member] : undefined,
+            ),
+          ]
         : [],
     );
-    const record = inferredRecordOf(cls);
-    // An @Infer class takes its fields from its record, in its order; a @Field of one still wins.
+    // An @Infer class takes its fields from its record, in its order; the type of a @Field still
+    // wins, with the marks and the rules of the record.
     const recorded =
       record === undefined
         ? []
-        : Object.entries(recordFieldsOf(record)).map(
+        : Object.entries(marked).map(
             ([name, field]) =>
               explicit.find((f) => f.name === name) ??
               buildField(cls, name, field.type, entries, field.options, field.rules, field),
@@ -1392,22 +1376,29 @@ function withOptions<S extends RuleSpecBase<unknown>>(
 /**
  * A field of `@Field`: a type expression with the options of its format
  * (`leyyo.core.Integer<{ default: 2 }>`) is built as the type record of the interface form is,
- * the type without them and the options as the record's `options`.
+ * the type without them and the options as the record's `options`. In an `@Infer` class the field
+ * keeps what the TypeScript type says beside its type: `ServerSet`, `Secret` and the rule tags.
  */
 function buildExplicitField(
   cls: AnyClass,
   name: string,
   type: FieldType,
   entries: readonly DecoratorEntry[],
+  recorded?: TypeRecordField,
 ): FieldSpec {
+  const rules = recorded?.rules;
+  const marks: FieldRecordMarks = {
+    ...(recorded?.serverSet === undefined ? {} : { serverSet: recorded.serverSet }),
+    ...(recorded?.secret === undefined ? {} : { secret: recorded.secret }),
+  };
   if (typeof type !== 'string') {
-    return buildField(cls, name, type, entries);
+    return buildField(cls, name, type, entries, undefined, rules, marks);
   }
   // `@Field` checked the syntax as the class was defined.
   const { node, options } = parseFieldType(type);
   return options === undefined
-    ? buildField(cls, name, type, entries)
-    : buildField(cls, name, node, entries, options);
+    ? buildField(cls, name, type, entries, undefined, rules, marks)
+    : buildField(cls, name, node, entries, options, rules, marks);
 }
 
 function buildField(
@@ -1757,8 +1748,8 @@ function aliasType(name: string, record: TypeRecord): TypeDef {
       const members = union.kind === 'union' ? union.items : [union];
       for (const member of members) {
         const field =
-          member.kind === 'ref'
-            ? recordFieldsOf(typeRecords.find(member.name) ?? { fields: {} })[key]
+          member.kind === 'ref' && typeRecords.find(member.name) !== undefined
+            ? recordFields.ofType(member)[key]
             : undefined;
         const literal = field === undefined ? undefined : toNode(field.type);
         if (literal?.kind === 'literal' && literal.value === given) {
@@ -1773,6 +1764,11 @@ function aliasType(name: string, record: TypeRecord): TypeDef {
 }
 
 const aliasTypes = new Map<string, TypeDef>();
+
+recordFields.useRuleKinds({
+  isRunOnEmpty: (fqn) => formatValidatorOf(fqn)?.runOnEmpty === true,
+  isLogPipe: (fqn) => pipeOf(fqn)?.mode === 'log',
+});
 
 // Readers of DTO fields find a shape's class through `classOfNode`.
 setShapeClassProvider((fqn) => shapeClassOf(fqn));

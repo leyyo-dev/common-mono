@@ -212,6 +212,18 @@ describe('loading', () => {
     assert.equal(config.report().find((r) => r.key === 'DBT_PASSWORD')?.status, 'removed');
   });
 
+  test('[common-t2168] a cleared secret keeps the place of its source at the next load: a file does not win over it', () => {
+    const file = testTool.source({ DBT_PASSWORD: 'dev-from-file' }, 'file');
+    const env = testTool.source(base(), 'env');
+    config.load({ sources: [file, env] });
+    assert.equal(config.get(DbConfig).password, 's3cret');
+    config.load();
+    assert.equal(config.get(DbConfig).password, 's3cret');
+    // A value the source gives again wins over the kept one.
+    config.load({ sources: [file, testTool.source({ ...base(), DBT_PASSWORD: 'n3w' }, 'env')] });
+    assert.equal(config.get(DbConfig).password, 'n3w');
+  });
+
   test('[common-t346] forks a section under its own prefix; refuses bad or shared prefixes', () => {
     config.load({ sources: [testTool.source(base(), 'env')] });
     assert.equal(config.get(ReplicaDb).host, 'replica.local');

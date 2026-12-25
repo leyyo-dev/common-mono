@@ -696,6 +696,12 @@ export {
   type TypeRecords,
 } from './pipeline/type-records.ts';
 export {
+  recordFields,
+  type RecordFieldMap,
+  type RecordFields,
+  type RecordRuleKinds,
+} from './pipeline/record-fields.ts';
+export {
   Discriminator,
   DiscriminatorKeys,
   variants,
@@ -855,6 +861,7 @@ export {
   type ConfigSource,
 } from './config/engine.ts';
 export { ConfigLoadError } from './config/config-load.error.ts';
+export { StartAbortedError } from './lifecycle/start-aborted.error.ts';
 export { StartCheckError } from './lifecycle/start-check.error.ts';
 export { ConfigValueError } from './config/config-value.error.ts';
 export type {

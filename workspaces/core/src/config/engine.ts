@@ -383,7 +383,10 @@ export class ConfigEngine {
   /** Layers of a config package (remote values, changes while running), later wins. */
   private _layers = new Map<string, LayerValues>();
   private _keyCase: ConfigKeyCase = 'as-is';
-  /** Values of keys removed from their source after a load. */
+  /**
+   * Values of keys removed from their source after a load; each keeps the place of its source, so a
+   * file that has the key too does not win at the next load.
+   */
   private readonly _captured = new Map<
     string,
     { readonly value: unknown; readonly source: string }
@@ -1152,14 +1155,18 @@ export class ConfigEngine {
     if (this._fixed.has(key)) {
       return { value: this._fixed.get(key), source: 'preset (fixed)', rank: this._sources.length };
     }
+    const captured = this._captured.get(key);
     for (let index = this._sources.length - 1; index >= 0; index -= 1) {
       const source = this._sources[index];
       const value = source?.get(key);
       if (source !== undefined && value !== undefined) {
         return { value, source: source.name, rank: index };
       }
+      if (captured !== undefined && source?.name === captured.source) {
+        return { ...captured, rank: index };
+      }
     }
-    const captured = this._captured.get(key);
+    // Its source is gone (`load({ sources })`).
     if (captured !== undefined) {
       return { ...captured, rank: -1 };
     }
@@ -1710,7 +1717,9 @@ function keyOfPath(path: string, pathKey: ReadonlyMap<string, string>): string {
 
 function safeCheck<V>(check: ((value: V) => boolean) | ClearEnvCheck, value: V): boolean {
   try {
-    return check(value);
+    // A promise of an async check is truthy too, and says nothing.
+    const answer: unknown = check(value);
+    return answer === true;
   } catch {
     return false;
   }

@@ -39,6 +39,11 @@ export class CallInstances {
   private _byKey: Map<object, CallScoped> | undefined;
   private _isReleased = false;
 
+  /** Whether its call ended: a scope forked from that call's still holds it (a connection). */
+  get isReleased(): boolean {
+    return this._isReleased;
+  }
+
   /** The number of instances created in the call. */
   get size(): number {
     return this._items.length;

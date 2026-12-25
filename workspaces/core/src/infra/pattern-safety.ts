@@ -1,3 +1,13 @@
+import {
+  overlaps,
+  patternAmbiguity,
+  type PatternNode,
+  type Ranges,
+  type SearchBudget,
+} from './pattern-ambiguity.ts';
+import { patternCase } from './pattern-case.ts';
+import { patternCost } from './pattern-cost.ts';
+
 /**
  * The checks of a regular expression the code gives (a rule's pattern, a field's format): whether
  * the backtracking engine of JavaScript can take a time exponential in the text it runs on
@@ -6,17 +16,29 @@
  *
  * The check reads the expression and looks for the shapes that make a backtracking engine try
  * exponentially many ways (rule-226):
- * - a repeat (`*`, `+`, `{n,}`, or a count above 10) of something that can match nothing: `(a*)*`;
+ * - an endless repeat (`*`, `+`, `{n,}`) of something endless that can match nothing: `(a*)*`;
  * - a repeat whose part can end in a repeat that takes a character the part can also start with,
  *   so one text splits into the iterations in many ways: `(a+)+`, `(\w+\s?)*`, `((ab)+)+`;
  * - a repeat of alternatives that can start with the same character: `(a|ab)*`, `(\d|\w)+`;
- * - a backreference (`\1`, `\k<name>`), which no bound keeps linear.
+ * - any other endless repeat that reads some text in two ways, wherever the characters stand:
+ *   `(.*,)*` (the dot takes the comma too), `(\w+\d)+`;
+ * - a repeat with a count, or repeats side by side, that take about a tenth of a second on the text
+ *   they read in the most ways: `(a+){20}`, `(\d+,?){10}`, `(a{0,10}){10}`. The text is as long as
+ *   the repeat can read, 100 characters when it holds an endless one (`patternCost`);
+ * - a backreference (`\1`, `\k<name>`), which no bound keeps linear;
+ * - an expression too large to tell within a fixed budget of work, longer than 20,000 characters, or
+ *   nested too deep.
  *
  * Everything else passes, the patterns of everyday code included: `^[a-z]+(-[a-z]+)*$`,
- * `^\d{1,3}(\.\d{1,3}){3}$`, `^[^@\s]+@[^@\s]+$`. Repeats next to each other that take the same
- * characters (`^\d+\d*$`) are polynomial, not exponential: they pass, and a length limit before
- * the pattern (`MaxLength`) bounds them. A Unicode property (`\p{L}`) and a class of the `v` flag
- * count as every character, so a check with them refuses rather than passes.
+ * `^\d{1,3}(\.\d{1,3}){3}$`, `^[^@\s]+@[^@\s]+$`, `^([^,]*,)*$`. Repeats next to each other that
+ * take the same characters (`^\d+\d*$`), and a few by a count (`^(\d+,?){3}$`), are polynomial, not
+ * exponential: they pass, and their time still grows with a power of the length of the text. So
+ * bound the text: on a field a length rule (`MaxLength`) that fails stops the pattern rules, in
+ * whatever order they are written; anywhere else check the length first. A repeat ends at a `$`
+ * without the `m` flag, and a negative lookahead of plain characters right before or after a
+ * character (`(?:(?!-->)[^])*-->`, `(?:[^*]|\*(?!\/))*\*\/`) is understood. Of a Unicode property
+ * (`\p{L}`) and a class of the `v` flag only the ASCII characters are known; beyond ASCII they count
+ * as every character, so a check with them refuses rather than passes.
  */
 export interface PatternSafety {
   /**
@@ -27,38 +49,70 @@ export interface PatternSafety {
   problemOf(pattern: string | RegExp): string | undefined;
 }
 
-/** A repeat whose count can vary more than this is checked like an unbounded one. */
+/** A count up to this passes when the expression is too large to tell how the repeat reads. */
 const LOOP_COUNT = 10;
 /** The last code point without the `u` flag (UTF-16 code units) and with it. */
 const MAX_UNIT = 0xffff;
 const MAX_POINT = 0x10ffff;
 
-/** A set of characters as sorted, disjoint, inclusive ranges. */
-type Ranges = readonly (readonly [number, number])[];
+/** The deepest nesting of groups that is read; no pattern of a person comes near it. */
+const MAX_DEPTH = 100;
+/** The work one expression may cost, a few milliseconds; a pattern of a person takes a fraction. */
+const MAX_STEPS = 1_000_000;
 
-type PatternNode =
-  | { readonly kind: 'set'; readonly ranges: Ranges }
-  | { readonly kind: 'seq'; readonly items: readonly PatternNode[] }
-  | { readonly kind: 'alt'; readonly options: readonly PatternNode[] }
-  | {
-      readonly kind: 'rep';
-      readonly body: PatternNode;
-      readonly min: number;
-      readonly max: number;
-    }
-  /** A zero-width part: `^`, `$`, `\b`, a lookaround (its body is checked on its own). */
-  | { readonly kind: 'empty'; readonly inner?: PatternNode };
+/** The work that weighing its repeats with a count may cost besides. */
+const MAX_COST_STEPS = 4_000_000;
+
+/** The longest expression that is read; the longest known ones (RFC 5322 addresses) take 6,500. */
+const MAX_SOURCE = 20_000;
+
+/** The most different sets of one expression the engine is asked about; one costs half a millisecond. */
+const MAX_ASKED = 200;
+const LAST_ASCII = 0x7f;
+
+const TOO_LARGE =
+  'a repeat of it is too large to tell how it reads a text; split the pattern, or check the parts in code';
+
+/** The texts a negative lookahead forbids, set by set; one it cannot tell so is left out. */
+function textsOf(node: PatternNode): (readonly Ranges[])[] {
+  if (node.kind === 'alt') {
+    return node.options.flatMap((option) => textsOf(option));
+  }
+  const items = node.kind === 'seq' ? node.items : [node];
+  const sets = items.flatMap((item) =>
+    item.kind === 'set' && item.isLoose !== true ? [item.ranges] : [],
+  );
+  return sets.length === items.length && sets.length > 0 ? [sets] : [];
+}
+
+/** The part with the forbidden texts at the one character it starts with, where it is one. */
+function guarded(node: PatternNode, barred: readonly (readonly Ranges[])[]): PatternNode {
+  if (node.kind === 'set') {
+    return { ...node, barred: [...(node.barred ?? []), ...barred] };
+  }
+  if (node.kind === 'alt') {
+    return { ...node, options: node.options.map((option) => guarded(option, barred)) };
+  }
+  const [first, ...rest] = node.kind === 'seq' ? node.items : [];
+  return first === undefined ? node : { kind: 'seq', items: [guarded(first, barred), ...rest] };
+}
 
 /** Reads the source of one expression into its parts. */
 class PatternReader {
   private _at = 0;
   /** What the reader found that no check can bound (a backreference). */
   problem: string | undefined;
+  private _depth = 0;
   private readonly _max: number;
   private readonly _isUnicode: boolean;
   private readonly _isSets: boolean;
-  private readonly _isIgnoreCase: boolean;
-  private readonly _isDotAll: boolean;
+  private _isIgnoreCase: boolean;
+  private _isDotAll: boolean;
+  private _isMultiline: boolean;
+  /** Whether the set being read has characters only the engine knows (a property, a `v` class). */
+  private _isOpen = false;
+  /** The sets read so far, by their source and the flags that change them. */
+  private readonly _known = new Map<string, Ranges>();
 
   constructor(
     private readonly _source: string,
@@ -69,6 +123,7 @@ class PatternReader {
     this._max = this._isUnicode ? MAX_POINT : MAX_UNIT;
     this._isIgnoreCase = flags.includes('i');
     this._isDotAll = flags.includes('s');
+    this._isMultiline = flags.includes('m');
   }
 
   read(): PatternNode {
@@ -91,8 +146,26 @@ class PatternReader {
 
   private _sequence(): PatternNode {
     const items: PatternNode[] = [];
+    let barred: (readonly Ranges[])[] = [];
     for (let char = this._peek(); char !== undefined && char !== '|' && char !== ')';) {
-      items.push(this._repeatOf(this._atom()));
+      const isGuard = this._source.startsWith('(?!', this._at);
+      const item = this._repeatOf(this._atom());
+      items.push(barred.length === 0 ? item : guarded(item, barred));
+      if (isGuard && item.kind === 'empty' && item.inner !== undefined) {
+        const texts = textsOf(item.inner);
+        const before = items.at(-2);
+        if (before?.kind === 'set') {
+          // `\*(?!\/)`: the character before the guard starts no such text either.
+          const any: Ranges = [[0, this._max]];
+          items[items.length - 2] = guarded(
+            before,
+            texts.map((text) => [any, ...text]),
+          );
+        }
+        barred = [...barred, ...texts];
+      } else {
+        barred = [];
+      }
       char = this._peek();
     }
     return { kind: 'seq', items };
@@ -126,11 +199,15 @@ class PatternReader {
   }
 
   private _atom(): PatternNode {
+    const start = this._at;
     const char = this._source[this._at++] ?? '';
+    this._isOpen = false;
     switch (char) {
       case '^':
       case '$':
-        return { kind: 'empty' };
+        return this._isMultiline
+          ? { kind: 'empty' }
+          : { kind: 'edge', at: char === '^' ? 'start' : 'end' };
       case '.':
         return this._set(
           this._isDotAll
@@ -140,33 +217,59 @@ class PatternReader {
                 [13, 13],
                 [0x2028, 0x2029],
               ]),
+          start,
         );
       case '(':
         return this._group();
       case '[':
-        return this._set(this._class());
+        return this._set(this._class(), start);
       case '\\':
-        return this._escape();
+        return this._escape(start);
       default: {
         const code = this._pointAt(this._at - 1);
-        return this._set([[code, code]]);
+        return this._set([[code, code]], start);
       }
     }
   }
 
   private _group(): PatternNode {
+    if (this._depth >= MAX_DEPTH) {
+      this.problem = 'its groups are nested too deep to tell how it reads a text';
+      this._at = this._source.length;
+      return { kind: 'empty' };
+    }
+    this._depth++;
+    const outer = [this._isIgnoreCase, this._isDotAll, this._isMultiline] as const;
     let isLookaround = false;
+    const look = this._source.startsWith('?=', this._at)
+      ? 'ahead'
+      : this._source.startsWith('?!', this._at)
+        ? 'not-ahead'
+        : undefined;
     if (this._source.startsWith('?', this._at)) {
       const head = /^\?(?:<?[=!]|:|<[^>]+>|[ims-]+:)/.exec(this._source.slice(this._at));
       isLookaround = head !== null && /^\?<?[=!]/.test(head[0]);
+      const flags = /^\?([ims]*)(?:-([ims]*))?:/.exec(head?.[0] ?? '');
+      const isOn = (flag: string, was: boolean): boolean =>
+        flags?.[1]?.includes(flag) === true || (was && flags?.[2]?.includes(flag) !== true);
+      this._isIgnoreCase = isOn('i', this._isIgnoreCase);
+      this._isDotAll = isOn('s', this._isDotAll);
+      this._isMultiline = isOn('m', this._isMultiline);
       this._at += head?.[0].length ?? 1;
     }
     const body = this._alternatives();
     this._at++; // `)`
-    return isLookaround ? { kind: 'empty', inner: body } : body;
+    this._depth--;
+    [this._isIgnoreCase, this._isDotAll, this._isMultiline] = outer;
+    if (!isLookaround) {
+      return body;
+    }
+    return look === undefined
+      ? { kind: 'empty', inner: body }
+      : { kind: 'empty', inner: body, look };
   }
 
-  private _escape(): PatternNode {
+  private _escape(start: number): PatternNode {
     const char = this._source[this._at] ?? '';
     if (char === 'b' || char === 'B') {
       this._at++;
@@ -176,7 +279,7 @@ class PatternReader {
       this.problem =
         'it has a backreference, which can take a time exponential in the text whatever its bounds';
     }
-    return this._set(this._escapedSet());
+    return this._set(this._escapedSet(), start);
   }
 
   /** The characters of an escape, inside or outside a class; the backslash is read. */
@@ -220,7 +323,7 @@ class PatternReader {
           const code = this._pointAt(this._at - 1);
           return [[code, code]];
         }
-        // A Unicode property counts as every character: a check with it refuses, never passes.
+        this._isOpen = true;
         const end = this._source.indexOf('}', this._at);
         this._at = end === -1 ? this._at : end + 1;
         return [[0, this._max]];
@@ -269,7 +372,8 @@ class PatternReader {
   /** A class `[...]`; the `[` is read. */
   private _class(): Ranges {
     if (this._isSets) {
-      // The set operations of the `v` flag: every character, so a check with it refuses.
+      // Its set operations are left to the engine (`_exact`).
+      this._isOpen = true;
       let depth = 1;
       while (depth > 0 && this._at < this._source.length) {
         const char = this._source[this._at++];
@@ -288,9 +392,7 @@ class PatternReader {
       this._at++;
     }
     const parts: (readonly [number, number])[] = [];
-    let isFirst = true;
-    while (this._at < this._source.length && (this._peek() !== ']' || isFirst)) {
-      isFirst = false;
+    while (this._at < this._source.length && this._peek() !== ']') {
       const from = this._classAtom();
       if (
         from.length === 1 &&
@@ -340,26 +442,53 @@ class PatternReader {
     return point;
   }
 
-  private _set(ranges: Ranges): PatternNode {
-    return { kind: 'set', ranges: this._isIgnoreCase ? this._folded(ranges) : ranges };
+  /** The set of the atom read from `start` on, with the flags that hold there. */
+  private _set(ranges: Ranges, start: number): PatternNode {
+    if (!this._isIgnoreCase && !this._isOpen) {
+      return { kind: 'set', ranges };
+    }
+    const source = this._source.slice(start, this._at);
+    const key = `${this._isIgnoreCase ? 'i' : ''}${this._isDotAll ? 's' : ''}/${source}`;
+    let known = this._known.get(key);
+    if (known === undefined && this._known.size >= MAX_ASKED) {
+      // Every character: a repeat with it is refused rather than passed.
+      return { kind: 'set', ranges: [[0, this._max]], isLoose: true };
+    }
+    if (known === undefined) {
+      known = this._exact(ranges, source);
+      this._known.set(key, known);
+    }
+    const isLoose = this._isOpen || known.some(([, high]) => high > LAST_ASCII);
+    return isLoose ? { kind: 'set', ranges: known, isLoose } : { kind: 'set', ranges: known };
   }
 
-  /** The set with the other case of every ASCII letter in it. */
-  private _folded(ranges: Ranges): Ranges {
-    const extra: [number, number][] = [];
-    for (const [low, high] of ranges) {
-      for (const [from, to, shift] of [
-        [65, 90, 32],
-        [97, 122, -32],
-      ] as const) {
-        const start = Math.max(low, from);
-        const end = Math.min(high, to);
-        if (start <= end) {
-          extra.push([start + shift, end + shift]);
-        }
+  /**
+   * A set with its cases. What `ranges` cannot tell is asked of the engine for ASCII: a property, a
+   * class of the `v` flag, the cases of a set that reaches beyond ASCII. Beyond ASCII a property and
+   * such a class count as every character, so a check with them refuses rather than passes.
+   */
+  private _exact(ranges: Ranges, source: string): Ranges {
+    const isAscii = !this._isOpen && ranges.every(([, high]) => high <= LAST_ASCII);
+    const cased = this._isIgnoreCase
+      ? this._normal([...ranges, ...patternCase.partnersOf(ranges, this._isUnicode)])
+      : ranges;
+    if (isAscii) {
+      return cased;
+    }
+    const flags = `${this._isIgnoreCase ? 'i' : ''}${this._isDotAll ? 's' : ''}${this._isSets ? 'v' : this._isUnicode ? 'u' : ''}`;
+    const beyond: Ranges = this._isOpen
+      ? [[LAST_ASCII + 1, this._max]]
+      : cased
+          .filter(([, high]) => high > LAST_ASCII)
+          .map(([low, high]) => [Math.max(low, LAST_ASCII + 1), high] as const);
+    const own = new RegExp(`^(?:${source})$`, flags);
+    const ascii: (readonly [number, number])[] = [];
+    for (let code = 0; code <= LAST_ASCII; code++) {
+      if (own.test(String.fromCharCode(code))) {
+        ascii.push([code, code]);
       }
     }
-    return this._normal([...ranges, ...extra]);
+    return this._normal([...ascii, ...beyond]);
   }
 
   private _not(ranges: Ranges): Ranges {
@@ -392,6 +521,27 @@ class PatternReader {
   }
 }
 
+/** Where a part stands in its expression. */
+interface Place {
+  /** What is left of the search for ambiguous repeats. */
+  readonly budget: SearchBudget;
+  /** What is left of the weighing of repeats with a count. */
+  readonly cost: SearchBudget;
+  /** Whether an endless repeat around it was checked with it. */
+  readonly isInLoop: boolean;
+  /** Whether nothing before it must match, so it is tried from every character of a text. */
+  readonly isFree: boolean;
+  /** What follows it. */
+  readonly after?: Rest | undefined;
+}
+
+/** The items of a sequence from `from` on, then what follows the sequence. */
+interface Rest {
+  readonly items: readonly PatternNode[];
+  readonly from: number;
+  readonly after: Rest | undefined;
+}
+
 class PatternSafetyImpl implements PatternSafety {
   /** The answers of the last patterns; a pattern is checked once per process. */
   private readonly _answers = new Map<string, string | undefined>();
@@ -418,68 +568,160 @@ class PatternSafetyImpl implements PatternSafety {
     } catch {
       return undefined;
     }
+    if (source.length > MAX_SOURCE) {
+      return TOO_LARGE;
+    }
     const reader = new PatternReader(source, flags);
     const tree = reader.read();
-    return reader.problem ?? this._walk(tree);
+    const budget = { steps: MAX_STEPS };
+    const cost = { steps: MAX_COST_STEPS };
+    return (
+      reader.problem ??
+      this._ambiguityOf(tree, { budget, cost, isInLoop: false, isFree: true }) ??
+      this._costProblemOf(tree, cost)
+    );
   }
 
-  /** Checks every repeat of the tree; the first problem found. */
-  private _walk(node: PatternNode): string | undefined {
-    switch (node.kind) {
-      case 'seq':
-        return this._firstProblemOf(node.items);
-      case 'alt':
-        return this._firstProblemOf(node.options);
-      case 'empty':
-        return node.inner === undefined ? undefined : this._walk(node.inner);
-      case 'rep':
-        return (
-          this._walk(node.body) ?? (this._isLoop(node) ? this._loopProblemOf(node.body) : undefined)
-        );
-      case 'set':
+  /** What the repeats of the whole expression cost together. */
+  private _costProblemOf(tree: PatternNode, cost: SearchBudget): string | undefined {
+    switch (patternCost.weigh({ parts: [tree], made: 1, isFree: true, isBrief: true }, cost)) {
+      case 'fast':
         return undefined;
+      case 'unknown':
+        return TOO_LARGE;
+      case 'slow':
+        return 'its repeats side by side read one text in millions of ways (as in (a?){10}(a?){10}a{10})';
     }
   }
 
-  private _firstProblemOf(nodes: readonly PatternNode[]): string | undefined {
-    for (const node of nodes) {
-      const problem = this._walk(node);
-      if (problem !== undefined) {
-        return problem;
+  /**
+   * Looks for a repeat that reads a text in two ways though its shape shows none. An endless one is
+   * refused then; one with a count is weighed on the texts it reads in the most ways. An endless
+   * repeat inside another is part of that one's check (`isInLoop`).
+   */
+  private _ambiguityOf(node: PatternNode, place: Place): string | undefined {
+    switch (node.kind) {
+      case 'seq': {
+        let { isFree } = place;
+        for (const [index, item] of node.items.entries()) {
+          const after = { items: node.items, from: index + 1, after: place.after };
+          const problem = this._ambiguityOf(item, { ...place, isFree, after });
+          if (problem !== undefined) {
+            return problem;
+          }
+          isFree &&= this._isNullable(item);
+        }
+        return undefined;
+      }
+      case 'alt':
+        for (const option of node.options) {
+          const problem = this._ambiguityOf(option, place);
+          if (problem !== undefined) {
+            return problem;
+          }
+        }
+        return undefined;
+      case 'empty':
+        return node.inner === undefined
+          ? undefined
+          : this._ambiguityOf(node.inner, { ...place, isInLoop: false, after: undefined });
+      case 'set':
+      case 'edge':
+        return undefined;
+      case 'rep':
+        return this._repeatProblemOf(node, place);
+    }
+  }
+
+  private _repeatProblemOf(
+    node: PatternNode & { readonly kind: 'rep' },
+    place: Place,
+  ): string | undefined {
+    const { body, min, max } = node;
+    const isEndless = max === Infinity;
+    // One set (`\w{64}`, `[a-z]*`) reads every text in one way.
+    if (body.kind === 'set' || max <= 1 || (isEndless && place.isInLoop)) {
+      return this._ambiguityOf(body, place);
+    }
+    const { kind, text } = patternAmbiguity.ofLoop(body, place.budget);
+    if (isEndless && kind === 'ambiguous') {
+      return (
+        this._loopProblemOf(body, place.budget) ??
+        'a repeat of it reads one text in two ways (as in (.*,)*, where the dot takes the comma too), so a longer text splits into the iterations in exponentially many ways'
+      );
+    }
+    if (kind === 'unknown' && max > LOOP_COUNT) {
+      return TOO_LARGE;
+    }
+    // An engine drops an optional turn that read nothing, but not one of the least count.
+    if (kind !== 'clear' || (min > 1 && this._isNullable(body))) {
+      const parts: PatternNode[] = [node];
+      for (let { after } = place; after !== undefined; after = after.after) {
+        for (let index = after.from; index < after.items.length; index++) {
+          const item = after.items[index];
+          if (item !== undefined) {
+            parts.push(item);
+          }
+        }
+      }
+      place.cost.steps -= parts.length;
+      const question = { parts, made: 1, isFree: place.isFree };
+      const cost = patternCost.weigh(
+        text === undefined ? question : { ...question, text },
+        place.cost,
+      );
+      if (cost !== 'fast') {
+        return cost === 'unknown'
+          ? TOO_LARGE
+          : 'a repeat of it by a count reads one text in millions of ways (as in (\\d+,?){10} or (a{0,10}){10})';
       }
     }
-    return undefined;
+    return this._ambiguityOf(body, { ...place, isInLoop: isEndless || place.isInLoop });
   }
 
-  private _isLoop(node: PatternNode & { kind: 'rep' }): boolean {
-    return node.max === Infinity || node.max - node.min > LOOP_COUNT;
-  }
-
-  private _loopProblemOf(body: PatternNode): string | undefined {
+  /** What the shape of an ambiguous repeat shows of it, where it shows anything. */
+  private _loopProblemOf(body: PatternNode, budget: SearchBudget): string | undefined {
     if (this._isNullable(body)) {
       return 'a repeat of it can match nothing, so a text splits into its iterations in many ways';
     }
     const first = this._firstOf(body);
     for (const tail of this._tailsOf(body)) {
-      if (this._overlaps(this._firstOf(tail.body), first)) {
+      const start = this._firstOf(tail.body);
+      budget.steps -= start.length * first.length + 1;
+      if (budget.steps < 0) {
+        return TOO_LARGE;
+      }
+      if (overlaps(start, first)) {
         return 'a repeat of it ends in a repeat of the same characters (nested repeats, as in (a+)+), so a text splits into the iterations in exponentially many ways';
       }
     }
-    const options = this._optionsOf(body);
-    for (let index = 0; index < options.length; index++) {
-      for (let other = index + 1; other < options.length; other++) {
-        const one = options[index];
-        const two = options[other];
-        if (
-          one !== undefined &&
-          two !== undefined &&
-          this._overlaps(this._firstOf(one), this._firstOf(two))
-        ) {
-          return 'a repeat of it has alternatives that start with the same character (as in (a|ab)*), so a text splits into them in exponentially many ways';
-        }
+    return this._areApart(this._optionsOf(body).map((option) => this._firstOf(option)))
+      ? undefined
+      : 'a repeat of it has alternatives that start with the same character (as in (a|ab)*), so a text splits into them in exponentially many ways';
+  }
+
+  /** Whether no two of the sets have a character in common, told in one pass over their ranges. */
+  private _areApart(sets: readonly Ranges[]): boolean {
+    const ranges = sets
+      .flatMap((set, of) => set.map(([low, high]) => ({ of, low, high })))
+      .sort((a, b) => a.low - b.low);
+    // The two farthest ends so far, of two different sets.
+    let far = { of: -1, high: -1 };
+    let next = -1;
+    for (const { of, low, high } of ranges) {
+      if (low <= (of === far.of ? next : far.high)) {
+        return false;
+      }
+      if (of === far.of) {
+        far = { of, high: Math.max(far.high, high) };
+      } else if (high > far.high) {
+        next = far.high;
+        far = { of, high };
+      } else {
+        next = Math.max(next, high);
       }
     }
-    return undefined;
+    return true;
   }
 
   /** The alternatives a repeated part starts with: its own, or those of its first item. */
@@ -497,7 +739,9 @@ class PatternSafetyImpl implements PatternSafety {
   private _tailsOf(node: PatternNode): (PatternNode & { kind: 'rep' })[] {
     switch (node.kind) {
       case 'rep':
-        return this._isLoop(node) ? [node, ...this._tailsOf(node.body)] : this._tailsOf(node.body);
+        return node.max === Infinity || node.max - node.min > LOOP_COUNT
+          ? [node, ...this._tailsOf(node.body)]
+          : this._tailsOf(node.body);
       case 'alt':
         return node.options.flatMap((i) => this._tailsOf(i));
       case 'seq': {
@@ -516,6 +760,7 @@ class PatternSafetyImpl implements PatternSafety {
       }
       case 'set':
       case 'empty':
+      case 'edge':
         return [];
     }
   }
@@ -523,6 +768,7 @@ class PatternSafetyImpl implements PatternSafety {
   private _isNullable(node: PatternNode): boolean {
     switch (node.kind) {
       case 'set':
+      case 'edge':
         return false;
       case 'empty':
         return true;
@@ -541,6 +787,7 @@ class PatternSafetyImpl implements PatternSafety {
       case 'set':
         return node.ranges;
       case 'empty':
+      case 'edge':
         return [];
       case 'rep':
         return this._firstOf(node.body);
@@ -557,10 +804,6 @@ class PatternSafetyImpl implements PatternSafety {
         return first;
       }
     }
-  }
-
-  private _overlaps(one: Ranges, two: Ranges): boolean {
-    return one.some(([low, high]) => two.some(([from, to]) => low <= to && from <= high));
   }
 }
 

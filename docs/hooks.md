@@ -429,7 +429,7 @@ Local events live only in memory: what must not be lost stays on the broker.
   asks the hub once over a request channel (`POST /leyyo/hooks/{channel}/request`, or
   `leyyo.{channel}.reply` on a broker) for the whole state with its version; what came down in
   between is kept or skipped by its version. When the hub cannot be reached the pod starts with
-  its own defaults and asks again later.
+  its own defaults and asks again later, with growing waits (built 2026-12-25).
 - Only the logger has a setting for it: `LOG_SHOULD_FETCH_ON_START` (on by default), so a pod set
   to `debug` stays there after a restart. The config needs none: it will come from the config
   server. A service never sends its own texts at start; the leyyo command of leyyo/i18n-mono's

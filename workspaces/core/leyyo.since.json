@@ -346,6 +346,7 @@
   "leyyo.core.SchemaConfig": "2.0.0",
   "leyyo.core.SchemaConfig.onStart": "2.0.0",
   "leyyo.core.ServiceUnavailableError": "2.0.0",
+  "leyyo.core.StartAbortedError": "2.0.0",
   "leyyo.core.StartCheckError": "2.0.0",
   "leyyo.core.StreamStoppedError": "2.0.0",
   "leyyo.core.TooEarlyError": "2.0.0",

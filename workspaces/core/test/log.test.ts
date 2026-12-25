@@ -1405,4 +1405,50 @@ describe('fields given as a DTO', () => {
     developerWarnings.emit(new DeveloperWarning('test.log.bike', 'bike', bikeOf()));
     testMatch.like(lines[0]?.error?.params, BIKE_MASKED);
   });
+
+  test('[common-t2172] a buffer is logged as its size, never walked', () => {
+    const lines = logger.$testCapture();
+    const started = performance.now();
+    logger.info('upload', {
+      file: Buffer.alloc(30_000_000),
+      part: new Uint16Array(4),
+      raw: new ArrayBuffer(16),
+    });
+    assert.ok(performance.now() - started < 500);
+    testMatch.same(lines[0]?.fields, {
+      file: '[Bytes: 30000000]',
+      part: '[Bytes: 8]',
+      raw: '[Bytes: 16]',
+    });
+  });
+
+  test('[common-t2173] promise.catch(log.error) keeps the line in both formats, its params masked', async () => {
+    for (const format of ['json', 'text']) {
+      const written: string[] = [];
+      config.$testReset();
+      config.load({ sources: [testTool.source({ LOG_FORMAT: format }, 'env')] });
+      ArrayWriterProvider.create(written).attach();
+      const { error } = logger.named('test.log.Catch');
+      await Promise.reject(new BaseError('rejected', { password: 'hunter2' })).catch(error);
+      error('with text', new Error('plain'));
+      assert.equal(written.length, 2, format);
+      assert.ok(written[0]?.includes('rejected') === true, String(written[0]));
+      assert.ok(!written[0].includes('hunter2'), written[0]);
+      logger.$testReset();
+    }
+  });
+
+  test('[common-t2174] a DTO inside an instance of another class is masked too', () => {
+    class Envelope {
+      constructor(
+        readonly bike: unknown,
+        readonly more: unknown[],
+      ) {}
+    }
+    const lines = logger.$testCapture();
+    logger.info('wrapped', { envelope: new Envelope(bikeOf(), [bikeOf()]) });
+    logger.info('plain', { bike: bikeOf() });
+    const masked = (lines[1]?.fields as { bike: unknown }).bike;
+    testMatch.same(lines[0]?.fields, { envelope: { bike: masked, more: [masked] } });
+  });
 });

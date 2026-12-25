@@ -227,7 +227,13 @@ export interface WalkOptions {
 
 const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
 
-/** Formats a path, e.g. `$.user.tags[2]`, `$["a b"]`, `$.map(k:0)`. */
+/** How much of a key a path shows: a key of a caller's record may be as long as its body. */
+const MAX_KEY_LENGTH = 64;
+
+/**
+ * Formats a path, e.g. `$.user.tags[2]`, `$["a b"]`, `$.map(k:0)`. A key longer than 64 characters
+ * is cut, with its length: `$["aaa…(1000)"]`.
+ */
 export function formatPath(segments: readonly PathSegment[]): string {
   let path = '$';
   for (const segment of segments) {
@@ -235,6 +241,9 @@ export function formatPath(segments: readonly PathSegment[]): string {
       path += `[${String(segment)}]`;
     } else if (typeof segment === 'object') {
       path += `(k:${String(segment.key)})`;
+    } else if (segment.length > MAX_KEY_LENGTH) {
+      const start = segment.slice(0, MAX_KEY_LENGTH);
+      path += `[${JSON.stringify(`${start}…(${String(segment.length)})`)}]`;
     } else if (IDENTIFIER.test(segment)) {
       path += `.${segment}`;
     } else {

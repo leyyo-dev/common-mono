@@ -5,6 +5,7 @@ import {
   config,
   closing,
   Injectable,
+  lifecycleExtensions,
   LifecycleTimeoutError,
   OnBootstrap,
   ConnectionDirectionItems,
@@ -46,6 +47,31 @@ describe('connections', () => {
     const state = { isDown: true, opens: 0 };
     await assert.rejects(connections.open(spec('main', state)), TestUnavailableError);
     assert.equal(connections.find('test-area', 'main')?.isRequired, true);
+  });
+
+  test('[common-t2167] a live connection registered or opened again keeps its state and its open under way', async () => {
+    let opens = 0;
+    let release = (): void => undefined;
+    const slow = {
+      ...spec('again', { isDown: false, opens: 0 }),
+      open: () => {
+        opens += 1;
+        return new Promise<void>((resolve) => {
+          release = resolve;
+        });
+      },
+    };
+    const first = connections.open(slow);
+    const second = connections.open(slow);
+    await new Promise((resolve) => setTimeout(resolve, 1));
+    assert.equal(opens, 1);
+    release();
+    await Promise.all([first, second]);
+    const connection = await first;
+    connection.report(new TestUnavailableError());
+    assert.equal(connection.isUp, false);
+    connections.register(slow);
+    assert.equal(connection.isUp, false);
   });
 
   test('[common-t1941] startAll waits for every start before the first error comes out (llm-12)', async () => {
@@ -768,6 +794,137 @@ describe('connections opened on first use', () => {
     connection.report(new TestUnavailableError());
     await vi.advanceTimersByTimeAsync(60_000);
     assert.equal(state.opens, 2);
+  });
+
+  test('[common-t2146] an open that never settles is left after five deadlines, so the connection comes back', async () => {
+    vi.useFakeTimers();
+    logger.$testCapture();
+    config.load({
+      sources: [
+        testTool.source(
+          { CONNECTIONS_OPEN_TIMEOUT_MS: '50', CONNECTIONS_PROBE_TIMEOUT_MS: '100' },
+          'env',
+        ),
+      ],
+    });
+    let opens = 0;
+    const connection = await connections.start({
+      ...lazySpec('main', { isDown: false, opens: 0 }),
+      open: () => {
+        opens += 1;
+        return opens === 1 ? new Promise<void>(() => undefined) : Promise.resolve();
+      },
+    });
+    const first = assert.rejects(connection.ensureOpen(), TestUnavailableError);
+    await vi.advanceTimersByTimeAsync(50);
+    await first;
+    await vi.advanceTimersByTimeAsync(400);
+    assert.equal(opens, 1);
+    // No call needed: the background tries go on.
+    await vi.advanceTimersByTimeAsync(5000);
+    assert.equal(opens, 2);
+    assert.equal(connection.isUp, true);
+    await connection.ensureOpen();
+    assert.equal(opens, 2);
+  });
+
+  test('[common-t2147] a required first use that fails is marked down, logged once and tried in the background', async () => {
+    vi.useFakeTimers();
+    const lines = logger.$testCapture();
+    const state = { isDown: true, opens: 0 };
+    const connection = await connections.start(lazySpec('main', state));
+    await assert.rejects(connection.ensureOpen(), TestUnavailableError);
+    await assert.rejects(connection.ensureOpen(), TestUnavailableError);
+    assert.equal(connection.isUp, false);
+    assert.equal(lines.filter((l) => l.message === 'connection down').length, 1);
+    state.isDown = false;
+    await vi.advanceTimersByTimeAsync(5000);
+    assert.equal(connection.isUp, true);
+    assert.equal(state.opens, 3);
+  });
+
+  test('[common-t2148] a call during a background open shares it: a driver never makes a second client', async () => {
+    vi.useFakeTimers();
+    logger.$testCapture();
+    const second = Promise.withResolvers<undefined>();
+    let opens = 0;
+    const connection = await connections.start({
+      ...lazySpec('main', { isDown: false, opens: 0 }),
+      open: () => {
+        opens += 1;
+        return opens === 1 ? Promise.reject(new TestUnavailableError()) : second.promise;
+      },
+    });
+    await assert.rejects(connection.ensureOpen(), TestUnavailableError);
+    await vi.advanceTimersByTimeAsync(1000);
+    assert.equal(opens, 2);
+    const call = connection.ensureOpen();
+    await vi.advanceTimersByTimeAsync(0);
+    assert.equal(opens, 2);
+    second.resolve(undefined);
+    await call;
+    assert.equal(connection.isUp, true);
+  });
+
+  test('[common-t2149] an open past its deadline fails with the error of its area, and the reason of the driver is logged', async () => {
+    vi.useFakeTimers();
+    const lines = logger.$testCapture();
+    config.load({ sources: [testTool.source({ CONNECTIONS_OPEN_TIMEOUT_MS: '50' }, 'env')] });
+    const result = Promise.withResolvers<undefined>();
+    const connection = await connections.start({
+      ...lazySpec('main', { isDown: false, opens: 0 }),
+      open: () => result.promise,
+    });
+    const failed = testTool.rejectionOf(connection.ensureOpen());
+    await vi.advanceTimersByTimeAsync(50);
+    const error = await failed;
+    assert.ok(error instanceof TestUnavailableError);
+    const [cause] = error.$causes;
+    assert.ok(cause instanceof ServiceUnavailableError);
+    testMatch.like(cause.params, { op: 'open-timeout', timeoutMs: 50, connection: 'main' });
+    const reason = new TestUnavailableError({ reason: 'dns' });
+    result.reject(reason);
+    await vi.advanceTimersByTimeAsync(0);
+    const late = lines.find((l) => l.message === 'an open past its deadline failed');
+    testMatch.like(late?.fields, { connection: 'main', timeoutMs: 50 });
+  });
+
+  test('[common-t2150] the first open at start may take longer than the hook that starts it', async () => {
+    @Injectable()
+    class SlowHost {
+      @OnBootstrap()
+      async connect(): Promise<void> {
+        await connections.start({
+          ...spec('slow', { isDown: false, opens: 0 }),
+          open: () => new Promise<void>((resolve) => setTimeout(resolve, 300)),
+          isEager: true,
+        });
+      }
+    }
+    const run = testTool.lifecycle([SlowHost], { hookTimeoutMs: 100 });
+    await run.start();
+    assert.equal(connections.find('test-area', 'slow')?.isUp, true);
+    await run.stop();
+  });
+
+  test('[common-t2151] an optional connection that hangs in the bootstrap of an extension does not stop the start', async () => {
+    logger.$testCapture();
+    config.load({ sources: [testTool.source({ CONNECTIONS_PROBE_TIMEOUT_MS: '100' }, 'env')] });
+    connections.markOptional('test-area', 'settings');
+    lifecycleExtensions.add({
+      name: 'test.Settings',
+      attach: () => () => undefined,
+      bootstrap: async () => {
+        await connections.open({
+          ...spec('settings', { isDown: false, opens: 0 }),
+          open: () => new Promise<void>(() => undefined),
+        });
+      },
+    });
+    const run = testTool.lifecycle([], { hookTimeoutMs: 100 });
+    await run.start();
+    assert.equal(connections.find('test-area', 'settings')?.isUp, false);
+    await run.stop();
   });
 
   test('[common-t1483] readiness counts an idle optional connection healthy without asking its server', async () => {

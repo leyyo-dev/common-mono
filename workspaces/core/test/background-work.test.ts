@@ -337,4 +337,20 @@ describe('pending deferred work', () => {
     assert.equal(own.length, 1);
     await backgroundWork.settle();
   });
+
+  test('[common-t2159] a wait above the longest timer of Node.js does not run at once', async () => {
+    let runs = 0;
+    const run = (): void => {
+      runs += 1;
+    };
+    const stops = [
+      backgroundWork.every('test.Long.every', 2 ** 31, run),
+      backgroundWork.retryLater('test.Long.retry', 2 ** 31, run),
+    ];
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    for (const stop of stops) {
+      stop();
+    }
+    assert.equal(runs, 0);
+  });
 });

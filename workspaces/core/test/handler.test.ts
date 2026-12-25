@@ -1,10 +1,13 @@
 import { afterEach, describe, onTestFinished, test, vi } from 'vitest';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { Readable } from 'node:stream';
 import { join } from 'node:path';
 import { strict as assert } from 'node:assert';
 import type { List } from '@leyyo/core';
 import {
+  Exclude,
+  transform,
   callSignal,
   ErrorDef,
   ServiceUnavailableError,
@@ -60,6 +63,7 @@ import {
   Injectable,
   type CallScoped,
   fieldGuard,
+  Fqn,
   inputWriteMarks,
   FIELD_ISSUES,
   FieldIssueList,
@@ -1147,6 +1151,39 @@ describe('streams', () => {
     assert.equal(new StreamStoppedError().params['$status'], undefined);
   });
 
+  test('[common-t2179] a reader that leaves before its first read closes the source', async () => {
+    const file = Readable.from(['a', 'b']);
+    const web = { isCanceled: false };
+    const body = new ReadableStream({
+      cancel: () => {
+        web.isCanceled = true;
+      },
+    });
+    @Controller()
+    class Files {
+      @Post('/node')
+      @RawOutput()
+      node(): AsyncIterable<unknown> {
+        return file;
+      }
+      @Post('/web')
+      @RawOutput()
+      web(): AsyncIterable<unknown> {
+        return body;
+      }
+    }
+    for (const member of ['node', 'web']) {
+      const result = await compileHandler(Files, member, {
+        container: new Container({ classes: [Files] }),
+        pipeline: new PipelineSettings(),
+      }).invoke(undefined);
+      assert.ok(result.ok && result.stream !== undefined);
+      await result.stream[Symbol.asyncIterator]().return?.();
+    }
+    assert.equal(file.destroyed, true);
+    assert.equal(web.isCanceled, true);
+  });
+
   test('[common-t650] a reader that stops early is logged at debug, never as a failure of the service', async () => {
     const records = logger.$testCapture();
     config.load({
@@ -1843,6 +1880,241 @@ describe('@NoInput (common-145)', () => {
     assert.equal(seen, undefined);
   });
 
+  test('[common-t2218] a field that never leaves stays out of an answer of type object too, whatever holds the DTO', async () => {
+    class Account {
+      @Field('leyyo.core.PlainText')
+      name!: string;
+      @Field('leyyo.core.PlainText')
+      @Exclude()
+      hash!: string;
+    }
+    /** A wrapper that is no DTO. */
+    class Holder {
+      constructor(readonly held: unknown) {}
+    }
+    /** Writes itself; what it holds beside is its own business. */
+    class Price {
+      readonly parts = [7, 50];
+      toJSON(): string {
+        return this.parts.join('.');
+      }
+    }
+    const account = Object.assign(new Account(), { name: 'Ann', hash: 'h' });
+    const price = new Price();
+    const answers: Record<string, unknown> = {
+      alone: account,
+      nested: { account, list: [account], price },
+      held: new Holder([account]),
+      plain: { price, at: new Date(0) },
+    };
+    @Controller()
+    class AccountController {
+      @Post('/account')
+      @NoInput()
+      @Output('object')
+      account(_input: undefined, ctx: HandlerContext): object {
+        return answers[String(ctx.raw)] as object;
+      }
+
+      @Post('/any')
+      @NoInput()
+      @Output('unknown')
+      any(_input: undefined, ctx: HandlerContext): unknown {
+        return answers[String(ctx.raw)];
+      }
+    }
+    const bodyOf = async (member: string, name: string): Promise<unknown> => {
+      const answer = await plan(member, AccountController).invoke(name);
+      assert.ok(answer.ok);
+      return JSON.parse(JSON.stringify(answer.body)) as unknown;
+    };
+    testMatch.same(await bodyOf('account', 'alone'), { name: 'Ann' });
+    testMatch.same(await bodyOf('account', 'nested'), {
+      account: { name: 'Ann' },
+      list: [{ name: 'Ann' }],
+      price: '7.50',
+    });
+    testMatch.same(await bodyOf('account', 'held'), { held: [{ name: 'Ann' }] });
+    testMatch.same(await bodyOf('account', 'plain'), {
+      price: '7.50',
+      at: '1970-01-01T00:00:00.000Z',
+    });
+    testMatch.same(await bodyOf('any', 'alone'), { name: 'Ann' });
+    testMatch.same(await bodyOf('any', 'held'), { held: [{ name: 'Ann' }] });
+    // A stream is handed on, never copied.
+    const stream = Readable.from(['a']);
+    answers['stream'] = { stream };
+    const streamed = await plan('account', AccountController).invoke('stream');
+    assert.ok(streamed.ok);
+    assert.equal((streamed.body as { stream: unknown }).stream, stream);
+    // The handler's own objects keep what they had.
+    assert.equal(account.hash, 'h');
+  });
+
+  test('[common-t2219] a value that writes itself keeps its answer, and hides nothing where its own fields are sent', async () => {
+    class Account {
+      @Field('leyyo.core.PlainText')
+      name!: string;
+      @Field('leyyo.core.PlainText')
+      @Exclude()
+      hash!: string;
+    }
+    /** Its `toJSON` is asked by `JSON.stringify` only; `serialize` sends its own fields. */
+    class Row {
+      constructor(readonly account: Account) {}
+      toJSON(): string {
+        return 'row';
+      }
+    }
+    /** Works only as the instance the handler made. */
+    class Money {
+      readonly #cents: number;
+      readonly currency = 'EUR';
+      constructor(cents: number) {
+        this.#cents = cents;
+      }
+      text(): string {
+        return `${String(this.#cents)} ${this.currency}`;
+      }
+    }
+    const account = Object.assign(new Account(), { name: 'Ann', hash: 'h' });
+    const tags = Object.assign(new Set(['a']), { toJSON: () => ['a!'] });
+    const prices = Object.assign(new Map([['a', 1]]), { toJSON: () => ({ a: 1 }) });
+    const rows = Object.assign([account], { toJSON: () => ['rows'] });
+    @Controller()
+    class WrittenController {
+      @Post('/object')
+      @NoInput()
+      @Output('object')
+      object(): object {
+        return { tags, prices, rows, row: new Row(account) };
+      }
+
+      @Post('/any')
+      @NoInput()
+      @Output('unknown')
+      any(): unknown {
+        return { row: new Row(account) };
+      }
+    }
+    const bodyOf = async (member: string): Promise<unknown> => {
+      const answer = await plan(member, WrittenController).invoke(undefined);
+      assert.ok(answer.ok);
+      return JSON.parse(JSON.stringify(answer.body)) as unknown;
+    };
+    testMatch.same(await bodyOf('object'), {
+      tags: ['a!'],
+      prices: { a: 1 },
+      rows: ['rows'],
+      row: 'row',
+    });
+    testMatch.same(await bodyOf('any'), { row: { account: { name: 'Ann' } } });
+    // A response copy hands an instance on as it is unless something in it may not leave.
+    const sent = transform({ price: new Money(750) }, 'response') as { price: Money };
+    assert.equal(sent.price.text(), '750 EUR');
+  });
+
+  test('[common-t2220] what a toJSON answers loses the fields that never leave, and is asked of the object itself', async () => {
+    class Account {
+      @Field('leyyo.core.PlainText')
+      name!: string;
+      @Field('leyyo.core.PlainText')
+      @Exclude()
+      hash!: string;
+    }
+    /** Its `toJSON` needs the excluded field and the instance. */
+    class Login {
+      readonly #tries = 7;
+      @Field('leyyo.core.PlainText')
+      name = 'Ann';
+      @Field('leyyo.core.PlainText')
+      @Exclude()
+      hash = 'h';
+      toJSON(): object {
+        return Object.assign({}, this, {
+          hasPassword: this.hash === 'h',
+          tries: this.#tries,
+        });
+      }
+    }
+    /** A document of an ORM: it answers what it holds. */
+    class Doc {
+      readonly #held: unknown;
+      constructor(held: unknown) {
+        this.#held = held;
+      }
+      toJSON(): unknown {
+        return this.#held;
+      }
+    }
+    class Amount {
+      readonly #cents = 750;
+      constructor(readonly by: unknown) {}
+      toJSON(): string {
+        return `${String(this.#cents)} EUR`;
+      }
+    }
+    class Child {
+      constructor(readonly parent: object) {}
+      toJSON(): string {
+        return 'child';
+      }
+    }
+    const account = Object.assign(new Account(), { name: 'Ann', hash: 'h' });
+    const safe = { name: 'Ann' };
+    const parent: Record<string, unknown> = {};
+    parent['child'] = new Child(parent);
+    const itself = Object.assign({ account }, { toJSON: (): unknown => itself });
+    const looped: Record<string, unknown> = { account };
+    looped['self'] = looped;
+    const answers: Record<string, unknown> = {
+      doc: new Doc([account, new Doc({ account })]),
+      plain: { toJSON: () => ({ account }) },
+      list: { list: Object.assign([1], { toJSON: () => [account] }) },
+      itself,
+      login: { login: new Login() },
+      tree: {
+        parent,
+        amount: new Amount(account),
+        map: Object.assign(new Map(), { toJSON: () => ({ a: 1 }) }),
+        account,
+      },
+      looped,
+    };
+    @Controller()
+    class AnswerController {
+      @Post('/answer')
+      @NoInput()
+      @Output('object')
+      answer(_input: undefined, ctx: HandlerContext): object {
+        return answers[String(ctx.raw)] as object;
+      }
+    }
+    const bodyOf = async (name: string): Promise<unknown> => {
+      const answer = await plan('answer', AnswerController).invoke(name);
+      assert.ok(answer.ok);
+      return JSON.parse(JSON.stringify(answer.body)) as unknown;
+    };
+    testMatch.same(await bodyOf('doc'), [safe, { account: safe }]);
+    testMatch.same(await bodyOf('plain'), { account: safe });
+    testMatch.same(await bodyOf('list'), { list: [safe] });
+    testMatch.same(await bodyOf('itself'), { account: safe });
+    testMatch.same(await bodyOf('login'), {
+      login: { name: 'Ann', hasPassword: true, tries: 7 },
+    });
+    testMatch.same(await bodyOf('tree'), {
+      parent: { child: 'child' },
+      amount: '750 EUR',
+      map: { a: 1 },
+      account: safe,
+    });
+    // A real circle has no JSON: the call fails, nothing of it leaves.
+    testMatch.like(await plan('answer', AnswerController).invoke('looped'), {
+      ok: false,
+      status: 500,
+    });
+  });
+
   test('[common-t667] a @NoInput handler without an output type may run; a value it returns fails the call', async () => {
     @Controller()
     class PingController {
@@ -2537,6 +2809,9 @@ class RoleDto {
   role?: string | null;
 }
 
+@Fqn('test.handler.BulkRole')
+class BulkRole extends RoleDto {}
+
 @Controller()
 class AccountController {
   @Post('/accounts')
@@ -2584,6 +2859,54 @@ describe('the write rules of a handler input', () => {
       'RoleDto create {"name":"Ada","role":"admin"}',
       'RoleDto change {"name":"Ada","role":"admin"}',
     ]);
+  });
+
+  test('[common-t2153] every item of an input that is a list, a set or a record is checked too', async () => {
+    fieldGuard.use({
+      viewerOf: () => () => true,
+      mayHide: () => false,
+      authorizeInput: (cls, input) => {
+        asked.push(cls.name);
+        if ((input as RoleDto).role === 'admin') {
+          throw new ForbiddenError();
+        }
+      },
+    });
+    @Controller()
+    class BulkController {
+      @Post('/list')
+      @Input('test.handler.BulkRole[]')
+      @Output('unknown')
+      list(input: unknown): unknown {
+        return input;
+      }
+      @Post('/record')
+      @Input('Record<string, test.handler.BulkRole>')
+      @Output('unknown')
+      record(input: unknown): unknown {
+        return input;
+      }
+    }
+    const invoke = async (member: 'list' | 'record', input: object): Promise<unknown> => {
+      const bulk = compileHandler(BulkController, member, {
+        container: new Container({ classes: [BulkController] }),
+        pipeline: new PipelineSettings(),
+      });
+      inputWriteMarks.mark(input, 'create');
+      return asl.run('http', () => bulk.invoke(input));
+    };
+    const ada = { name: 'Ada' };
+    const eve = { name: 'Eve', role: 'admin' };
+    testMatch.like(await invoke('list', [ada, ada]), { ok: true });
+    testMatch.same(asked, [BulkRole.name, BulkRole.name]);
+    testMatch.like(await invoke('list', [ada, eve]), { ok: false, status: 403 });
+    testMatch.like(await invoke('record', { ada }), { ok: true });
+    testMatch.like(await invoke('record', { ada, eve }), { ok: false, status: 403 });
+    // A key a client names `constructor` does not hide the items.
+    const named = JSON.parse(
+      '{"eve":{"name":"Eve","role":"admin"},"constructor":{"name":"x"}}',
+    ) as object;
+    testMatch.like(await invoke('record', named), { ok: false, status: 403 });
   });
 
   test('[common-t1742] an input not marked is not checked there', async () => {

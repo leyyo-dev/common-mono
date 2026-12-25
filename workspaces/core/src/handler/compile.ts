@@ -1,4 +1,5 @@
 import { callHandler } from '../asl/call.ctx.ts';
+import type { InputWrite } from '../auth/input-write.ts';
 import { developerWarnings } from '../log/developer-warnings.ts';
 import { contractNames } from '../types/contract-names.ts';
 import { FIELD_ISSUES, FieldIssueList } from '../pipeline/field-issues.ts';
@@ -9,7 +10,7 @@ import { kindTool } from '../errors/kind.ts';
 import { CALL_INSTANCES, CallInstances } from '../di/call-instances.ts';
 import { container as globalContainer, keyLabel, type Container } from '../di/container.ts';
 import { inputWriteMarks, jsonInput, parseInput } from '../pipeline/input.ts';
-import { isDto } from '../pipeline/rules.ts';
+import { isDto, shapeOfValue } from '../pipeline/rules.ts';
 import { typeRecords } from '../pipeline/type-records.ts';
 import { NO_PLAN, outputPlan } from '../pipeline/output-plan.ts';
 import { transformShared, type ViewOptions } from '../pipeline/output.ts';
@@ -396,11 +397,8 @@ export function compileHandler(
       // The write rules of the input's fields, before a hand-written handler can write them
       // (common-1726); the store that writes the record checks the precise change again.
       const write = inputWriteMarks.of(value);
-      if (write !== undefined && typeof input === 'object' && input !== null) {
-        const cls = input.constructor as AnyClass;
-        if (isDto(cls)) {
-          fieldGuard.authorizeInput(cls, input, write);
-        }
+      if (write !== undefined && fieldGuard.hasHook) {
+        authorizeInput(input, write);
       }
       return input;
     },
@@ -698,8 +696,10 @@ async function invokeCall(
   // a transport that opened the context itself (a message, an operation) and joins it here
   // gets them per call; the resolvers of one GraphQL operation share the operation's.
   const isScoped = scope?.isActive === true;
+  // Those of a call that ended do not count: a WebSocket connection keeps the scope of its connect
+  // handler, and every message of it would find them.
   const calls =
-    isScoped && (!isJoining || scope.find(CALL_INSTANCES) === undefined)
+    isScoped && (!isJoining || scope.find(CALL_INSTANCES)?.isReleased !== false)
       ? new CallInstances()
       : undefined;
   if (isScoped) {
@@ -1480,6 +1480,32 @@ function unexpectedOutput(where: string): DeveloperError {
 }
 
 /**
+ * Checks the write rules of every DTO an input holds: the DTO itself (a class or a shape), or the
+ * items of an array, a set, a map or a record. The guard goes into the fields of a DTO itself.
+ */
+function authorizeInput(input: unknown, write: InputWrite): void {
+  if (typeof input !== 'object' || input === null) {
+    return;
+  }
+  if (Array.isArray(input) || input instanceof Set || input instanceof Map) {
+    for (const item of input.values()) {
+      authorizeInput(item, write);
+    }
+    return;
+  }
+  // The class comes from the prototype: a record may have a key of its own named `constructor`.
+  const proto = Object.getPrototypeOf(input) as { readonly constructor?: AnyClass } | null;
+  const cls = shapeOfValue(input) ?? proto?.constructor;
+  if (cls !== undefined && isDto(cls)) {
+    fieldGuard.authorizeInput(cls, input, write);
+  } else if (cls === undefined || cls === Object) {
+    for (const item of Object.values(input)) {
+      authorizeInput(item, write);
+    }
+  }
+}
+
+/**
  * Where the output type of a handler came from, in the words of its errors: its `@Output`, or
  * the return type of its signature (types.json, from leyyo gen) when it has no `@Output`.
  */
@@ -1547,16 +1573,53 @@ function isAsyncIterable(value: unknown): value is AsyncIterable<unknown> {
 }
 
 /**
- * The items of a stream, each one mapped when it is read.
- * @yields {unknown} Each item of `source` after `map`.
+ * The items of a stream, each one mapped when it is read. A reader that leaves before its first
+ * read closes the source too: a generator that never began runs none of its clean-up, and an
+ * opened file would stay open.
  */
-async function* mapItems(
+function mapItems(
+  source: AsyncIterable<unknown>,
+  map: (item: unknown) => unknown,
+): AsyncIterable<unknown> {
+  return {
+    [Symbol.asyncIterator](): AsyncIterator<unknown> {
+      const items = readItems(source, map);
+      let isBegun = false;
+      return {
+        next: () => {
+          isBegun = true;
+          return items.next();
+        },
+        return: async () => {
+          if (!isBegun) {
+            isBegun = true;
+            await closeUnread(source);
+          }
+          return items.return(undefined);
+        },
+      };
+    },
+  };
+}
+
+/** @yields {unknown} Each item of `source` after `map`. */
+async function* readItems(
   source: AsyncIterable<unknown>,
   map: (item: unknown) => unknown,
 ): AsyncGenerator {
   for await (const item of source) {
     yield map(item);
   }
+}
+
+/** Closes a source nobody read: a Node stream is destroyed, any other told by its iterator. */
+async function closeUnread(source: AsyncIterable<unknown>): Promise<void> {
+  const { destroy } = source as { destroy?: unknown };
+  if (typeof destroy === 'function') {
+    destroy.call(source);
+    return;
+  }
+  await source[Symbol.asyncIterator]().return?.();
 }
 
 /**

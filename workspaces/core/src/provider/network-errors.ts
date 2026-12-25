@@ -2,6 +2,8 @@
  * The codes of Node.js for a server that cannot be reached or a connection that broke: the
  * errno names of its sockets and DNS lookups, and the socket codes of undici (`fetch`). A driver
  * maps an error with one of them to its "unavailable" error (503), never to a developer error.
+ * Not here on purpose: the codes of TLS (a wrong certificate is a mistake in the setup, no outage)
+ * and of streams (`ERR_STREAM_PREMATURE_CLOSE`: the body of the caller may be the one that broke).
  * @see POSIX (IEEE 1003.1) errno.h
  */
 const NETWORK_CODES: ReadonlySet<string> = new Set([
@@ -19,6 +21,11 @@ const NETWORK_CODES: ReadonlySet<string> = new Set([
   'ETIMEOUT',
   'ESERVFAIL',
   'EPIPE',
+  // No free local port is left for one more connection; a socket that is not connected any more.
+  'EADDRNOTAVAIL',
+  'ENOTCONN',
+  'ERR_SOCKET_CLOSED',
+  'ERR_SOCKET_CONNECTION_TIMEOUT',
   'UND_ERR_SOCKET',
   'UND_ERR_CONNECT_TIMEOUT',
 ]);

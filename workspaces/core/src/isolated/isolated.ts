@@ -494,7 +494,11 @@ class IsolatedRunnerImpl implements IsolatedRunner {
             break;
           case 'metrics':
             for (const item of message.items) {
-              this._measure(item);
+              try {
+                this._measure(item);
+              } catch (e) {
+                log.error('a metric of an isolated call could not be measured', e, params);
+              }
             }
             break;
           case 'notice':
@@ -512,7 +516,12 @@ class IsolatedRunnerImpl implements IsolatedRunner {
               break;
             }
             settle(() => {
-              resolve(isolatedCodec.decodeValue(message.value));
+              // A value that does not fit its DTO fails the call, never the process.
+              try {
+                resolve(isolatedCodec.decodeValue(message.value));
+              } catch (e) {
+                reject(IsolatedWorkerError.from(e, params));
+              }
             });
             terminateAfter(options.stopTimeoutMs ?? STOP_TIMEOUT_MS);
             break;

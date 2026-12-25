@@ -1,5 +1,6 @@
 import { describe, test } from 'vitest';
 import { strict as assert } from 'node:assert';
+import type { ValidationError } from '@leyyo/core';
 import {
   asType,
   assertType,
@@ -15,6 +16,7 @@ import {
   isType,
   List,
   parseBoolean,
+  parseInput,
   parseNumber,
   parseType,
   refType,
@@ -551,6 +553,15 @@ describe('untrusted and large input', () => {
     assert.equal(Object.hasOwn(record, '__proto__'), true);
     assert.equal((record as { polluted?: unknown }).polluted, undefined);
     assert.equal(record['a'], 1);
+  });
+
+  test('[common-t2157] a long key of a record is cut in the path of its problems', () => {
+    const key = 'k'.repeat(100_000);
+    const error = testTool.errorOf(() =>
+      parseInput({ [key]: ['a', 'b'] }, 'Record<string, leyyo.core.Integer[]>'),
+    ) as ValidationError;
+    assert.equal(error.items.length, 2);
+    assert.equal((error.items[1] as TypeMismatchError).path, `$["${'k'.repeat(64)}…(100000)"][1]`);
   });
 
   test('[common-t1124] List.from and cast to List handle large arrays', () => {

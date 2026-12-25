@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.296 (2026-12-25)
+
+core: close the audit's findings: answers of type object drop hidden fields, start and shutdown mistakes are told, slow patterns refused; http: filter and shape inputs with inherited fields
+
 ## 2.0.295 (2026-12-24)
 
 core: an answer of a shape never carries its secret and excluded fields, and the deadline of a call is freed with the call (common-t2143..t2145)

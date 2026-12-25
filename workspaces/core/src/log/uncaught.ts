@@ -92,7 +92,7 @@ export function handleUncaught(options: UncaughtOptions = {}): void {
 }
 
 /**
- * Ends the process with exit code 1 when `error`, logged already by its owner (a failed start of
+ * Ends the process with `exitCode` (1 by default) when `error`, logged already by its owner (a failed start of
  * the lifecycle), is rethrown and nothing catches it: the rejection of `await lifecycle.start()` in
  * an entry point. Without it Node.js would print the error a second time, as an uncaught trace. A
  * caller that catches it keeps the process; the watch ends on the next turn of the event loop, by
@@ -100,7 +100,11 @@ export function handleUncaught(options: UncaughtOptions = {}): void {
  * handled as `handleUncaught` does, unless `handleUncaught` was called (it handles it then).
  * @internal
  */
-export function $leyyoExitWhenUncaught(error: unknown, options: UncaughtOptions = {}): void {
+export function $leyyoExitWhenUncaught(
+  error: unknown,
+  options: UncaughtOptions = {},
+  exitCode = options.exitCode ?? 1,
+): void {
   if (typeof error === 'object' && error !== null) {
     reported.add(error);
   }
@@ -112,7 +116,7 @@ export function $leyyoExitWhenUncaught(error: unknown, options: UncaughtOptions 
   const stop = processHost.onFatal((kind, fatal) => {
     stop();
     if (fatal === error) {
-      exit(options.exitCode ?? 1);
+      exit(exitCode);
     } else if (!isInstalled()) {
       void $leyyoUncaughtHandler(options)(kind, fatal);
     }

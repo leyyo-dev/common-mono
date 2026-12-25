@@ -16,6 +16,7 @@ import {
 } from '../types/walk.ts';
 import './dto.ts';
 import './dto-operators.ts';
+import { boundsFirst } from './bounds-first.ts';
 import { fieldMasker } from './field-masker.ts';
 import { knownPii } from './known-pii.ts';
 import { dynamicOptions } from './dynamic.ts';
@@ -235,7 +236,10 @@ function runField(
   return value;
 }
 
-/** The validators of a field (when `shouldValidate`), then its `afterValidate` pipes. */
+/**
+ * The validators of a field (when `shouldValidate`), then its `afterValidate` pipes. They run as
+ * written, but a pattern rule skips a value or a part that a length or size rule refuses.
+ */
 function finishField(
   value: unknown,
   spec: FieldSpec,
@@ -245,12 +249,20 @@ function finishField(
 ): Visited {
   const violationsBefore = ctx.violations.length;
   if (shouldValidate && spec.validators.length > 0) {
+    const waiting = boundsFirst.of(spec, field);
     ctx.at(field.name, () => {
       for (const validator of spec.validators) {
+        const bounds = waiting?.get(validator);
+        if (bounds !== undefined && boundsFirst.isBroken(bounds.whole, value, field, ctx)) {
+          continue;
+        }
         if (validator.scope === 'self') {
           checkPart(validator, value, ctx);
         } else {
           eachScope(value, validator.scope, (part, segment) => {
+            if (bounds !== undefined && boundsFirst.isBroken(bounds.part, part, field, ctx)) {
+              return;
+            }
             ctx.at(segment, () => {
               checkPart(validator, part, ctx);
             });

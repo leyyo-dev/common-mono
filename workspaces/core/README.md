@@ -356,6 +356,30 @@ interceptors, host or handler. It answers `undefined` when they pass, else the e
 transport that must answer before the call exists uses it: a WebSocket upgrade with credentials is
 refused with 401 and its challenge instead of being accepted and closed (websocket-167).
 
+## The answer of a check: only `true` passes
+
+A check (`defineCheck`: security, a quota) lets a call go on with `true`, also from a promise. Every
+other answer ends the call with the check's `failure`; for one that is no boolean (a found user, a
+result object, a forgotten `return`) the log says so once, with the check's name and the kind of the
+answer, never its value (`leyyo.core.check.answer`):
+
+```ts
+const memberDef = defineCheck<undefined>({
+  fqn: 'velo.Member',
+  contexts: ['http'],
+  tags: ['security'],
+  failure: ForbiddenError,
+  callback: async (ctx: HandlerContext) => (await members.find(ctx)) !== undefined,
+});
+```
+
+**Behaviour change (2026-12-25):** a truthy answer that is no boolean passed before
+(`callback: (ctx) => members.find(ctx)`, `{ allowed: false }`); now it refuses (common-t2180 to
+common-t2182). So do the other hooks that open something: `invoke` of a check answers `true` or
+`false`; `permissionCheck` allows with `true` only (`undefined` still leaves it to the fallback); a
+field is sent only when the field guard answers `true`; the `validate` of a config passes with `true`
+only, so the promise of an async one does not (common-t2183, common-t2184).
+
 ## Leaving middleware out: `@Skip`
 
 The middleware of a handler adds up: the application's (`pipeline.use`), then its class's, then
@@ -922,6 +946,12 @@ An answer that contains itself is `leyyo.core.handler.circular-output`, with its
 check would fail it deep down as a mismatch, so a failed check looks for a cycle first; an answer
 that fits pays nothing for it (common-t1885).
 
+**Behaviour change (2026-12-25):** an answer typed `object` leaves out the fields that never leave
+(`@Exclude`, `@Secret`, a view or a field rule of the caller) of every DTO in it, as an answer typed
+with the DTO does; it sent them before. This holds in lists and plain objects, inside an instance of
+a class that is no DTO, and in what a `toJSON` answers: it is asked of the object itself, may read
+every field, and its answer loses the fields that never leave.
+
 `where` of a mistake in a decorator is the line of the class, not of the helpers a compiler
 writes on top of the file to run decorators (tsc's `__esDecorate`, `__runInitializers`,
 `__decorate`; esbuild's `__decorateElement`): their frames are skipped. With source maps on
@@ -1070,6 +1100,7 @@ The core warns, at start unless the row says otherwise, for:
 | `leyyo.core.config.alias.differs`     | a config key and its alias both have a value, and they differ                                                                                                                                                                    |
 | `leyyo.core.security.none`            | nothing fills `permissionCheck` and `fieldGuard`, and a handler a caller reaches is not `@Public` (jobs, events and cron runs are not counted, nor a handler whose middleware is tagged `secures-itself`, like `@VerifyWebhook`) |
 | `leyyo.core.override.empty`           | an `@Overrider` writes no member of its target                                                                                                                                                                                   |
+| `leyyo.core.check.answer`             | a check (`defineCheck`) answers something else than a boolean, at the call: it refuses, also for a truthy value                                                                                                                  |
 | `leyyo.core.hub.signature.none`       | the hub takes downstream messages without a signature                                                                                                                                                                            |
 | `leyyo.core.hub.signature.shared`     | the hub checks downstream messages with a shared key                                                                                                                                                                             |
 | `leyyo.core.messaging.policy.outside` | a messaging target is used outside its policy                                                                                                                                                                                    |
@@ -1414,6 +1445,11 @@ start that fails on config on a developer machine so writes the text block: the 
 stacks of these lines are shortened only when `@leyyo/log-stack` is installed, as any other
 line's.
 
+**Behaviour change (2026-12-25):** a secret key that a later source clears stays cleared, with the
+rank of the source that cleared it; before, the value of a lower source came back. In log lines
+binary data is written as its size (`[Bytes: 1024]`), and an error without a text message as `an
+error without a message was logged`.
+
 ## Checks after the ready hooks: `@OnVerify`
 
 `@OnVerify()` marks a method that checks what the start registered, once everything is registered.
@@ -1521,10 +1557,23 @@ relies on the order without declaring it keeps working (common-227).
 
 Node.js ends a process at once on `SIGTERM` when nothing listens to it, so a consumer would never
 commit its offset or leave its group and a running job would be cut. The core answers the signals
-itself (`shutdownSignals`, through `processHost`) while the application runs and nothing else
-listens to `SIGTERM` or `SIGINT`: the first signal stops every running lifecycle (its drain and shutdown hooks, within
+itself (`shutdownSignals`, through `processHost`) from the start of the application on, while nothing else
+listens to `SIGTERM` or `SIGINT`: the first signal stops every lifecycle (its drain and shutdown hooks, within
 `LIFECYCLE_STOP_TIMEOUT_MS`) and exits with `0`, or `1` when a hook failed; a second signal starts
 nothing new.
+
+**Behaviour change (2026-12-24):** the signals are answered during the start and during a task of
+`leyyo run` too; before, the process died at once and what it had opened stayed open on the other
+side (common-t2161..t2165).
+
+- **During the start** (`lifecycle.stop()` or a signal): the hook that runs gets its `signal`
+  aborted and is left, no further hook runs, the instances created so far run their shutdown hooks,
+  and `lifecycle.start()` rejects with `StartAbortedError`. It is no failure: one info line
+  (`application start stopped`), no error report, exit code `0` (`1` when a shutdown hook failed).
+- **During a task**: the second argument of `run(args, signal)` (the third of `run` of a
+  `@Command`) aborts and the drain hooks run, so a scheduler stops its run. The task has half of the
+  stop's time to end by itself. One that ends in it exits as always; one that does not is cut, its
+  connections are closed and the process exits with `143`, so a Kubernetes `Job` runs it again.
 
 The steps of a stop share its time: the hub's stop, each drain hook, the isolated workers, the
 pending deferred work, each shutdown hook and the last log flush. A step without a time of its
@@ -1534,8 +1583,8 @@ what is left while other steps follow, so one hung hook ends with its share
 what is left (a scheduler waiting for its runs). Whoever owns the process's time gives it:
 `lifecycle.stop({ deadlineMs })`, e.g. `@leyyo/app-infra` its force exit less a margin; the shorter
 of it and `LIFECYCLE_STOP_TIMEOUT_MS` holds. `@leyyo/app-infra` takes the signals with its own drain delay and force exit, and so
-does a handler of the application registered before the start; the core then stays out. A run of
-`leyyo run` takes no signal.
+does a handler of the application registered before the start; the core then stays out.
+Before the ready hook of `@leyyo/app-infra` the core answers for it.
 
 The stop logs `shutting down` and `application stopped` at info, and each of its steps at debug
 as `stop step done`: the hub, every drain and shutdown hook (`stage`, `target`, `member`,
@@ -1932,7 +1981,8 @@ Work that needs the application's config and connections without serving (creati
 and indexes, replaying dead letters) is a task: a package defines it with
 `tasks.define({ name: 'entity.schema', description, run(args) })`, and `leyyo run entity.schema
 [args]` runs it. The CLI starts the application's entry with `LEYYO_TASK` and `LEYYO_TASK_ARGS`
-(a JSON array); `lifecycle.start()` then runs the bootstrap stage only (the connections that open
+(a JSON array of texts, `["--dry-run"]`; anything else ends the process with exit code 2 before
+the task runs); `lifecycle.start()` then runs the bootstrap stage only (the connections that open
 at start open, the others on their first use; no server listens), runs the task, shuts down and exits, with 1 when the task failed. Hosts that take
 messages (listeners, workers, subscribers) check `tasks.isTask` and do not mount them. The task
 runs in a context of its own: `asl.kind` is `task` and `callHandler.source` its name, so the
@@ -3481,14 +3531,48 @@ patternSafety.problemOf('^(a+)+$'); // 'a repeat of it ends in a repeat of the s
 ```
 
 It refuses nested repeats of the same characters (`(a+)+`, `(\w+\s?)*`), a repeat of something
-that matches nothing (`(a*)*`), repeated alternatives that start alike (`(a|ab)*`) and
-backreferences; a repeat counts when it is unbounded or its count can vary by more than 10.
-Repeats side by side that take the same characters (`^\d+\.?\d*$`) are polynomial and pass: a
-length limit before the pattern bounds them. A Unicode property (`\p{L}`) and a class of the `v`
-flag count as every character, so they refuse rather than pass. The rules `Matches` and `NotMatch`
-of `@leyyo/rule-validator` refuse such a pattern when they are made. The patterns of callers (the
-`matches` filter of the stores) go through the stricter linear subset of `@leyyo/document`
-instead, which also never runs them on the engine of JavaScript.
+endless that matches nothing (`(a*)*`), repeated alternatives that start alike (`(a|ab)*`), any
+other repeat that reads one text in two ways (`(.*,)*`, `(\w+\d)+`) and backreferences. A repeat
+with a count is weighed instead: the check takes the texts the repeat reads in the most ways (as
+long as it can read, 100 characters when it holds an endless repeat), counts the steps an engine
+makes on them, and refuses it when they take about a tenth of a second. So a phone number
+(`(?:\d{1,4}[ -]?){2,8}`) and a name (`(?:[a-z]{1,30} ?){1,4}`) pass, `(\d+,?){10}`, `(a+){20}` and
+`(a{0,10}){10}` do not; repeats side by side are weighed together (common-t2208, common-t2209). A
+repeat ends at a `$` without the `m` flag (`(?:[a-z]+(?:-|$))+`), and a negative lookahead of plain
+characters beside a character is understood (`(?:(?!-->)[^])*-->`, `\*(?!\/)`). The check itself has
+a fixed budget of work: an expression too large (at most 20,000 characters are read) or nested too
+deep to tell is refused too, soon (common-t2217). A pattern that may start anywhere and match
+nothing (`(?:\d+,?){0,5}$`) is weighed by the places an engine tries before its match
+(common-t2216). Repeats side by side that take the same characters (`^\d+\.?\d*$`), and a few by a
+count (`^(\d+,?){3}$`), are polynomial and pass: their time grows with a power of the length, so
+bound the text. On a field a length rule does it (see "Length rules before patterns" below);
+elsewhere check the length first. Of a Unicode property (`\p{L}`) and a class of the `v` flag the
+ASCII characters are asked of the engine (`\p{L}+(?:[ '-]\p{L}+)*` passes); beyond ASCII they count
+as every character, so they refuse rather than pass. The rules `Matches` and `NotMatch` of
+`@leyyo/rule-validator` refuse such a pattern when they are made; one you measured runs there with
+its reason, `{ pattern, checked: { reason } }`. The patterns of callers (the `matches` filter of the
+stores) go through the stricter linear subset of `@leyyo/document` instead, which also never runs
+them on the engine of JavaScript.
+
+**Behaviour change (2026-12-25):** `(.*,)*`, `(\w+\d)+` and `(a+){20}` passed before and are refused
+now, where a rule with such a pattern is made (common-t2192 to common-t2194). So are counts inside
+counts (`((a+){5}){5}`, `(a{0,10}){10}`), and alternatives that are alike only by the `i` flag beyond
+ASCII (`(é|É)+`), an inline flag (`(?i:a|A)+`) or `[^]`, which was misread (common-t2201,
+common-t2202, common-t2205). A count alone refuses nothing: `(\d+,?){5}` passed as a count up to 10
+and is refused, being slow on 100 digits (common-t2208).
+
+### Length rules before patterns
+
+A rule that runs a pattern (`Matches`, `NotMatch`, or a validator of the project with
+`runsPattern: true`) never runs on a value that a length or size rule of the same field refuses,
+whatever the order they are written in: `MinLength`, `MaxLength`, `BetweenLength`, `MinItems`,
+`MaxItems`, and every rule whose `json-schema` states such a bound (`PlainText({ max: 200 })`,
+`NotEmpty`), when the bound is what broke. Item by item, a `MaxLength.items` stops the pattern of that
+item only; a list of too many items stops the pattern of all of them. The order of the issues stays
+as written.
+
+**Behaviour change (2026-12-25):** a value too long (or too short) for its field is told as that
+only, no longer also as not matching the pattern (common-t2185 to common-t2187).
 
 ## Wire types (`@leyyo/core/wire`)
 

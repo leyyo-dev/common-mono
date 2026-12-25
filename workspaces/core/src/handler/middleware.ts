@@ -13,7 +13,9 @@ import {
   type AnyClass,
 } from '../registry/registry.ts';
 import { builtin } from '../registry/builtins.ts';
+import { developerWarnings } from '../log/developer-warnings.ts';
 import type { HandlerContext } from './context.ts';
+import { kindOf } from '../types/walk.ts';
 
 /**
  * Kinds of middleware: an `enricher` writes data into the context (who is calling, the locale),
@@ -67,7 +69,11 @@ export type EnrichCallback<O> = (
   use: MiddlewareUse,
 ) => void | Promise<void>;
 
-/** Callback of a check: `false` ends the call with the check's error. */
+/**
+ * Callback of a check: only `true` lets the call go on. `false` ends it with the check's error, and
+ * so does any other value, also a truthy one (an object, a text): a forgotten comparison never opens
+ * a route. The developer reads why in the log (`leyyo.core.check.answer`).
+ */
 export type CheckCallback<O> = (
   ctx: HandlerContext,
   options: O,
@@ -261,7 +267,8 @@ export class MiddlewareDef<O, K extends MiddlewareKind> extends DecoratorDef<O> 
 
   /**
    * Runs the middleware's logic directly, e.g. a check in an `if`: an enricher writes into the
-   * context, a check returns its answer, an interceptor wraps `call`. Never throws on a `false`.
+   * context, a check returns its answer (`true` only when it answered `true`), an interceptor wraps
+   * `call`. Never throws on a `false`.
    * @throws {DeveloperError} `leyyo.core.middleware.no-callback` when no callback is set.
    */
   async invoke(
@@ -279,7 +286,7 @@ export class MiddlewareDef<O, K extends MiddlewareKind> extends DecoratorDef<O> 
         await (callback as EnrichCallback<O>)(ctx, options, use);
         return undefined as never;
       case 'check':
-        return (callback as CheckCallback<O>)(ctx, options, use);
+        return this._isPassed(await (callback as CheckCallback<O>)(ctx, options, use));
       case 'interceptor':
         return (await (callback as InterceptCallback<O>)(
           ctx,
@@ -291,7 +298,7 @@ export class MiddlewareDef<O, K extends MiddlewareKind> extends DecoratorDef<O> 
   }
 
   /**
-   * Runs a check and turns `false` into its error; without a promise when the callback answers
+   * Runs a check and turns every answer but `true` into its error; without a promise when the callback answers
    * at once, as most do (common-1892: three promises a check before).
    * @internal
    */
@@ -304,10 +311,10 @@ export class MiddlewareDef<O, K extends MiddlewareKind> extends DecoratorDef<O> 
     if (callback === undefined || this.middlewareKind !== 'check') {
       return this._enforceLate(ctx, options, use);
     }
-    const answer = (callback as CheckCallback<O>)(ctx, options, use ?? DIRECT_USE);
-    if (answer instanceof Promise) {
-      return answer.then((isPassed) => {
-        this._pass(isPassed);
+    const answer: unknown = (callback as CheckCallback<O>)(ctx, options, use ?? DIRECT_USE);
+    if (isThenable(answer)) {
+      return Promise.resolve(answer).then((late) => {
+        this._pass(late);
       });
     }
     this._pass(answer);
@@ -316,16 +323,34 @@ export class MiddlewareDef<O, K extends MiddlewareKind> extends DecoratorDef<O> 
 
   /** `_enforce` through `invoke`, which refuses a missing callback. */
   private async _enforceLate(ctx: HandlerContext, options: O, use?: MiddlewareUse): Promise<void> {
-    this._pass(Boolean(await this.invoke(ctx, options, undefined, use)));
+    this._pass(await this.invoke(ctx, options, undefined, use));
   }
 
   /** Throws the failure of the check when it did not pass. */
-  private _pass(isPassed: boolean): void {
-    if (!isPassed) {
+  private _pass(answer: unknown): void {
+    if (!this._isPassed(answer)) {
       // Every check has a failure (`defineCheck` requires it); the fallback only satisfies types.
       const Failure = this.failure ?? ForbiddenError;
       throw new Failure({ middleware: this.fqn });
     }
+  }
+
+  /** Whether a check passed: with `true` only; an answer that is no boolean is told to the developer. */
+  private _isPassed(answer: unknown): boolean {
+    if (typeof answer !== 'boolean') {
+      // The kind only: the value may be the caller's record or token.
+      developerWarnings.warn(
+        'leyyo.core.check.answer',
+        `The check @${this.fqn} answered ${kindOf(answer)}, not a boolean, so it refuses the call`,
+        {
+          middleware: this.fqn,
+          answer: kindOf(answer),
+          hint: 'Only true lets a call pass: a truthy value (a found user, a result object) says nothing about whether the caller may go on.',
+          fix: `Answer a boolean from the callback of @${this.fqn}: compare the value (return user !== undefined; return result.allowed === true), and return on every path.`,
+        },
+      );
+    }
+    return answer === true;
   }
 
   /** Replaces the callback in a test, also after the lock. Only for tests. */
@@ -369,6 +394,15 @@ export const SKIP_DEF = skipDef;
 
 /** The use of a middleware run directly (`invoke` in an `if`), outside a planned chain. */
 const DIRECT_USE: MiddlewareUse = { level: 'method', target: { cls: Object, member: '' } };
+
+/** Whether a check answers later: a promise, also one of another realm or a query that is a thenable. */
+function isThenable(value: unknown): value is PromiseLike<unknown> {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    typeof (value as { readonly then?: unknown }).then === 'function'
+  );
+}
 
 function noCallback(fqn: string): DeveloperError {
   return new DeveloperError(
@@ -442,8 +476,11 @@ export function defineEnricher<O = undefined>(
 }
 
 /**
- * Defines a check: middleware that answers yes or no; `false` ends the call with `failure`.
- * It runs before the input pipeline unless `stage` is `input`.
+ * Defines a check: middleware that answers yes or no; every answer but `true` ends the call with
+ * `failure`.
+ * It runs before the input pipeline unless `stage` is `input`. A check that says who may call gets
+ * `tags: ['security']`: a route without a middleware of that tag (and without `@Public`) counts as
+ * unsecured, and the server closes it in production and staging.
  */
 export function defineCheck<O = undefined>(
   spec: MiddlewareSpec<O> & { readonly failure: CheckFailure; readonly stage?: CheckStage },

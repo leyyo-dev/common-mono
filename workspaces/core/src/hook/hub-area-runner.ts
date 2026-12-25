@@ -10,16 +10,12 @@ import { hubSigning } from './hub-signing.ts';
 
 const log = logger.named('leyyo.core.Hub');
 
-/** A downstream channel that could not be consumed yet, with the transport it is consumed on. */
-interface FailedChannel {
-  readonly transport: HookTransport;
-  readonly area: HubArea;
-  readonly channel: HubChannel;
-}
+/** A step of an area that failed, tried again in the background; answers the steps still left. */
+type FailedStep = () => Promise<readonly FailedStep[]>;
 
 /**
  * Runs the areas of the hub on their transports: listens to their downstream channels, takes their
- * state and sends their declarations up at start, tries the channels that failed again in the
+ * state and sends their declarations up at start, tries what failed of these again in the
  * background, and stops listening at stop.
  * @internal
  */
@@ -27,28 +23,34 @@ export class HubAreaRunner {
   private _stops: (() => Promise<void>)[] = [];
   /** Counts the starts and stops; a consume that resolves after a stop is stopped at once. */
   private _generation = 0;
-  /** The channels that could not be consumed, tried again in the background. */
-  private _failedChannels: FailedChannel[] = [];
-  private readonly _channelRetry = new HubRetry(() => {
-    void this._retryChannels();
+  /** The channels, states and declarations that failed, tried again in the background. */
+  private _failed: FailedStep[] = [];
+  private readonly _retry = new HubRetry(() => {
+    void this._retryFailed();
   });
 
   constructor(private readonly _gate: HubSignatureGate) {}
 
-  /** Starts every area that has a transport; a channel that fails is tried again later. */
+  /** Starts every area that has a transport; what fails is tried again later. */
   async start(
     areas: Iterable<HubArea>,
     transportOf: (area: string) => HookTransport | undefined,
   ): Promise<void> {
     this._generation += 1;
+    const generation = this._generation;
+    const failed: FailedStep[] = [];
     for (const area of areas) {
       const transport = transportOf(area.name);
       if (transport !== undefined) {
-        await this._startArea(transport, area);
+        failed.push(...(await this._startArea(transport, area, generation)));
       }
     }
-    if (this._failedChannels.length > 0) {
-      this._channelRetry.schedule();
+    if (generation !== this._generation) {
+      return;
+    }
+    this._failed.push(...failed);
+    if (this._failed.length > 0) {
+      this._retry.schedule();
     }
   }
 
@@ -72,8 +74,8 @@ export class HubAreaRunner {
   /** Drops the background tries; what is listened to stays until `close`. */
   halt(): void {
     this._generation += 1;
-    this._failedChannels = [];
-    this._channelRetry.clear();
+    this._failed = [];
+    this._retry.clear();
   }
 
   /** Stops listening to every channel; a stop that fails is logged. */
@@ -150,63 +152,55 @@ export class HubAreaRunner {
     }
   }
 
-  /** Tries the channels that could not be consumed again; plans the next try for those still failing. */
-  private async _retryChannels(): Promise<void> {
+  /** Tries what failed again; plans the next try for what still fails. */
+  private async _retryFailed(): Promise<void> {
     const generation = this._generation;
-    const failed = this._failedChannels.splice(0);
-    const left: FailedChannel[] = [];
-    for (const item of failed) {
+    const failed = this._failed.splice(0);
+    const left: FailedStep[] = [];
+    for (const step of failed) {
       if (generation !== this._generation) {
         return;
       }
-      if (!(await this._listen(item.transport, item.area, item.channel))) {
-        left.push(item);
-      }
+      left.push(...(await step()));
     }
     if (generation !== this._generation) {
       return;
     }
-    this._failedChannels.push(...left);
-    if (this._failedChannels.length === 0) {
-      this._channelRetry.clear();
+    this._failed.push(...left);
+    if (this._failed.length === 0) {
+      this._retry.clear();
     } else {
-      this._channelRetry.schedule();
+      this._retry.schedule();
     }
   }
 
   /**
    * Listens first, then takes the state, then declares, so nothing that comes down is missed. A
-   * channel that cannot be consumed is tried again in the background (`_retryChannels`).
+   * step that fails is tried again in the background (`_retryFailed`).
    */
-  private async _startArea(transport: HookTransport, area: HubArea): Promise<void> {
+  private async _startArea(
+    transport: HookTransport,
+    area: HubArea,
+    generation: number,
+  ): Promise<FailedStep[]> {
+    const failed: FailedStep[] = [];
     for (const channel of area.channels ?? []) {
       if (channel.isOn?.() === false) {
         continue;
       }
+      if (generation !== this._generation) {
+        // The hub stopped meanwhile; nobody would stop what is listened to from here on.
+        return [];
+      }
       if (!(await this._listen(transport, area, channel))) {
-        this._failedChannels.push({ transport, area, channel });
+        failed.push(this._listenLater(transport, area, channel));
       }
     }
-    const resync = area.resync;
-    if (resync?.isOn() === true) {
-      try {
-        const answer = await hubCallGuard.bounded(
-          transport.request(
-            resync.channel,
-            await hubSigning.signReport(resync.channel, resync.request()),
-          ),
-          { step: 'request', area: area.name, channel: resync.channel },
-        );
-        const opened = await this._gate.open(area, resync.channel, answer);
-        if (opened.ok) {
-          await resync.apply(opened.data);
-        }
-      } catch (e) {
-        // The pod starts with its own state; the next change brings it on.
-        log.warn('the hub state could not be taken at start', BaseError.cast(e), {
-          channel: resync.channel,
-        });
-      }
+    if (generation !== this._generation) {
+      return [];
+    }
+    if (!(await this._takeState(transport, area, 'warn'))) {
+      failed.push(this._takeStateLater(transport, area));
     }
     let declaration: object | undefined;
     try {
@@ -214,23 +208,112 @@ export class HubAreaRunner {
     } catch (e) {
       log.warn('a hub declaration could not be built', BaseError.cast(e), { area: area.name });
     }
-    if (declaration !== undefined) {
-      try {
-        // The version of the service goes with every declaration (`docs/hooks.md`, section 6.5).
-        const channel = `${area.name}.declared`;
-        await hubCallGuard.bounded(
-          transport.send(
-            channel,
-            await hubSigning.signReport(channel, {
-              ...declaration,
-              ...(systemInfo.version === undefined ? {} : { serviceVersion: systemInfo.version }),
-            }),
-          ),
-          { step: 'send', area: area.name, channel },
-        );
-      } catch (e) {
-        log.warn('a hub declaration could not be sent', BaseError.cast(e), { area: area.name });
+    if (
+      declaration !== undefined &&
+      generation === this._generation &&
+      !(await this._declare(transport, area, declaration, 'warn'))
+    ) {
+      failed.push(this._declareLater(transport, area, declaration));
+    }
+    return failed;
+  }
+
+  /** The state is taken again once the channel is listened to: what came down before was missed. */
+  private _listenLater(transport: HookTransport, area: HubArea, channel: HubChannel): FailedStep {
+    const step: FailedStep = async () => {
+      if (!(await this._listen(transport, area, channel))) {
+        return [step];
       }
+      return this._takeStateLater(transport, area)();
+    };
+    return step;
+  }
+
+  private _takeStateLater(transport: HookTransport, area: HubArea): FailedStep {
+    const step: FailedStep = async () =>
+      (await this._takeState(transport, area, 'debug')) ? [] : [step];
+    return step;
+  }
+
+  private _declareLater(transport: HookTransport, area: HubArea, declaration: object): FailedStep {
+    const step: FailedStep = async () =>
+      (await this._declare(transport, area, declaration, 'debug')) ? [] : [step];
+    return step;
+  }
+
+  /**
+   * Asks for the state of an area that wants it and applies it.
+   * @returns `false` when the hub did not answer; the pod runs with its own state until then. An
+   * answer that is refused or cannot be applied is not asked for again: it would come the same.
+   */
+  private async _takeState(
+    transport: HookTransport,
+    area: HubArea,
+    level: 'warn' | 'debug',
+  ): Promise<boolean> {
+    const resync = area.resync;
+    if (resync?.isOn() !== true) {
+      return true;
+    }
+    const generation = this._generation;
+    const params = { area: area.name, channel: resync.channel };
+    let answer: unknown;
+    try {
+      answer = await hubCallGuard.bounded(
+        transport.request(
+          resync.channel,
+          await hubSigning.signReport(resync.channel, resync.request()),
+        ),
+        { step: 'request', ...params },
+      );
+    } catch (e) {
+      log[level](
+        level === 'warn'
+          ? 'the hub state could not be taken at start'
+          : 'the hub state could not be taken again',
+        BaseError.cast(e),
+        params,
+      );
+      return false;
+    }
+    if (generation !== this._generation) {
+      return true;
+    }
+    try {
+      const opened = await this._gate.open(area, resync.channel, answer);
+      if (opened.ok) {
+        await resync.apply(opened.data);
+      }
+    } catch (e) {
+      log.warn('the hub state could not be applied', BaseError.cast(e), params);
+    }
+    return true;
+  }
+
+  /** Sends the declaration of an area up; `false` when the hub did not take it. */
+  private async _declare(
+    transport: HookTransport,
+    area: HubArea,
+    declaration: object,
+    level: 'warn' | 'debug',
+  ): Promise<boolean> {
+    // The version of the service goes with every declaration (`docs/hooks.md`, section 6.5).
+    const channel = `${area.name}.declared`;
+    try {
+      await hubCallGuard.bounded(
+        transport.send(
+          channel,
+          await hubSigning.signReport(channel, {
+            ...declaration,
+            ...(systemInfo.version === undefined ? {} : { serviceVersion: systemInfo.version }),
+          }),
+        ),
+        { step: 'send', area: area.name, channel },
+      );
+      return true;
+    } catch (e) {
+      log[level]('a hub declaration could not be sent', BaseError.cast(e), { area: area.name });
+      return false;
     }
   }
 }

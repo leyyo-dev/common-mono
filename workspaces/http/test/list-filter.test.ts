@@ -1,6 +1,6 @@
 import { describe, test } from 'vitest';
 import { strict as assert } from 'node:assert';
-import { errorTexts, parseInput, ValidationError } from '@leyyo/core';
+import { errorTexts, parseInput, type TypeMismatchError, ValidationError } from '@leyyo/core';
 import { testMatch } from '@leyyo/core/testing';
 import {
   HttpFilterGroup,
@@ -160,5 +160,38 @@ describe('the answer of a refused filter (nvl-1031)', () => {
     );
     assert.match(refusals[0]?.[1] ?? '', /between of id takes 2 values of type number/);
     assert.match(refusals[2]?.[1] ?? '', /in of total takes one or more values of type number/);
+  });
+
+  test('[common-t2155] a filter has at most 100 conditions, 10 sorts and 1000 values, in its body and in apply', () => {
+    const one = { name: 'title', op: 'gt', values: ['a'] };
+    const many = (count: number) => Array.from({ length: count }, () => one);
+    const pathsOf = (work: () => unknown): string[] => {
+      try {
+        work();
+      } catch (e) {
+        assert.ok(e instanceof ValidationError);
+        return e.items.map((i) => (i as TypeMismatchError).path);
+      }
+      return [];
+    };
+    const body = (input: object) => () => parseInput(input, HttpFilterRequest);
+    testMatch.same(pathsOf(body({ where: many(100) })), []);
+    testMatch.same(pathsOf(body({ where: many(101) })), ['$.where']);
+    testMatch.same(
+      pathsOf(
+        body({ orderBy: Array.from({ length: 11 }, () => ({ name: 'id', direction: 'asc' })) }),
+      ),
+      ['$.orderBy'],
+    );
+    testMatch.same(
+      pathsOf(body({ where: [{ name: 'id', op: 'in', values: new Array(1001).fill(1) }] })),
+      ['$.where[0].values'],
+    );
+    // Two groups, each within its own limit.
+    const groups = { limit: 10, offset: 0, where: [{ or: many(60) }, { or: many(60) }] };
+    testMatch.same(
+      pathsOf(() => httpListFilter.apply(ORDERS, groups, FIELDS)),
+      ['$.where'],
+    );
   });
 });

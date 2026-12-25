@@ -199,6 +199,22 @@ describe('the call scope', () => {
     ]);
   });
 
+  test('[common-t2169] a call that joins the scope of an ended one gets instances of its own', async () => {
+    const container = scope();
+    const twice = compileHandler(OrderHost, 'twice', { container, joinScope: true });
+    // As a WebSocket connection: its connect handler and then its messages run in one scope.
+    await asl.run('http', async () => {
+      const first = await twice.invoke(undefined);
+      const second = await twice.invoke(undefined);
+      assert.ok(first.ok);
+      assert.ok(second.ok);
+      const [a, b] = [first.body, second.body] as number[][];
+      assert.equal(a?.[0], a?.[1]);
+      assert.equal(b?.[0], (a?.[0] ?? 0) + 1);
+    });
+    assert.equal(events.filter((e) => e.startsWith('release')).length, 2);
+  });
+
   test('[common-t285] a tenant connection commits on success, rolls back on failure, releases after (site card call-scope)', async () => {
     /** A stand-in for the pool of a database driver. */
     const pool = {

@@ -41,6 +41,7 @@ import { catalog } from '../catalog/catalog.ts';
 import { hub } from '../hook/hub.ts';
 import { LifecycleHookError } from './lifecycle-hook.error.ts';
 import { LifecycleTimeoutError } from './lifecycle-timeout.error.ts';
+import { StartAbortedError } from './start-aborted.error.ts';
 import { DEFAULT_STOP_TIMEOUT_MS, LifecycleConfig } from '../config/lifecycle.config.ts';
 import { typeRecords } from '../pipeline/type-records.ts';
 import { checkRecordRules } from '../pipeline/rules.ts';
@@ -52,6 +53,7 @@ import { developerTodos } from '../log/developer-todos.ts';
 import { developerWarnings } from '../log/developer-warnings.ts';
 import { MAX_TIMER_MS } from '../constants.ts';
 import { backgroundWork } from './background-work.ts';
+import { timeLimits } from '../handler/time-limits.ts';
 
 const log = logger.named('leyyo.core.Lifecycle');
 const overriderLog = logger.named('leyyo.core.Overrider');
@@ -136,6 +138,12 @@ const ALL_STAGES: readonly HookStage[] = [
 const STOP_STAGES: readonly HookStage[] = ['drain', 'shutdown'];
 /** The least time the last log flush of a stop gets, even after slow hooks. */
 const FLUSH_MIN_MS = 1000;
+
+/**
+ * The exit code of a task that was stopped before it ended: what a process ended by `SIGTERM` has
+ * (128 + 15), so a Kubernetes `Job` counts it as failed and runs it again.
+ */
+const TASK_STOPPED = 143;
 
 /** Options of `Lifecycle.stop`. */
 export interface StopOptions {
@@ -252,6 +260,10 @@ export class Lifecycle {
   /** The first start, shared by `startOnce`. */
   private _starting: Promise<void> | undefined;
   private _stopping: Promise<readonly HookReport[]> | undefined;
+  /** Aborted by a `stop` during the start or a task; its reason is the `StartAbortedError`. */
+  private _abort = new AbortController();
+  /** When the cleanup of an aborted start must be over (`performance.now()`). */
+  private _abortDeadline: number | undefined;
   /** Loads started before `running`; the start waits for them. */
   private _pending: Promise<unknown>[] = [];
 
@@ -336,13 +348,19 @@ export class Lifecycle {
   /**
    * Starts the application unless it started or is starting: the entry of a function platform
    * calls it on every invocation (its first one is the cold start), and every caller waits for the
-   * one start. A failed start answers its error to every later call; the platform starts a new
-   * environment for it.
+   * one start and gets its error. A call after a start that failed ends the process with exit code
+   * 1: a platform keeps an environment whose handler only failed, and every later call would get the
+   * old error, also when what failed (a database that was away) is back. The platform starts a new
+   * environment instead. Where the process can't be ended (an isolate), it gets the old error.
    * @throws {DeveloperError} `leyyo.core.lifecycle.invalid-transition` once the application stops.
    */
   startOnce(): Promise<void> {
     if (this._state === 'running') {
       return Promise.resolve();
+    }
+    if (this._state === 'failed' && this._starting !== undefined) {
+      log.error('a call after a failed start ends the process, for a new one to start');
+      processHost.exit(1);
     }
     const isStopping = this._state === 'draining' || this._state === 'shutdown';
     return this._starting !== undefined && !isStopping ? this._starting : this.start();
@@ -360,14 +378,24 @@ export class Lifecycle {
     }
     // A second start fails here, before anything is held: the logger never stays holding.
     this._moveTo('config');
+    this._takeSignals();
     try {
       // Lines written while starting wait until the log providers and format are known.
       logger.$leyyo.hold();
+      const asked = tasks.requested;
+      if (asked?.hasInvalidArgs === true) {
+        throw new CommandUsageError(
+          asked.name,
+          'LEYYO_TASK_ARGS is not a JSON array of texts',
+          `Write the arguments of the task as a JSON array: LEYYO_TASK_ARGS='["--dry-run"]'`,
+        );
+      }
       // The classes of `@Command` become tasks; what the command line asks wrongly, and its help,
       // is answered here, before the config is read or anything opens.
       if (commands.$leyyo.prepare(this._container)) {
         logger.$leyyo.release();
         this._state = 'shutdown';
+        shutdownSignals.release(this);
         if (tasks.requested?.shouldExit === true) {
           processHost.exit(0);
         }
@@ -436,14 +464,11 @@ export class Lifecycle {
       for (const extension of lifecycleExtensions.list()) {
         if (extension.bootstrap !== undefined) {
           // An extension that never settles cannot hold the start: it has the time of a hook.
-          await this._inTime(
-            Promise.resolve().then(() => extension.bootstrap?.()),
-            {
-              stage: 'bootstrap',
-              target: extension.name,
-              member: 'bootstrap',
-            },
-          );
+          await this._inTime(() => extension.bootstrap?.(), {
+            stage: 'bootstrap',
+            target: extension.name,
+            member: 'bootstrap',
+          });
         }
       }
       // A cycle of inject() reads fails the start, not the first call that creates its classes,
@@ -457,7 +482,9 @@ export class Lifecycle {
         (owner, target) => reads.whereOf(owner, target),
       );
       // An async provider that never settles cannot hold the start: it has the time of a hook.
-      await this._container.init(undefined, { factoryTimeoutMs: this._hookTimeoutMs });
+      await this._orAborted(() =>
+        this._container.init(undefined, { factoryTimeoutMs: this._hookTimeoutMs }),
+      );
       // Every class with a hook is eager: a lazy one would miss its hooks.
       const targets = this._targets(ALL_STAGES);
       for (const cls of targets) {
@@ -497,7 +524,7 @@ export class Lifecycle {
       // The hub starts last: the connections its transport uses are open by now. An isolated
       // worker has none: the main thread is the instance the hub knows.
       if (!isolatedWorkerMode.isActive) {
-        await this._startHub();
+        await this._orAborted(() => this._startHub());
       }
       // Every check runs and the start names all they found at once (common-1775).
       this._checkAll([
@@ -524,6 +551,10 @@ export class Lifecycle {
         () => {
           checkRecordRules();
         },
+        // The order of the drain and shutdown hooks, which would first be asked for at the stop.
+        () => {
+          this._checkStopOrder();
+        },
       ]);
       finishSetup();
       // Servers open after the checks. Startup succeeds only after every serve hook finishes.
@@ -535,6 +566,8 @@ export class Lifecycle {
         false,
         activation.promise,
       );
+      // A stop asked while nothing was waited for: the application never counts as running.
+      this._abort.signal.throwIfAborted();
       this._moveTo('running');
       // A trusted kind no call has (a typo, a renamed kind), once the transports defined theirs.
       propagation.checkKinds((kind) => this._registry.isContext(kind));
@@ -548,10 +581,9 @@ export class Lifecycle {
         activation.resolve(true);
         return;
       }
-      // Without app-infra (or a handler of the application) Node.js would end at SIGTERM at once.
-      shutdownSignals.take(this, (signal) => {
-        log.info('shutting down', { signal });
-      });
+      // Taken again: app-infra (or the application) may own the signals since its ready hook.
+      shutdownSignals.release(this);
+      this._takeSignals();
       provider.print();
       if (!permissionCheck.hasHook && !fieldGuard.hasHook) {
         // Only a handler that is not open (`@Public`) needs a security layer: the warning waits
@@ -577,6 +609,11 @@ export class Lifecycle {
       activation.resolve(true);
     } catch (e) {
       activation.resolve(false);
+      if (e instanceof StartAbortedError) {
+        await this._endAborted(e, started);
+        throw e;
+      }
+      shutdownSignals.release(this);
       if (e instanceof CommandUsageError) {
         // The caller's mistake, not the application's: its message and the usage on stderr, no
         // log line and no error report; the process ends with the exit code of a usage error.
@@ -646,7 +683,7 @@ export class Lifecycle {
         if (callScope()?.kind === 'task') {
           callHandler.set('source', task.name);
         }
-        await task.run(request.args);
+        await this._runAbortable((signal) => task.run(request.args, signal), task.name);
       });
       log.info('task finished', {
         task: task.name,
@@ -655,10 +692,111 @@ export class Lifecycle {
     }
     await this._shutdownCreated();
     this._state = 'shutdown';
+    shutdownSignals.release(this);
     if (request.shouldExit) {
       await this._within(logger.flush(), this._flushTimeoutMs(), 'log flush timed out');
       processHost.exit(0);
     }
+  }
+
+  /** Has the signals of the process stop this lifecycle, unless something else listens to them. */
+  private _takeSignals(): void {
+    // An isolated worker takes none: the main thread ends it.
+    if (!isolatedWorkerMode.isActive) {
+      // Without app-infra (or a handler of the application) Node.js would end at SIGTERM at once.
+      shutdownSignals.take(this, (signal) => {
+        log.info('shutting down', { signal });
+      });
+    }
+  }
+
+  /**
+   * `work` of the start, given up as soon as a `stop` aborts the start; what it still does is left.
+   * @throws {StartAbortedError} when the start is stopped.
+   */
+  private async _orAborted<T>(work: () => T | Promise<T>): Promise<T> {
+    const { signal } = this._abort;
+    signal.throwIfAborted();
+    const aborted = Promise.withResolvers<never>();
+    const onAbort = (): void => {
+      aborted.reject(signal.reason as StartAbortedError);
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+    try {
+      return await Promise.race([Promise.resolve().then(work), aborted.promise]);
+    } finally {
+      signal.removeEventListener('abort', onAbort);
+    }
+  }
+
+  /**
+   * Runs a task until it ends or a `stop` cuts it. A stop aborts the signal of the task and runs
+   * the drain hooks (a scheduler stops its run), then gives the task half of what is left of the
+   * stop's time to end by itself; the other half is for the shutdown hooks.
+   * @throws {StartAbortedError} when the task did not end in that time.
+   */
+  private async _runAbortable(
+    run: (signal: AbortSignal) => Promise<void>,
+    task: string,
+  ): Promise<void> {
+    const { signal } = this._abort;
+    signal.throwIfAborted();
+    const running = run(signal);
+    try {
+      await this._orAborted(() => running);
+    } catch (e) {
+      if (!(e instanceof StartAbortedError)) {
+        throw e;
+      }
+      log.info('stopping the task', { task });
+      const targets = this._targets(['drain']).filter((cls) => this._container.isResolved(cls));
+      const budget = this._budget(this._cleanupMs() / 2, this._hookCount(targets, ['drain']));
+      await this._runStage('drain', targets, true, budget);
+      if (await timeLimits.outlasts(running, Math.max(1, this._cleanupMs() / 2))) {
+        throw e;
+      }
+      await running;
+    }
+  }
+
+  /** Aborts the start or the task on its way, and waits until what it opened is closed. */
+  private async _stopStart(totalMs: number): Promise<readonly HookReport[]> {
+    const before = new Set(this._reports);
+    this._abortDeadline = performance.now() + totalMs;
+    this._abort.abort(new StartAbortedError({ stage: this._state }));
+    // Its error belongs to the caller of `start`.
+    await this._starting?.catch(() => undefined);
+    return this._reports.filter((r) => !before.has(r) && STOP_STAGES.includes(r.stage));
+  }
+
+  /** The end of a start or a task that was stopped: no failure, so no error line and no report. */
+  private async _endAborted(error: StartAbortedError, started: number): Promise<void> {
+    const request = tasks.requested;
+    logger.$leyyo.release();
+    const before = new Set(this._reports);
+    await this._shutdownCreated();
+    this._state = 'failed';
+    shutdownSignals.release(this);
+    log.info(request === undefined ? 'application start stopped' : 'task stopped before its end', {
+      ...error.params,
+      ...(request === undefined ? {} : { task: request.name }),
+      durationMs: Math.round(performance.now() - started),
+    });
+    await this._within(logger.flush(), this._flushTimeoutMs(), 'log flush timed out');
+    if (request?.shouldExit === true) {
+      processHost.exit(TASK_STOPPED);
+    } else if (request === undefined) {
+      const isFailed = this._reports.some((r) => !before.has(r) && r.error !== undefined);
+      // The stop was asked for: an entry point that only awaits the start does not fail with it.
+      $leyyoExitWhenUncaught(error, {}, isFailed ? 1 : 0);
+    }
+  }
+
+  /** The time the cleanup of a start may take: what an aborted start has left, else a stop's. */
+  private _cleanupMs(): number {
+    return this._abortDeadline === undefined
+      ? this._stopTimeoutMs
+      : Math.max(1, this._abortDeadline - performance.now());
   }
 
   /**
@@ -699,7 +837,7 @@ export class Lifecycle {
     while (this._pending.length > 0) {
       const batch = this._pending;
       this._pending = [];
-      const results = await this._inTime(Promise.allSettled(batch), {
+      const results = await this._inTime(() => Promise.allSettled(batch), {
         stage: this._state,
         target: 'lifecycle',
         member: 'defer',
@@ -720,8 +858,13 @@ export class Lifecycle {
    * without a time of its own takes at most a hook's time and half of what is left while other
    * steps follow, so a hung hook ends with its share and the rest still run. Calling it again
    * returns the same result.
+   *
+   * During the start it stops the start: the hook that runs is aborted and left, the instances
+   * created so far are shut down, and `start` rejects with a `StartAbortedError`. The same for a
+   * task of `leyyo run`, which first gets half of the time to end by itself.
    * @returns The reports of this shutdown.
-   * @throws {DeveloperError} `leyyo.core.lifecycle.invalid-transition` before `running`,
+   * @throws {DeveloperError} `leyyo.core.lifecycle.invalid-transition` before the start and after a
+   * start that failed,
    * `leyyo.core.lifecycle.invalid-timeout` for a `deadlineMs` that is not a positive number up to
    * the longest timer of Node.
    */
@@ -744,6 +887,11 @@ export class Lifecycle {
       );
     }
     if (this._stopping === undefined) {
+      if (this._isStarting && this._state !== 'define') {
+        const totalMs = Math.min(deadlineMs ?? Number.POSITIVE_INFINITY, this._stopTimeoutMs);
+        this._stopping = this._stopStart(totalMs);
+        return this._stopping;
+      }
       if (!NEXT[this._state].includes('draining')) {
         return Promise.reject(
           new DeveloperError(
@@ -752,8 +900,8 @@ export class Lifecycle {
             {
               from: this._state,
               to: 'draining',
-              hint: 'The lifecycle drains only a started application, and once; a start that has not finished cannot stop yet.',
-              fix: 'Await lifecycle.start() before lifecycle.stop(); a stop called again returns the first result.',
+              hint: 'The lifecycle stops only an application that started or is starting, and once.',
+              fix: 'Call lifecycle.start() before lifecycle.stop(); a stop called again returns the first result.',
             },
           ),
         );
@@ -794,6 +942,7 @@ export class Lifecycle {
    * @internal
    */
   private _withClassChecks(configError: ConfigLoadError): BaseError {
+    let accessors: readonly DeveloperError[] = [];
     const found = this._runAll([
       () => {
         catalog.$leyyo.check();
@@ -802,9 +951,13 @@ export class Lifecycle {
         this._registry.check();
       },
       ...this._classChecks(),
+      () => {
+        // The accessors without a provider that the lock would refuse, every one (nvl-1016). It walks
+        // the classes, so a mistake in one ends it with the error of the checks above.
+        accessors = this._container.$leyyo.missingAccessors();
+      },
     ]);
-    // The accessors without a provider that the lock would refuse, every one (nvl-1016).
-    found.push(...this._container.$leyyo.missingAccessors());
+    found.push(...accessors);
     return found.length === 0 ? configError : this._report([configError, ...found]);
   }
 
@@ -935,6 +1088,8 @@ export class Lifecycle {
     this._dropLoggedAt = undefined;
     this._stopping = undefined;
     this._starting = undefined;
+    this._abort = new AbortController();
+    this._abortDeadline = undefined;
   }
 
   private async _stop(totalMs: number): Promise<readonly HookReport[]> {
@@ -1086,19 +1241,42 @@ export class Lifecycle {
    * @throws {LifecycleTimeoutError} when it does not settle in time.
    */
   private async _inTime<T>(
-    work: Promise<T>,
+    work: () => T | Promise<T>,
     where: { readonly stage: string; readonly target: string; readonly member: string },
   ): Promise<T> {
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const timeout = new Promise<never>((_resolve, reject) => {
-      timer = setTimeout(() => {
-        reject(new LifecycleTimeoutError({ ...where, timeoutMs: this._hookTimeoutMs }));
-      }, this._hookTimeoutMs);
+    const started = performance.now();
+    let deadline = started + this._hookTimeoutMs;
+    let fail: (error: LifecycleTimeoutError) => void = () => undefined;
+    const arm = (): void => {
+      clearTimeout(timer);
+      timer = setTimeout(
+        () => {
+          fail(new LifecycleTimeoutError({ ...where, timeoutMs: Math.round(deadline - started) }));
+        },
+        Math.min(deadline - performance.now(), MAX_TIMER_MS),
+      );
       // Node keeps the process alive for a pending timer; browsers have no unref.
       (timer as { unref?: () => void } | undefined)?.unref?.();
+    };
+    const timeout = new Promise<never>((_resolve, reject) => {
+      fail = reject;
+      arm();
     });
+    // Work that waits on purpose (an extension that opens a connection) extends it.
+    const clock = {
+      extend: (ms: number): void => {
+        const wanted = performance.now() + ms;
+        if (wanted > deadline) {
+          deadline = wanted;
+          arm();
+        }
+      },
+    };
     try {
-      return await Promise.race([work, timeout]);
+      return await this._orAborted(() =>
+        Promise.race([Promise.resolve().then(() => hookTime.run(clock, work)), timeout]),
+      );
     } finally {
       clearTimeout(timer);
     }
@@ -1229,8 +1407,11 @@ export class Lifecycle {
         this._container.isResolved(cls) &&
         (hooksOf(cls, 'bootstrap').length === 0 || this._bootstrapped.has(cls)),
     );
-    const budget = this._budget(this._stopTimeoutMs, 1 + this._hookCount(targets, ['shutdown']));
+    const budget = this._budget(this._cleanupMs(), 3 + this._hookCount(targets, ['shutdown']));
     await this._within(hub.stop(), budget.next(), 'hub stop timed out');
+    // As in a stop: what still runs ends before the hooks close what it uses.
+    await this._within(isolated.terminateAll(), budget.next(), 'isolated workers not terminated');
+    await this._settleBackgroundWork(budget.next());
     await this._runStage('shutdown', targets, true, budget).catch(() => undefined);
   }
 
@@ -1279,14 +1460,19 @@ export class Lifecycle {
     );
   }
 
-  private async _runStage(
+  /**
+   * The classes with hooks of a stage in the order the hooks run, and the constraints it follows.
+   * Hooks of a stop whose constraints form a cycle run in the reverse order of the start, so the
+   * connections are closed all the same; the start refuses such a cycle (`_checkStopOrder`).
+   * With `isCheck` it only checks the order: a cycle of the stop is thrown too.
+   * @throws {BaseError} for a cycle in the hooks of a start, or of a check.
+   */
+  private _ordered(
     stage: HookStage,
     ordered: readonly AnyClass[],
     isStopping: boolean,
-    deadline: number | StopBudget,
-    isUnit = false,
-    activationOutcome?: Promise<boolean>,
-  ): Promise<void> {
+    isCheck = false,
+  ): { readonly sorted: AnyClass[]; readonly constraints: readonly OrderConstraint<AnyClass>[] } {
     const withHooks = ordered.filter((cls) => hooksOf(cls, stage).length > 0);
     const base = isStopping ? [...withHooks].reverse() : withHooks;
     const constraints: OrderConstraint<AnyClass>[] = base.flatMap((cls) =>
@@ -1299,7 +1485,36 @@ export class Lifecycle {
         ];
       }),
     );
-    const sorted = stableTopologicalSort(base, constraints);
+    try {
+      return { sorted: stableTopologicalSort(base, constraints), constraints };
+    } catch (e) {
+      if (!isStopping || isCheck) {
+        throw e;
+      }
+      log.error('the hooks of the stop have no order; they run without after and before', e, {
+        stage,
+      });
+      return { sorted: base, constraints: [] };
+    }
+  }
+
+  /** Orders the hooks of the stop as the stop does, so a cycle stops the start, not the stop. */
+  private _checkStopOrder(): void {
+    const targets = this._targets(STOP_STAGES);
+    for (const stage of STOP_STAGES) {
+      this._ordered(stage, targets, true, true);
+    }
+  }
+
+  private async _runStage(
+    stage: HookStage,
+    ordered: readonly AnyClass[],
+    isStopping: boolean,
+    deadline: number | StopBudget,
+    isUnit = false,
+    activationOutcome?: Promise<boolean>,
+  ): Promise<void> {
+    const { sorted, constraints } = this._ordered(stage, ordered, isStopping);
     if (
       !isStopping &&
       sorted.some((cls) => hooksOf(cls, stage).some((h) => h.options.concurrent))
@@ -1495,7 +1710,11 @@ export class Lifecycle {
     const params = { stage, target, member };
     let error: BaseError | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    // A stop aborts the hooks of the start, never its own.
+    const stopped = STOP_STAGES.includes(stage) ? undefined : this._abort.signal;
+    let onStop = (): void => undefined;
     try {
+      stopped?.throwIfAborted();
       const instance = this._container.get(cls) as Record<string, unknown>;
       const method = instance[member];
       if (typeof method !== 'function') {
@@ -1516,15 +1735,18 @@ export class Lifecycle {
       }
       const controller = new AbortController();
       let deadline = performance.now() + timeoutMs;
-      let fail: (error: LifecycleTimeoutError) => void = () => undefined;
+      let fail: (error: BaseError) => void = () => undefined;
       const arm = (): void => {
         clearTimeout(timer);
-        timer = setTimeout(() => {
-          const limitMs = Math.round(deadline - started);
-          const error = new LifecycleTimeoutError({ ...params, timeoutMs: limitMs });
-          controller.abort(error);
-          fail(error);
-        }, deadline - performance.now());
+        timer = setTimeout(
+          () => {
+            const limitMs = Math.round(deadline - started);
+            const error = new LifecycleTimeoutError({ ...params, timeoutMs: limitMs });
+            controller.abort(error);
+            fail(error);
+          },
+          Math.min(deadline - performance.now(), MAX_TIMER_MS),
+        );
         // Node keeps the process alive for a pending timer; browsers have no unref.
         (timer as { unref?: () => void } | undefined)?.unref?.();
       };
@@ -1532,6 +1754,12 @@ export class Lifecycle {
         fail = reject;
         arm();
       });
+      onStop = (): void => {
+        const reason = stopped?.reason as StartAbortedError;
+        controller.abort(reason);
+        fail(reason);
+      };
+      stopped?.addEventListener('abort', onStop, { once: true });
       // Work that waits on purpose inside the hook (the start tries of a connection) extends it.
       const clock = {
         extend: (ms: number): void => {
@@ -1557,11 +1785,14 @@ export class Lifecycle {
       ]);
     } catch (e) {
       error =
-        e instanceof LifecycleTimeoutError || e instanceof DeveloperError
+        e instanceof LifecycleTimeoutError ||
+        e instanceof StartAbortedError ||
+        e instanceof DeveloperError
           ? e
           : LifecycleHookError.from(e, params);
     } finally {
       clearTimeout(timer);
+      stopped?.removeEventListener('abort', onStop);
     }
     return {
       stage,

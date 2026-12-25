@@ -3,7 +3,7 @@ import type { AnyClass } from '../registry/registry.ts';
 import { substituteType, type TypeNode } from '../types/node.ts';
 import { cast } from '../types/cast.ts';
 import { resolveType } from '../types/type-registry.ts';
-import { isSentInResponse, type ViewOptions } from './output.ts';
+import { isSentInResponse, transformJson, type ViewOptions } from './output.ts';
 import { runPipes } from './input.ts';
 import { fieldsOf, isShape, REMOVE, type FieldSpec } from './rules.ts';
 import { variantChanges, variants } from './variants.ts';
@@ -184,9 +184,16 @@ class OutputPlanImpl implements OutputPlan {
         }
         const isExact = def.isExact;
         if (isExact !== undefined) {
-          // `serialize` writes a date as its ISO text; every other exact value goes as it is.
-          return (value) =>
-            isExact(value) ? (typeof value === 'object' ? plainOf(value) : value) : BAIL;
+          // `serialize` writes a date as its ISO text; an object goes as it is, but for the
+          // fields of the DTOs in it that never leave (common-t2218).
+          return (value, run) => {
+            if (!isExact(value)) {
+              return BAIL;
+            }
+            return typeof value === 'object' && value !== null && !(value instanceof Date)
+              ? (transformJson(value, run.options) ?? BAIL)
+              : plainOf(value);
+          };
         }
         const cls = def.plainClass;
         if (cls !== undefined) {
@@ -604,12 +611,15 @@ class OutputPlanImpl implements OutputPlan {
       if (variants.of(cls).some((r) => 'field' in r)) {
         hidden = null;
       } else {
-        const isVisible = fieldGuard.hasHook
+        const isVisible: ((field: string) => unknown) | undefined = fieldGuard.hasHook
           ? fieldGuard.viewerOf(cls, run.options.caller)
           : undefined;
         const names = new Set<string>();
         for (const field of plan.fields) {
-          if (!isSentInResponse(field, run.options) || isVisible?.(field.name) === false) {
+          if (
+            !isSentInResponse(field, run.options) ||
+            (isVisible !== undefined && isVisible(field.name) !== true)
+          ) {
             names.add(field.name);
           }
         }

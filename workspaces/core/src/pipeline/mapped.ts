@@ -356,7 +356,8 @@ function membersOf(node: TypeNode): readonly string[] {
  * `{ [K in keyof T]: T[K] extends From ? To : T[K] }` (`ReplaceFields<velo.JobPause,
  * date | undefined, string>`: the fields of a value as JSON gives it back, its times as texts),
  * which `leyyo gen` writes for each use of such a type alias. A field it replaces takes none of
- * the validators and pipes of the old type (they were written for it); the others keep theirs.
+ * the validators and pipes of the old type (they were written for it), except those of the log mode:
+ * a field that is `@Secret` or `@Pii` stays so. The others keep theirs.
  * Field initializers are not used as defaults.
  */
 export function ReplaceFieldsType<T>(base: DtoClass<T>, from: TypeNode, to: TypeNode): DtoClass {
@@ -373,7 +374,8 @@ export function ReplaceFieldsType<T>(base: DtoClass<T>, from: TypeNode, to: Type
               ...f,
               node: isOptional(f.node) ? unionType(to, refType('undefined')) : to,
               validators: [],
-              pipes: new Map(),
+              // What hides it stays: `@Secret` and `@Pii` are pipes of the log mode.
+              pipes: new Map([...f.pipes].filter(([mode]) => mode === 'log')),
             }
           : f,
       ),
