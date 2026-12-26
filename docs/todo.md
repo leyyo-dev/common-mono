@@ -203,8 +203,6 @@ See `docs/security-review-2026-11.md`.
 
 #### Stores (the user, 2026-12-07)
 
-- [broker-637][low] Give `npm start` an in-process broker for a single process, or let `BrokerMemory` run outside tests with a stated reason (as a memory lock takes `*_MEMORY_REASON`): 3 of 5 event runs put `BrokerMemory` of `/testing` into `main.ts` against its page, with nothing refusing it (AI first hour, 2026-12-26, `docs/ai-first-hour/2026-12-26.md`).
-
 ### bucket
 
 #### Impala products (user, 2026-12-03)
