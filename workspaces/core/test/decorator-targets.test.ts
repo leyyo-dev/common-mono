@@ -179,4 +179,29 @@ export const Either = registry.define({
 `);
     testMatch.same(found, [{ code: 2367, line: "if (context.kind === 'class') {" }]);
   });
+
+  test('[common-t2261] a host of defineHost is a class decorator and an endpoint of defineEndpoint a method one, aliases too: on the wrong target they do not compile (nvl-1039)', () => {
+    const found = diagnosticsOf(`
+import { defineEndpoint, defineHost } from '@leyyo/core';
+
+const hostDef = defineHost<{ path: string } | undefined>({ fqn: 'test.targets.Desk', context: 'test' });
+const routeDef = defineEndpoint<{ path: string }>({ fqn: 'test.targets.Route', context: 'test' });
+const postDef = routeDef.alias({ fqn: 'test.targets.Post' });
+
+@hostDef.decorate(undefined)
+export class Desk {
+  @routeDef.decorate({ path: '/a' }) a(): void {}
+  @postDef.decorate({ path: '/b' }) b(): void {}
+}
+
+@postDef.decorate({ path: '/c' }) export class PostOnClass {}
+export class HostOnMethod {
+  @hostDef.decorate(undefined) run(): void {}
+}
+`);
+    testMatch.same(found, [
+      { code: 1238, line: "@postDef.decorate({ path: '/c' }) export class PostOnClass {}" },
+      { code: 1241, line: '@hostDef.decorate(undefined) run(): void {}' },
+    ]);
+  });
 });

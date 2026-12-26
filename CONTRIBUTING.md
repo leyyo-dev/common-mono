@@ -664,4 +664,9 @@ Decided by proposal, by the session that works the nvl items (nvl-1015), not by 
   context they get is always one of the targets. Three checks of the core that the type now
   makes redundant were dropped (`IgnoreRules`, `@Field`, `@Isolated`); the decorators of other
   repositories compile unchanged (their checks of `kind` name a kind of their targets).
-- Tests: `workspaces/core/test/decorator-targets.test.ts` (common-t2253).
+- `defineHost` returns a class decorator and `defineEndpoint` a method one
+  (`DecoratorDef<O, 'class'>`, `DecoratorDef<O, 'method'>`; nvl-1039, 2026-12-26): `@Controller`
+  on a method and `@Post` on a class (their aliases keep the targets) no longer compile, where
+  they failed only when the file was loaded. The 15 repositories that define hosts or endpoints
+  type-check unchanged.
+- Tests: `workspaces/core/test/decorator-targets.test.ts` (common-t2253, common-t2261).

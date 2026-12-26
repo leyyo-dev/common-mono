@@ -85,7 +85,7 @@ export const ENTITY_TAG = 'entity';
  * Defines a host decorator: a class that holds endpoints of one context. Host classes are
  * injectable without `@Injectable`.
  */
-export function defineHost<O = undefined>(spec: HostSpec<O>): DecoratorDef<O> {
+export function defineHost<O = undefined>(spec: HostSpec<O>): DecoratorDef<O, 'class'> {
   return registry.define<O, 'class'>({
     fqn: spec.fqn,
     targets: ['class'],
@@ -97,7 +97,7 @@ export function defineHost<O = undefined>(spec: HostSpec<O>): DecoratorDef<O> {
 }
 
 /** Defines an endpoint decorator: a method that runs as a handler in its context. */
-export function defineEndpoint<O = undefined>(spec: EndpointSpec<O>): DecoratorDef<O> {
+export function defineEndpoint<O = undefined>(spec: EndpointSpec<O>): DecoratorDef<O, 'method'> {
   return registry.define<O, 'method'>({
     fqn: spec.fqn,
     targets: ['method'],

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.313 (2026-12-26)
+
+core: defineHost is a class decorator and defineEndpoint a method one in their types (nvl-1039, common-t2261)
+
 ## 2.0.312 (2026-12-26)
 
 core: the editor warns of a type whose module only import type reaches (leyyo.type.unloaded, nvl-1039, common-t2259, t2260)
