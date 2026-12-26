@@ -879,16 +879,6 @@ From the vs-nestjs list of 2026-12-24: every case where NestJS is ahead, on a fe
   - 2026-12-26, done in `@leyyo/core` 2.0.309 (common-t2253): `onDecorate` and `replace` get the
     context of the spec's targets; a check of a kind the decorator cannot be on does not compile.
     Left: measure nvl-t109 again after the soak.
-- [nvl-1017][per] input: A field added later without a rule is open (200); CASL refuses a new `creditCents` until it is allowed (403) (R:118). Offer deny by default for fields without a rule.
-  - 2026-12-24, decided (the session's proposal): the default stays open; a class or the
-    application may turn its fields without a rule to deny (`@FieldAccess({ default: 'deny' })`, a
-    setting of the field access). Deny for every class by default would refuse the fields of every
-    DTO that has no rules at all.
-  - 2026-12-24, done in `@leyyo/security` 2.0.52 (security-t292 to security-t294):
-    `@FieldAccess({ default: 'deny' })` on a class and `SECURITY_FIELD_ACCESS_DEFAULT=deny` for the
-    application (a class says `{ default: 'open' }` to stay open). Under deny only a `Can*` rule or
-    a `@Facet` opens a field; a key stays open. Left: a nvl scenario that measures it against CASL
-    (R:118) once the nest-vs lock moves.
 - [nvl-1018][per] input: 100,000 keys on the default limits: Leyyo refuses them before parsing since `@leyyo/server` 2.0.148, 5.6 ms against NestJS's 413 in 1.7 ms, the loop blocked 2.9 against 0.5 ms (a probe of nvl-t221 on 2026-12-26 at a load of 12 to 16; nest-vs-leyyo-mono `workspaces/input`). An array past `INPUT_MAX_ITEMS` stays parsed first (decided 2026-12-26, the session's proposal; the body limit bounds it, see the README). Measure nvl-t221 alone by the protocol with nvl-1065.
 - [nvl-1019][per] rules: Rules cost 79 lines in 2 files, 29–33 per entity; NestJS 70 lines in 1 file, 26–30 (R:131). At start Leyyo logs a count of the routes; NestJS logs one line per route (R:133). `@leyyo/doc-openapi` writes no `id` parameter and no body for a `PATCH` whose input is a type expression (R:135). The community row is `@dataui/crud` 5.3.4 (R:2676).
 - [nvl-1020][per] contract: The contract takes 13 files and 147 lines; nestia takes 6 files and 105 (R:137). A renamed answer field gives a 502 that keeps the field only in the log outside `development` (by the user's decision, CWE-209; in `development` its `chain` names it since core 2.0.305); nestia's 500 names it to the caller (R:141). The sample needs a disable of `no-unsafe-class-instance-assignment` (R:142).
