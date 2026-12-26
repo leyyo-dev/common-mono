@@ -539,6 +539,13 @@ Decided by proposal, by the session that works the nvl items (nvl-1026), not by 
   drops such a placeholder (`formatPublicText`): it is now left out with one space beside it
   (`Order is on its way`), and warned about once per placeholder of the text
   (`a placeholder of a text has no value`), so the developer still sees the mistake.
+- Only when params are given: without them `find` gives the text unfilled, as before, since a
+  later step fills it (the `t` helper of `@leyyo/template` fills it from the data where it stands,
+  template-t51, t57, t23). The first version (common-i18n 2.0.61) dropped them there too and broke
+  that; 2.0.62 drops them only among given params.
 - Dropped before anything is filled, so a value that reads like a placeholder stays. A text
   without `{{` costs one `includes` more.
+- An error's text keeps a placeholder without a param as it is (common-t2114, the user's rule of
+  2026-12-24); only a caller's text drops the placeholders of `$internal` and of a revived error.
+  So nest-vs-leyyo-mono `workspaces/live` (nvl-t292, an error's text) is unchanged.
 - Tests: `workspaces/i18n/test/texts.test.ts` (common-t2246).

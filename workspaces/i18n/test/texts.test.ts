@@ -81,7 +81,7 @@ describe('finding', () => {
     assert.equal(lines.filter((l) => l.level === 'warn').length, 2);
   });
 
-  test('[common-t2246] a placeholder without a value is left out with one space and warned about once (nvl-1026)', () => {
+  test('[common-t2246] a placeholder without a value among the params is left out with one space and warned about once; without params the text is unfilled (nvl-1026)', () => {
     const lines = logger.$testCapture();
     onTestFinished(() => {
       logger.$testReset();
@@ -95,7 +95,9 @@ describe('finding', () => {
       texts.find('test.shop.Mail', 'shipped', { language: 'en', ...(params ? { params } : {}) });
     assert.equal(find({ orderNo: 7, name: 'Ada' }), 'Order 7 of Ada is on its way');
     assert.equal(find({ name: 'Ada' }), 'Order of Ada is on its way');
-    assert.equal(find(), 'Order of is on its way');
+    // Without params the text comes unfilled, for a later step (a template) to fill.
+    assert.equal(find(), 'Order {{orderNo}} of {{name}} is on its way');
+    assert.equal(find({}), 'Order of is on its way');
     // A value that reads like a placeholder stays as it is.
     assert.equal(find({ orderNo: '{{name}}' }), 'Order {{name}} of is on its way');
     testMatch.same(

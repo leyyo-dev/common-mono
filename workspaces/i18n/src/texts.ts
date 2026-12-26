@@ -59,8 +59,9 @@ export interface Texts {
    * The text of `key` under `root`, filled with `params`: in the first language of the fallback
    * chain that has it (by default the language, then its base language: `tr-TR` → `tr`);
    * `undefined` when none has it. Loads the files on first use.
-   * A placeholder without a value in `params` is left out with one space beside it, and warned
-   * about once per placeholder of the text (nvl-1026).
+   * With `params`, a placeholder without a value among them is left out with one space beside it,
+   * and warned about once per placeholder of the text (nvl-1026); without `params` the text comes
+   * unfilled, for a later step to fill.
    */
   find(root: string, key: string, options?: TextOptions): string | undefined;
   /**
@@ -126,7 +127,6 @@ type Layer = ReadonlyMap<string, ReadonlyMap<string, string>>;
 const SEPARATOR = '\u0000';
 
 const log = logger.named('leyyo.common-i18n.Texts');
-const NO_PARAMS: Readonly<Record<string, unknown>> = Object.freeze({});
 
 class TextsImpl implements Texts {
   private _files: readonly Layer[] = [];
@@ -184,19 +184,23 @@ class TextsImpl implements Texts {
   find(root: string, key: string, options: TextOptions = {}): string | undefined {
     this._ensure();
     const text = this._lookup(root, key, options.language ?? callLanguage.locale);
-    return text === undefined ? undefined : this._fill(root, key, text, options.params);
+    // Without params the text stays unfilled: a later step fills it (the `t` helper of
+    // `@leyyo/template` from the data where it stands).
+    return text === undefined || options.params === undefined
+      ? text
+      : this._fill(root, key, text, options.params);
   }
 
   /**
-   * Fills the placeholders of a text; one without a value is dropped with one space beside it and
-   * warned about once per placeholder of the text (nvl-1026): a person never sees `{{orderNo}}`,
-   * as a caller never does in an error's text.
+   * Fills the placeholders of a text with the params given; one without a value among them is
+   * dropped with one space beside it and warned about once per placeholder of the text
+   * (nvl-1026): a person never sees `{{orderNo}}` of a text that was meant to be filled.
    */
   private _fill(
     root: string,
     key: string,
     text: string,
-    params: Readonly<Record<string, unknown>> = NO_PARAMS,
+    params: Readonly<Record<string, unknown>>,
   ): string {
     if (!text.includes('{{')) {
       return text;
