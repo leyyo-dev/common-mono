@@ -858,34 +858,6 @@ The work is led by the comparison session; the code they change is in server-mon
 
 From the vs-nestjs list of 2026-12-24: every case where NestJS is ahead, on a feature Leyyo supports, that is not one of the deliberate trade-offs (`/trade-offs/` of the site) and not by design (trash, restore and history are attached by the product). R:n is a Scoreboard line of nest-vs-leyyo-mono's root README; W:topic:n is a line of `workspaces/<topic>/README.md`. Cases already covered by server-532, server-533, server-562, common-1892, common-1893 and nvl-1012 are not repeated.
 
-- [nvl-1015][per] mistakes: A decorator on the wrong target stops only at import, with its source line since core 2.0.202. NestJS reports it at compile time (TS1238, file and line) (R:109). Type standard decorators by their context so tsc refuses them.
-  - 2026-12-24, decided by the user: type the standard decorators by their context, so tsc refuses
-    a decorator on a wrong target.
-  - 2026-12-24, done in `@leyyo/core` 2.0.290 (common-t2135 to common-t2137): `def.decorate()` is
-    `UniversalDecorator<K>` of the definition's targets, so tsc refuses the core's decorators, the
-    validators and the pipes on a wrong target (TS1238, TS1240, TS1241). Five repositories had to
-    follow (wrappers typed as a plain `UniversalDecorator`, validators of a class without their
-    targets, tests of a wrong target): leyyo/rule-mono (`@leyyo/rule-validator` 2.0.30, and its
-    `commands/rule-types.cjs` reads only the first type argument), leyyo/file-mono
-    (`@leyyo/file-upload` 0.1.7), leyyo/entity-mono (`@leyyo/entity` 2.0.145), leyyo/cqrs-mono
-    (`@leyyo/cqrs` 2.0.19), leyyo/doc-mono (`@leyyo/doc` 2.0.54); every other repository compiled
-    against it unchanged (checked against the declarations before the publish).
-  - 2026-12-24, the sweep is done: every definition with an explicit option type names its
-    targets in security, orm, graphql, util, sql, server, payment, http, entity, doc, sms,
-    widecolumn, websocket, vector, timeseries, search, scanner, llm, legacy, graphdb, email, grpc,
-    app, columnar and bucket (each published, its lock on core 2.0.292 or later); the
-    `RecordCollection.define<...>` calls of record, caller, webhook, lock and broker define no
-    decorator.
-  - 2026-12-26, done in `@leyyo/core` 2.0.309 (common-t2253): `onDecorate` and `replace` get the
-    context of the spec's targets; a check of a kind the decorator cannot be on does not compile.
-  - 2026-12-27, done in `@leyyo/core` 2.0.313, `@leyyo/common-http` 2.0.99 and `@leyyo/server`
-    2.0.167 (common-t2261, common-t2262, server-t778): `defineHost` and `defineEndpoint` keep their
-    targets, and the definitions of common-http and server name theirs, so `@Get` on a class and
-    `@Controller` on a method do not compile (TS1238, TS1241); mistake 2 does not compile on either
-    side (nvl-t107), the editor underlines 7 of 7 (nvl-t539). leyyo/file-mono followed
-    (`@leyyo/file-chunked` 0.2.38, `@leyyo/file-direct` 0.1.17); the other repositories type-check
-    against it unchanged. nest-vs 661b8a5.
-    Left: measure nvl-t109 again after the soak.
 - [nvl-1018][per] input: 100,000 keys on the default limits: Leyyo refuses them before parsing since `@leyyo/server` 2.0.148, 5.6 ms against NestJS's 413 in 1.7 ms, the loop blocked 2.9 against 0.5 ms (a probe of nvl-t221 on 2026-12-26 at a load of 12 to 16; nest-vs-leyyo-mono `workspaces/input`). An array past `INPUT_MAX_ITEMS` stays parsed first (decided 2026-12-26, the session's proposal; the body limit bounds it, see the README). Measure nvl-t221 alone by the protocol with nvl-1065.
 - [nvl-1019][per] rules: Rules cost 79 lines in 2 files, 29–33 per entity; NestJS 70 lines in 1 file, 26–30 (R:131). The community row is `@dataui/crud` 5.3.4 (R:2676).
   - 2026-12-26: on a developer machine Leyyo logs a line per route too (nvl-t1138; the suites run under NODE_ENV=test); the PATCH of a type expression has its id, body and 422 since doc-openapi 2.0.45 (doc-t257). nest-vs 7c908bd.
