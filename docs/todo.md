@@ -888,8 +888,6 @@ From the vs-nestjs list of 2026-12-24: every case where NestJS is ahead, on a fe
   - Left: the context `onDecorate` gets is still the wide `DecoratorContext` with a K given, so a
     `context.kind === 'method'` check stays (app-mono's local events); narrow it by K in the
     registry. Measure nvl-t109 again after the soak.
-- [nvl-1016][per] mistakes: Five mistakes at once: Leyyo reports 1 in the first start, NestJS 3 (R:115-116; nest-vs-leyyo-mono `workspaces/mistakes`, nvl-t123). The conflict of a decorator is thrown at the import, so it is a start of its own; report it with the start's other problems.
-  - Measured again 2026-12-26 on core 2.0.298: both run at the third start, Leyyo with all five reported, NestJS with four (nvl-t124).
 - [nvl-1017][per] input: A field added later without a rule is open (200); CASL refuses a new `creditCents` until it is allowed (403) (R:118). Offer deny by default for fields without a rule.
   - 2026-12-24, decided (the session's proposal): the default stays open; a class or the
     application may turn its fields without a rule to deny (`@FieldAccess({ default: 'deny' })`, a
