@@ -46,7 +46,7 @@ const isolatedDef = builtin('leyyo.core.Isolated', () =>
     onDecorate(_options, context) {
       // Defined on the main thread, its modules stay loaded there: what isolation was for is lost.
       if (!isolatedWorkerMode.isActive && !lazyMode.isOff) {
-        const name = String(context.name ?? 'an anonymous class');
+        const name = context.name ?? 'an anonymous class';
         developerWarnings.warn(
           'leyyo.core.isolated.loaded.in.main',
           `${name} is @Isolated, yet it is loaded on the main thread`,

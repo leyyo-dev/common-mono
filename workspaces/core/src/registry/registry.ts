@@ -107,14 +107,18 @@ export interface DecoratorSpec<O, K extends DecoratorTarget = DecoratorTarget> {
   readonly requiresClass?: readonly DecoratorRef[];
   /** Validates the options; throws when they are invalid. */
   readonly validate?: (options: O) => void;
-  /** The decorator's own work after it is recorded (e.g. writing a rule to the metadata). */
-  readonly onDecorate?: (options: O, context: DecoratorContext) => void;
+  /**
+   * The decorator's own work after it is recorded (e.g. writing a rule to the metadata). Its
+   * context is that of the spec's targets (`ClassMethodDecoratorContext` for `['method']`), so a
+   * check of `context.kind` is needed only for a decorator of several targets (nvl-1015).
+   */
+  readonly onDecorate?: (options: O, context: DecoratorContextMap[K]) => void;
   /**
    * Replaces the decorated value (e.g. accessor get/set for lazy injection, a wrapped method).
    * Its result is what the TC39 decorator returns; `undefined` keeps the value as it is.
    * Only the original definition replaces; aliases use the original's replacement.
    */
-  readonly replace?: (options: O, value: unknown, context: DecoratorContext) => unknown;
+  readonly replace?: (options: O, value: unknown, context: DecoratorContextMap[K]) => unknown;
 }
 
 /** Specification of an alias, passed to `DecoratorDef.alias`. */
@@ -372,8 +376,11 @@ export class DecoratorDef<
     ]);
     this.parent = parent;
     this._validate = spec.validate;
-    this._onDecorate = spec.onDecorate;
-    this._replace = spec.replace;
+    // The registry checks the target before it runs them, so the context is one of K's.
+    this._onDecorate = spec.onDecorate as
+      ((options: O, context: DecoratorContext) => void) | undefined;
+    this._replace = spec.replace as
+      ((options: O, value: unknown, context: DecoratorContext) => unknown) | undefined;
     this._defaults = parent === undefined ? { ...defaults } : { ...parent._defaults, ...defaults };
     this._view = {
       hasOwnWork: () => this._hasOwnWork,
@@ -764,7 +771,7 @@ export class Registry {
         },
       );
     }
-    return this._define(spec) as unknown as DecoratorDef<O, K>;
+    return this._define(spec as unknown as DecoratorSpec<O>) as unknown as DecoratorDef<O, K>;
   }
 
   /**
@@ -774,7 +781,10 @@ export class Registry {
   private _defineSystem<O = undefined, const K extends DecoratorTarget = DecoratorTarget>(
     spec: Omit<DecoratorSpec<O, K>, 'category'>,
   ): DecoratorDef<O, K> {
-    return this._define<O>({ ...spec, category: 'system' }) as unknown as DecoratorDef<O, K>;
+    return this._define<O>({
+      ...spec,
+      category: 'system',
+    } as unknown as DecoratorSpec<O>) as unknown as DecoratorDef<O, K>;
   }
 
   /** Adds a category, e.g. `entity` of an ORM wrapper. */

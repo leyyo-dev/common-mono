@@ -367,7 +367,7 @@ const fieldDef = builtin('leyyo.core.Field', () =>
           );
         }
       }
-      if (context.kind === 'field' && (context.private || context.static)) {
+      if (context.private || context.static) {
         throw new DeveloperError(
           'leyyo.core.dto.invalid-field',
           `@Field must be on a public instance field: ${String(context.name)}`,

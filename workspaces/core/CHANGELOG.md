@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.309 (2026-12-26)
+
+core: onDecorate and replace get the context of their spec's targets (nvl-1015, common-t2253)
+
 ## 2.0.308 (2026-12-26)
 
 config: a required key never set reads "required, not set" (nvl-1034, common-t2252)

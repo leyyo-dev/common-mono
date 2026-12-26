@@ -220,9 +220,6 @@ const ignoreRules = builtin('leyyo.core.IgnoreRules', () =>
     repeat: 'multiple',
     inherit: 'none',
     onDecorate(options, context) {
-      if (context.kind === 'class') {
-        return;
-      }
       registry.$leyyo.addClearRule(context.metadata, {
         defs: options.decorators,
         tags: [],

@@ -612,3 +612,18 @@ Decided by proposal, by the session that works the nvl items (nvl-1034), not by 
   required", where it read the parser's `Expected <type> at $.field, got undefined`; a value that
   was set and does not fit keeps the parser's message (nvl-1034).
 - Tests: `workspaces/core/test/config-env-file.test.ts` (common-t2251, common-t2252).
+
+## Notes on the context of a decorator's own work (2026-12-26)
+
+Decided by proposal, by the session that works the nvl items (nvl-1015), not by the user yet.
+
+- `onDecorate` and `replace` of a `DecoratorSpec` get the context of the spec's targets
+  (`DecoratorContextMap[K]`): a decorator of `['method']` reads `context.static` and
+  `context.private` without a check of `context.kind`, and a check of a kind it cannot be put on
+  does not compile (TS2367), as `decorate()` is typed by the targets since `@leyyo/core` 2.0.290.
+  A spec with a wide list of targets gets every context, as before.
+- Types only: the registry still refuses a wrong target at run time before it runs them, so the
+  context they get is always one of the targets. Three checks of the core that the type now
+  makes redundant were dropped (`IgnoreRules`, `@Field`, `@Isolated`); the decorators of other
+  repositories compile unchanged (their checks of `kind` name a kind of their targets).
+- Tests: `workspaces/core/test/decorator-targets.test.ts` (common-t2253).

@@ -148,4 +148,35 @@ export class Contact {
       { code: 1238, line: '@Upper() export class UpperClass {}' },
     ]);
   });
+
+  test('[common-t2253] onDecorate and replace get the context of the targets of their spec: a method decorator reads `static` without a check of `kind`, and a check of another kind does not compile', () => {
+    const found = diagnosticsOf(`
+import { registry } from '@leyyo/core';
+
+export const Timed = registry.define({
+  fqn: 'test.targets.Timed',
+  targets: ['method'],
+  onDecorate(_options, context) {
+    if (context.static || context.private) {
+      return;
+    }
+    context.addInitializer(() => undefined);
+  },
+  replace: (_options, value, context) => (String(context.name).length > 0 ? value : undefined),
+});
+
+export const Either = registry.define({
+  fqn: 'test.targets.Either',
+  targets: ['field', 'accessor'],
+  onDecorate(_options, context) {
+    const isField = context.kind === 'field';
+    if (context.kind === 'class') {
+      return;
+    }
+    void isField;
+  },
+});
+`);
+    testMatch.same(found, [{ code: 2367, line: "if (context.kind === 'class') {" }]);
+  });
 });
