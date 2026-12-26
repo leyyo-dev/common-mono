@@ -902,7 +902,7 @@ From the vs-nestjs list of 2026-12-24: every case where NestJS is ahead, on a fe
     does not compile.
   - 2026-12-26: the method override and the job warning are kept as they are on purpose (roles
     README "Left as it is, on purpose", nest-vs 5ca60d2). Left: measure nvl-t411 after the soak.
-- [nvl-1033][per] texts: There are no plurals (R:274). The sample takes 16 files and 220 lines against 8 and 145 (R:275). A missing text or key is silent; NestJS writes a WARN line (R:277). Text keys are not typed and give no compile error (R:278).
+- [nvl-1033][per] texts: There are no plurals (R:274). The sample takes 16 files and 220 lines against 8 and 145 (R:275). Text keys are not typed and give no compile error (R:278).
   - 2026-12-24, cut in `@leyyo/common-i18n` 2.0.60 (common-t2133): an error told in another
     language than the call's is warned about once per text and language, as `texts.show` does. An
     error whose text is in no file stays quiet on purpose: the message of its class is its text,
