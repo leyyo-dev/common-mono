@@ -915,8 +915,10 @@ From the vs-nestjs list of 2026-12-24: every case where NestJS is ahead, on a fe
     where NestJS answers the raw key. Left: the fallback of a text that is no error, plurals, the
     lines of the sample, typed keys.
 - [nvl-1034][per] config: `.env` is left to a Node.js flag, and the message names ".env" although the file is not read (R:284). `config.get` is refused at import (R:286). The sample takes 27 lines against 15 and 18, and 150 against 93–142 (R:288). Joi's messages are plainer: "is required" against "Expected leyyo.core.PlainText at $.supplierUrl, got undefined" (R:2770). An empty value takes the default silently, where Joi refuses it (R:2771).
-  - 2026-12-24, decided by the user: an empty value takes the default, as now. Left: the plainer
-    messages and the `.env` wording.
+  - 2026-12-24, decided by the user: an empty value takes the default, as now.
+  - 2026-12-26, done in `@leyyo/core` 2.0.307 (common-t2251, nest-vs 65ab739): a failed start names
+    the keys of a `.env` the process did not read and the flag that reads it. Reading the file stays
+    Node.js's. Left: the plainer messages (R:2770).
 - [nvl-1035][per] options: A NestJS app passes code values to `forRoot` (a function, an object of another package); Leyyo needs a provider through `attach` (W:options/suite:80).
 - [nvl-1036][per] testing: A test token takes 8 lines against 3 (R:298). There is no documented way to test a role without a token; NestJS has `overrideGuard` (R:299). The runner config takes 25 lines against 7 (R:300). A missing or a fourth dependency runs the real one, where the NestJS test fails loudly and names the class (R:2777-2778).
   - 2026-12-24, decided (the session's proposal): a test container that fails loudly and names the
