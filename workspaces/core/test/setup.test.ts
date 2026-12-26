@@ -8,6 +8,7 @@ import {
   LateSetupError,
   OnReady,
   Registry,
+  registry,
   setupError,
 } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
@@ -230,5 +231,67 @@ describe('the end of the setup', () => {
     assert.equal(error?.code, 'setup-test.bad-module');
     assert.equal(failing.state, 'failed');
     assert.equal(isSetupDone(), false);
+  });
+});
+
+describe('a conflict of the process-wide registry during the setup', () => {
+  /** Two field markers of the process-wide registry that cannot be used together. */
+  function globalPair(name: string) {
+    const a = registry.define({ fqn: `setup-test.${name}A`, targets: ['field'] });
+    const b = registry.define({ fqn: `setup-test.${name}B`, targets: ['field'] });
+    a.conflicts(b);
+    return { A: a.factory(() => a.decorate()), B: b.factory(() => b.decorate()) };
+  }
+
+  test('[common-t2240] is held at the import and thrown once by the next check (nvl-1016)', () => {
+    const { A, B } = globalPair('Held');
+    class Held {
+      @A()
+      @B()
+      x?: string;
+    }
+    assert.ok(Held);
+    testMatch.like(
+      testTool.errorOf(() => {
+        registry.check();
+      }),
+      {
+        code: 'leyyo.core.decorator.conflict',
+        params: { decorators: ['setup-test.HeldA', 'setup-test.HeldB'] },
+      },
+    );
+    registry.check();
+  });
+
+  test('[common-t2241] fails the start, which can report it with its other problems', async () => {
+    const { A, B } = globalPair('Start');
+    class Started {
+      @A()
+      @B()
+      x?: string;
+    }
+    assert.ok(Started);
+    const error = await testTool
+      .lifecycle()
+      .start()
+      .then(
+        () => undefined,
+        (e: unknown) => e,
+      );
+    testMatch.like(error, { code: 'leyyo.core.decorator.conflict' });
+  });
+
+  test('[common-t2242] is thrown at once after the setup, as on a registry of its own', async () => {
+    await testTool.lifecycle().start();
+    const { A, B } = globalPair('Late');
+    const define = () => {
+      class Late {
+        @A()
+        @B()
+        x?: string;
+      }
+      return Late;
+    };
+    assert.ok(testTool.errorOf(define) instanceof LateSetupError);
   });
 });

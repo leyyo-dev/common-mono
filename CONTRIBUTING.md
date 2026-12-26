@@ -503,3 +503,21 @@ in one place (`keep` of `planMiddleware`, `workspaces/core/src/handler/compile.t
   secures its route by itself" and server-t710 state that a method's `@Public()` drops the class's
   `@Signed`), and the READMEs of `@leyyo/security`, `@leyyo/webhook-receiver` and the payment and
   SMS webhook rules where `@Public` beside a self-securing rule is described.
+
+## Notes on a decorator conflict at the import (2026-12-26)
+
+Decided by proposal, by the session that works the nvl items (nvl-1016), not by the user yet.
+
+- A conflict of two decorators on one target (`def.conflicts`) used to be thrown when the second
+  decorator was applied, so an import failed on it alone and a start found nothing else: five
+  mistakes at once were reported one in the first start (nest-vs-leyyo-mono `workspaces/mistakes`,
+  nvl-t123). The process-wide registry now holds such a conflict during the setup
+  (`registry.$leyyo.holdConflicts()`, set in `globalRegistry`), and the next `registry.check()`
+  throws it, first and once; the start runs that check among its others, so the conflict comes
+  in one `StartCheckError` with the keys of a config that does not load.
+- Held only while the setup runs: after it (a unit loaded later) the conflict is thrown at once
+  as a `LateSetupError`, and a registry of its own (`new Registry()`, the tests') throws at once
+  as before. Code that decorates with the process-wide registry and never starts or checks it no
+  longer sees the conflict; the start of an application and the test kit (`useTestApp`) always
+  check it.
+- Tests: `workspaces/core/test/setup.test.ts` (common-t2240 to t2242).

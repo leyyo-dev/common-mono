@@ -1,7 +1,8 @@
 import pkg from '../../package.json' with { type: 'json' };
 import { DeveloperError } from '../errors/base.error.ts';
 import { developerWhere } from '../errors/developer-where.ts';
-import { setupError } from '../lifecycle/setup.ts';
+import { MultipleError } from '../errors/multiple.error.ts';
+import { isSetupDone, setupError } from '../lifecycle/setup.ts';
 import { isValidFqn, peekFqn } from './fqn.ts';
 import { metadataKey } from './metadata-key.ts';
 import { resolveForward } from './forward.ts';
@@ -272,6 +273,13 @@ export interface RegistryLeyyo {
   adopt(def: DecoratorRef): void;
   /** Adds conflicting pairs; `def.conflicts(...)` calls it. */
   addConflicts(def: DecoratorRef, others: readonly ConflictTarget[]): void;
+  /**
+   * From now on a conflict on one target found when a decorator is applied during the setup is
+   * held and thrown by the next `check()`, so the start reports it with its other problems
+   * instead of an import failing on it alone (nvl-1016). The process-wide registry holds them; a
+   * registry of its own (a test's) throws at once. After the setup it throws at once again.
+   */
+  holdConflicts(): void;
   /** Body of the decorator produced by `def.decorate(...)`. */
   apply<O>(def: DecoratorDef<O>, options: O, value: unknown, context: DecoratorContext): unknown;
   /** Rule of the `ClearProto` decorator. */
@@ -657,6 +665,10 @@ export class Registry {
   private readonly _contexts = new Set(BUILTIN_CONTEXTS);
   /** Pairs of decorators that cannot share a target; the second side may be an FQN not defined yet. */
   private readonly _conflicts: (readonly [DecoratorRef, DecoratorRef | string])[] = [];
+  /** Whether a conflict found when a decorator is applied during the setup waits for `check`. */
+  private _isHoldingConflicts = false;
+  /** The conflicts found when decorators were applied, for the next `check` (nvl-1016). */
+  private readonly _heldConflicts: DeveloperError[] = [];
   /**
    * The definitions named on either side of a conflict (a name once it is defined), kept while
    * neither the conflicts nor the definitions change: most decorators are in no conflict, and the
@@ -693,6 +705,9 @@ export class Registry {
       },
       addConflicts: (def, others) => {
         this._addConflicts(def, others);
+      },
+      holdConflicts: () => {
+        this._isHoldingConflicts = true;
       },
       apply: (def, options, value, context) => this._apply(def, options, value, context),
       addClearRule: (metadata, rule) => {
@@ -945,9 +960,22 @@ export class Registry {
    * Checks the constraints (`requiresClass`, conflicts) of every known class. The lifecycle calls
    * it at the lock and again before `running`, for the classes loaded in between. A class with
    * only member decorators is known from its first instance (or first query) on, and checked then.
+   * A conflict held when its decorator was applied (`$leyyo.holdConflicts`) is thrown first, once:
+   * its class may be one no check ever reaches (only member decorators).
    * @throws {DeveloperError} `leyyo.core.decorator.requires-class`, `leyyo.core.decorator.conflict`.
+   * @throws {MultipleError} of the held conflicts, when there are several.
    */
   check(): void {
+    const held = this._heldConflicts.splice(0);
+    const [first] = held;
+    if (first !== undefined && held.length === 1) {
+      throw first;
+    }
+    if (held.length > 1) {
+      throw MultipleError.of(held, 'Decorators that cannot be used together', {
+        count: held.length,
+      });
+    }
     for (const cls of this._classes) {
       this._checkConstraints(cls);
     }
@@ -1512,7 +1540,7 @@ export class Registry {
         // A member decorator knows only its member; the class is named when the stack names it
         // (common-1748).
         const place = where === entry.member ? developerWhere.placeOf(where) : where;
-        throw setupError(
+        const error = setupError(
           'leyyo.core.decorator.conflict',
           `@${x.fqn} and @${y.fqn} cannot be used together: ${place}`,
           {
@@ -1522,6 +1550,12 @@ export class Registry {
             fix: `Remove @${x.fqn} or @${y.fqn} from ${place}.`,
           },
         );
+        if (this._isHoldingConflicts && !isSetupDone()) {
+          // The start throws it with its other problems; the decorator is kept meanwhile.
+          this._heldConflicts.push(error);
+          return;
+        }
+        throw error;
       }
     }
   }
@@ -1983,6 +2017,7 @@ function globalRegistry(): Registry {
     return slot.registry;
   }
   const registry = new Registry();
+  registry.$leyyo.holdConflicts();
   Object.defineProperty(globalThis, REGISTRY_KEY, {
     value: { version: CORE_VERSION, registry } satisfies GlobalSlot,
   });
