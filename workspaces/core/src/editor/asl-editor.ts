@@ -1,3 +1,4 @@
+import path from 'node:path';
 import type ts from 'typescript';
 import type {
   EditorCompletion,
@@ -38,6 +39,21 @@ export const EDITOR_BUILTIN_TYPES: readonly string[] = Object.freeze([
 const RULE_TYPE = 'leyyo.ctx.type';
 /** The rule of the diagnostic: a type name of `@Field`, `@Input`, `@Output` or `@InputFor`. */
 const RULE_IO_TYPE = 'leyyo.type.name';
+/**
+ * The rule of the diagnostic: a type of the package whose module only `import type` reaches, so
+ * it never runs and its `@Fqn` is never set (nvl-1039).
+ */
+const RULE_UNLOADED = 'leyyo.type.unloaded';
+/** The extensions a relative import may name its module with. */
+const MODULE_EXTENSION = /\.(?:[cm]?[jt]s|tsx|jsx)$/;
+
+/** How the modules of the package are imported: by the path without its extension. */
+interface ImportIndex {
+  /** The modules some file imports as a value, for its side effects or with `import()`. */
+  readonly values: ReadonlySet<string>;
+  /** The modules some file imports with `import type` only. */
+  readonly types: ReadonlySet<string>;
+}
 
 /**
  * The decorators of `@leyyo/core` that take a type expression, by name, with the index of the
@@ -79,7 +95,12 @@ interface TypeSite {
  * - `leyyo.ctx.type`: a type name of a schema nobody defines; `set` would fail at run time with
  *   `leyyo.core.asl.invalid-value` only when the field is first written;
  * - `leyyo.type.name`: a type name of a decorator nobody defines; the type registry would refuse
- *   it only when the class is first used.
+ *   it only when the class is first used;
+ * - `leyyo.type.unloaded`: a type the package defines in a module that its files import only with
+ *   `import type` (as `consistent-type-imports` of typescript-eslint asks for a class named only by
+ *   its FQN): the module never runs, so the start refuses the handler with
+ *   `leyyo.core.handler.unknown-type` (nvl-1039). A module that no file imports at all is not
+ *   warned of: it may be an entry, or loaded by path.
  *
  * The field names are left to TypeScript: `AslSchema<T>` already completes and checks the fields
  * of `T` in the schema, and `ctx.set('…')`, `ctx.tokens.x` take only the fields of `T`.
@@ -87,6 +108,7 @@ interface TypeSite {
 class AslEditorImpl implements EditorEntry {
   readonly name = '@leyyo/core (ctx)';
   private readonly _sites = new WeakMap<ts.SourceFile, readonly TypeSite[]>();
+  private readonly _imports = new WeakMap<ts.Program, ImportIndex>();
 
   completions(context: EditorContext, position: number): readonly EditorCompletion[] {
     const { ts, sourceFile } = context;
@@ -144,12 +166,14 @@ class AslEditorImpl implements EditorEntry {
           continue;
         }
         known ??= this._known(context);
-        const message = this._unknown(name, known, pkg.fqnPrefix);
+        const unknown = this._unknown(name, known, pkg.fqnPrefix);
+        const unloaded = unknown === undefined ? this._unloaded(context, name, known) : undefined;
+        const message = unknown ?? unloaded;
         if (message !== undefined) {
           found.push({
             start: start + match.index,
             length: name.length,
-            rule: site.rule,
+            rule: unloaded === undefined ? site.rule : RULE_UNLOADED,
             severity: 'warning',
             message: `${site.where}: ${message}`,
           });
@@ -189,6 +213,99 @@ class AslEditorImpl implements EditorEntry {
     return namespaces.has(namespace)
       ? `the type '${name}' is not defined in ${namespace}`
       : undefined;
+  }
+
+  /**
+   * Why the own type `name` is not loaded, or `undefined`: its module (another file of the
+   * package) is imported somewhere with `import type` and nowhere as a value. A value import whose
+   * names are only types counts as a value, since without `verbatimModuleSyntax` the compiler may
+   * keep it.
+   */
+  private _unloaded(
+    context: EditorContext,
+    name: string,
+    known: { own: ReadonlySet<string> },
+  ): string | undefined {
+    if (!known.own.has(name)) {
+      return undefined;
+    }
+    const { ts, sourceFile, pkg } = context;
+    const file = editorDefinitions
+      .files(context)
+      .find((f) => editorDefinitions.ofFile(ts, f, pkg?.fqnPrefix).types.includes(name));
+    if (file === undefined || file === sourceFile) {
+      return undefined;
+    }
+    const key = file.fileName.replace(MODULE_EXTENSION, '');
+    const index = this._importIndex(context);
+    if (!index.types.has(key) || index.values.has(key)) {
+      return undefined;
+    }
+    let shown = path.relative(path.dirname(sourceFile.fileName), file.fileName);
+    shown = shown.startsWith('.') ? shown : `./${shown}`;
+    return `the module ${shown} of '${name}' is imported only with import type, so it never runs and the start refuses the type (leyyo.core.handler.unknown-type); add import '${shown}';`;
+  }
+
+  /** How the source files of the package import each other, once per program. */
+  private _importIndex(context: EditorContext): ImportIndex {
+    const cached = this._imports.get(context.program);
+    if (cached !== undefined) {
+      return cached;
+    }
+    const { ts } = context;
+    const values = new Set<string>();
+    const types = new Set<string>();
+    for (const file of editorDefinitions.files(context)) {
+      const keyOf = (specifier: ts.Expression | undefined): string | undefined =>
+        specifier !== undefined &&
+        ts.isStringLiteralLike(specifier) &&
+        specifier.text.startsWith('.')
+          ? path.resolve(path.dirname(file.fileName), specifier.text).replace(MODULE_EXTENSION, '')
+          : undefined;
+      const add = (key: string | undefined, isValue: boolean): void => {
+        if (key !== undefined) {
+          (isValue ? values : types).add(key);
+        }
+      };
+      for (const statement of file.statements) {
+        if (ts.isImportDeclaration(statement)) {
+          add(keyOf(statement.moduleSpecifier), !this._isTypeImport(ts, statement));
+        } else if (ts.isExportDeclaration(statement)) {
+          add(keyOf(statement.moduleSpecifier), !statement.isTypeOnly);
+        }
+      }
+      const visit = (node: ts.Node): void => {
+        if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+          add(keyOf(node.arguments[0]), true);
+        }
+        ts.forEachChild(node, visit);
+      };
+      if (file.text.includes('import(')) {
+        visit(file);
+      }
+    }
+    const index = { values, types };
+    this._imports.set(context.program, index);
+    return index;
+  }
+
+  /** Whether an import declaration brings in types only: `import type`, or every name typed. */
+  private _isTypeImport(ts: TypeScript, statement: ts.ImportDeclaration): boolean {
+    const clause = statement.importClause;
+    if (clause === undefined) {
+      return false;
+    }
+    if (editorSyntax.isTypeOnly(ts, clause)) {
+      return true;
+    }
+    const bindings = clause.namedBindings;
+    return (
+      clause.name === undefined &&
+      bindings !== undefined &&
+      ts.isNamedImports(bindings) &&
+      bindings.elements.length > 0 &&
+      bindings.elements.every((e) => e.isTypeOnly)
+    );
   }
 
   /** The types the package defines and those of its dependencies. */

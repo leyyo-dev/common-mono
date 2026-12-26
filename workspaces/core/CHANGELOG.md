@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.312 (2026-12-26)
+
+core: the editor warns of a type whose module only import type reaches (leyyo.type.unloaded, nvl-1039, common-t2259, t2260)
+
 ## 2.0.311 (2026-12-26)
 
 core, common-i18n: a caller gets only the languages the application has texts in (nvl-1033, common-t2255, common-t2256)

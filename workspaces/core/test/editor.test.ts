@@ -159,6 +159,75 @@ describe('types: @Field, @Input, @Output and @InputFor', () => {
   });
 });
 
+describe('types: a module that only import type reaches', () => {
+  const extra = [
+    "import { Field, Fqn } from '@leyyo/core';",
+    "@Fqn('velo.orders.Extra')",
+    'export class Extra {',
+    "  @Field('leyyo.core.PlainText') name!: string;",
+    '}',
+    '',
+  ].join('\n');
+  const reserve = (imports: string): string =>
+    [
+      "import { Field, Fqn } from '@leyyo/core';",
+      imports,
+      "@Fqn('velo.orders.Reserve')",
+      'export class Reserve {',
+      "  @Field('velo.orders.Extra[]') extras!: Extra[];",
+      '}',
+      '',
+    ].join('\n');
+  const WARNING =
+    "leyyo.type.unloaded: @Field of Reserve.extras: the module ./extra.ts of 'velo.orders.Extra' is imported only with import type, so it never runs and the start refuses the type (leyyo.core.handler.unknown-type); add import './extra.ts';";
+
+  test('[common-t2259] a type of the package whose module only import type reaches is a warning; a type-only named import counts too', () => {
+    for (const imports of [
+      "import type { Extra } from './extra.ts';",
+      "import { type Extra } from './extra.js';",
+    ]) {
+      const project = editorProject({
+        'package.json': PACKAGE,
+        'src/extra.ts': extra,
+        'src/reserve.ts': reserve(imports),
+      });
+      assert.deepEqual(project.diagnostics(editor, 'src/reserve.ts'), [WARNING], imports);
+    }
+  });
+
+  test('[common-t2260] a value import, a side-effect import, an export from or an import() anywhere in the package loads the module; a module nobody imports is not warned of', () => {
+    const typed = reserve("import type { Extra } from './extra.ts';");
+    for (const other of [
+      "import './extra.ts';",
+      "import { Extra } from './extra';",
+      "export { Extra } from './extra.ts';",
+      "export const load = () => import('./extra.ts');",
+    ]) {
+      const project = editorProject({
+        'package.json': PACKAGE,
+        'src/extra.ts': extra,
+        'src/reserve.ts': typed,
+        'src/main.ts': other,
+      });
+      assert.deepEqual(project.diagnostics(editor, 'src/reserve.ts'), [], other);
+    }
+    const project = editorProject({
+      'package.json': PACKAGE,
+      'src/extra.ts': extra,
+      'src/reserve.ts': reserve('type Extra = { name: string };'),
+    });
+    assert.deepEqual(project.diagnostics(editor, 'src/reserve.ts'), []);
+    // A test file's value import loads nothing of the application.
+    const tested = editorProject({
+      'package.json': PACKAGE,
+      'src/extra.ts': extra,
+      'src/reserve.ts': typed,
+      'src/extra.test.ts': "import './extra.ts';",
+    });
+    assert.deepEqual(tested.diagnostics(editor, 'src/reserve.ts'), [WARNING]);
+  });
+});
+
 describe('decorators: targets from the manifests', () => {
   const HTTP = {
     'node_modules/@leyyo/common-http/package.json': JSON.stringify({ name: '@leyyo/common-http' }),

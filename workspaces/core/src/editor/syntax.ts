@@ -7,6 +7,11 @@ import type { EditorSpan, TypeScript } from './protocol.ts';
  * imported one.
  */
 export interface EditorSyntax {
+  /**
+   * Whether an import clause is `import type`: `phaseModifier` since TypeScript 6, `isTypeOnly`
+   * before; the editor runs on the project's TypeScript, which may be either.
+   */
+  isTypeOnly(ts: TypeScript, clause: ts.ImportClause | undefined): boolean;
   /** The string literal the cursor is inside (between its quotes); `undefined` elsewhere. */
   stringAt(
     ts: TypeScript,
@@ -167,7 +172,7 @@ class EditorSyntaxImpl implements EditorSyntax {
       if (
         !ts.isImportDeclaration(statement) ||
         !ts.isStringLiteral(statement.moduleSpecifier) ||
-        this._isTypeOnly(ts, statement.importClause)
+        this.isTypeOnly(ts, statement.importClause)
       ) {
         continue;
       }
@@ -202,11 +207,7 @@ class EditorSyntaxImpl implements EditorSyntax {
     return `${classOf(node.parent)}.${member}`;
   }
 
-  /**
-   * Whether an import clause is `import type`: `phaseModifier` since TypeScript 6, `isTypeOnly`
-   * before; the editor runs on the project's TypeScript, which may be either.
-   */
-  private _isTypeOnly(ts: TypeScript, clause: ts.ImportClause | undefined): boolean {
+  isTypeOnly(ts: TypeScript, clause: ts.ImportClause | undefined): boolean {
     const read = clause as
       { readonly phaseModifier?: ts.SyntaxKind; readonly isTypeOnly?: boolean } | undefined;
     return read?.phaseModifier === ts.SyntaxKind.TypeKeyword || read?.isTypeOnly === true;
