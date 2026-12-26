@@ -36,7 +36,17 @@ export interface LanguagePolicyHook extends LanguagePolicy {
    * @throws {DeveloperError} `leyyo.core.language-policy.repeated` for a second policy.
    */
   use(policy: LanguagePolicy): void;
-  /** Back to the default policy. Only for tests. */
+  /**
+   * Limits what a caller can ask for with the default policy (`negotiate`, the `Accept-Language`
+   * of a request) to the languages `languages` gives, while no policy was given to `use`: a caller
+   * asking only for another language gets the default language, its texts, its formats and its
+   * `Content-Language`, not English texts under another language's formats. A tag set by code or
+   * config (`accept`: `callLanguage.set`, `setDefault`) is not limited. `@leyyo/common-i18n` sets it to the languages the application has texts in (and the
+   * default language); `undefined` from the function (no texts of the application) limits
+   * nothing. Asked at every `accept`, so the function returns a set it keeps (nvl-1033).
+   */
+  limitDefault(languages: () => ReadonlySet<string> | undefined): void;
+  /** Back to the default policy. Only for tests; a limit set at import stays. */
   $testReset(): void;
 }
 
@@ -51,15 +61,19 @@ const ISO_639_1 = /^[a-z]{2}$/;
  * @see ISO 639-1
  */
 class IsoLanguagePolicyImpl implements LanguagePolicy {
+  /** The languages accepted, when limited (`limitDefault`). */
+  limit: (() => ReadonlySet<string> | undefined) | undefined;
+
   accept(tag: string): string | undefined {
     const language = languageTags.canonical(tag)?.split('-')[0];
     return language !== undefined && ISO_639_1.test(language) ? language : undefined;
   }
 
   negotiate(header: string): string | undefined {
+    const allowed = this.limit?.();
     for (const range of languageTags.rangesOf(header)) {
       const tag = this.accept(range.tag);
-      if (tag !== undefined) {
+      if (tag !== undefined && (allowed === undefined || allowed.has(tag))) {
         return tag;
       }
     }
@@ -72,7 +86,7 @@ class IsoLanguagePolicyImpl implements LanguagePolicy {
 }
 
 class LanguagePolicyHookImpl implements LanguagePolicyHook {
-  private readonly _default: LanguagePolicy = new IsoLanguagePolicyImpl();
+  private readonly _default = new IsoLanguagePolicyImpl();
   private _used: LanguagePolicy | undefined;
 
   get current(): LanguagePolicy {
@@ -95,6 +109,10 @@ class LanguagePolicyHookImpl implements LanguagePolicyHook {
       );
     }
     this._used = policy;
+  }
+
+  limitDefault(languages: () => ReadonlySet<string> | undefined): void {
+    this._default.limit = languages;
   }
 
   accept(tag: string): string | undefined {

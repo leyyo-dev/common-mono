@@ -617,6 +617,26 @@ Decided by proposal, by the session that works the nvl items (nvl-1034), not by 
   common-t2252, common-t2254).
 - Tests: `workspaces/core/test/config-env-file.test.ts` (common-t2251, common-t2252, common-t2254).
 
+## Notes on the languages a caller gets (2026-12-26)
+
+Decided by proposal, by the session that works the nvl items (nvl-1033), not by the user yet.
+
+- A caller asking for a language without texts (`Accept-Language: de` of an application with `en`
+  and `tr` files) got English texts in German formats under `Content-Language: de`, where
+  nestjs-i18n answers its fallback language. The default policy takes every ISO 639-1 language, and
+  the texts are not part of it until `@leyyo/i18n-locale` is attached with `allowed`.
+- `languagePolicy.limitDefault(languages)` of the core limits `negotiate` of the default policy;
+  `@leyyo/common-i18n` sets it at import to the languages of the application's own text files, its
+  remote texts and the texts changed while running, with the default language. Only `negotiate`:
+  a tag set by code or config (`accept`: `callLanguage.set`, `setDefault`, `prefer` of a stored
+  preference) is not limited, so a configured default without a file of its own still loads.
+- Only the application's own files count: the packages ship `en.json`, which says nothing of the
+  languages the application serves, so an application without files of its own takes every
+  language as before (formats in the caller's language).
+- The set is built once per load of the texts and per default language, so a call reads one set.
+- Tests: `workspaces/core/test/language.test.ts` (common-t2255),
+  `workspaces/i18n/test/texts.test.ts` (common-t2256).
+
 ## Notes on the context of a decorator's own work (2026-12-26)
 
 Decided by proposal, by the session that works the nvl items (nvl-1015), not by the user yet.

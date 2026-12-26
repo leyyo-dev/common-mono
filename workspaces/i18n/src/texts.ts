@@ -3,6 +3,7 @@ import {
   callLanguage,
   DeveloperError,
   formatErrorText,
+  languagePolicy,
   logger,
   packageAssets,
   type ErrorTextSource,
@@ -141,6 +142,20 @@ class TextsImpl implements Texts {
   private _merged = new Map<string, Map<string, string>>();
   private _isLoaded = false;
   private _chain: ((language: string) => readonly string[]) | undefined;
+  /** The languages of the application's own text files (origin `app`). */
+  private _appFileLanguages: ReadonlySet<string> = new Set();
+  /** The languages the application serves, with the default it was built for; see `_served`. */
+  private _servedSet:
+    { readonly languages: ReadonlySet<string> | undefined; readonly fallback: string } | undefined;
+  /** Whether the texts load for `_served`, so a log line of the load does not ask again. */
+  private _isServing = false;
+
+  constructor() {
+    // The default language policy accepts only the languages the application has texts in
+    // (nvl-1033): a caller of another language gets the default language, its texts, formats and
+    // Content-Language, as nestjs-i18n answers it, not English texts under German formats.
+    languagePolicy.limitDefault(() => this._served());
+  }
 
   readonly errorSource: ErrorTextSource = {
     text: (key, locale) => {
@@ -401,6 +416,8 @@ class TextsImpl implements Texts {
     this._merged = new Map();
     this._isLoaded = false;
     this._chain = undefined;
+    this._appFileLanguages = new Set();
+    this._servedSet = undefined;
   }
 
   private _ensure(): void {
@@ -431,10 +448,47 @@ class TextsImpl implements Texts {
 
   /** Every file as a layer of its language; a package's files come before the application's. */
   private _readFiles(): Layer[] {
-    return packageAssets.read('i18n').map((f) => {
+    const app = new Set<string>();
+    const layers = packageAssets.read('i18n').map((f) => {
       const language = f.name.slice(0, -'.json'.length);
+      if (f.origin === 'app') {
+        app.add(language);
+      }
       return new Map([[language, this._layer(f.value, f.path)]]);
     });
+    this._appFileLanguages = app;
+    return layers;
+  }
+
+  /**
+   * The languages the application has texts in, its own files, the remote texts and the texts
+   * changed while running, with the default language; `undefined` when it has none of its own
+   * (a package's texts say nothing of the languages the application serves).
+   */
+  private _served(): ReadonlySet<string> | undefined {
+    if (this._isServing) {
+      return undefined;
+    }
+    this._isServing = true;
+    try {
+      this._ensure();
+    } finally {
+      this._isServing = false;
+    }
+    const fallback = callLanguage.defaultLocale;
+    if (this._servedSet?.fallback !== fallback) {
+      const languages = new Set(this._appFileLanguages);
+      for (const layer of [...this._remote, this._ota]) {
+        for (const language of layer.keys()) {
+          languages.add(language);
+        }
+      }
+      this._servedSet = {
+        languages: languages.size === 0 ? undefined : languages.add(fallback),
+        fallback,
+      };
+    }
+    return this._servedSet.languages;
   }
 
   private _languages(values: Readonly<Record<string, unknown>>, where: string): Layer {
@@ -515,6 +569,7 @@ class TextsImpl implements Texts {
       }
     }
     this._merged = merged;
+    this._servedSet = undefined;
   }
 }
 

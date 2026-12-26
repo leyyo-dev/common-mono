@@ -1,4 +1,4 @@
-import { afterEach, describe, test } from 'vitest';
+import { afterEach, describe, onTestFinished, test } from 'vitest';
 import { strict as assert } from 'node:assert';
 import {
   asl,
@@ -205,6 +205,30 @@ describe('the language policy', () => {
     }, DeveloperError);
     languagePolicy.$testReset();
     assert.equal(languagePolicy.accept('pt-br'), 'pt');
+  });
+});
+
+describe('a limit of the default policy', () => {
+  test('[common-t2255] a caller of the default policy gets only the languages of its limit; a tag set by code, a policy given to use and no set are not limited (nvl-1033)', () => {
+    onTestFinished(() => {
+      languagePolicy.limitDefault(() => undefined);
+    });
+    const allowed = new Set(['en', 'tr']);
+    let limit: ReadonlySet<string> | undefined = allowed;
+    languagePolicy.limitDefault(() => limit);
+    assert.equal(languagePolicy.negotiate('tr-TR'), 'tr');
+    assert.equal(languagePolicy.negotiate('de-DE,tr;q=0.8'), 'tr');
+    assert.equal(languagePolicy.negotiate('de-DE,fr;q=0.8'), undefined);
+    assert.equal(languagePolicy.accept('de-DE'), 'de');
+    limit = undefined;
+    assert.equal(languagePolicy.negotiate('de-DE'), 'de');
+    limit = allowed;
+    languagePolicy.use({
+      accept: (tag) => tag,
+      negotiate: (header) => header,
+      languageOf: (tag) => tag,
+    });
+    assert.equal(languagePolicy.negotiate('de'), 'de');
   });
 });
 

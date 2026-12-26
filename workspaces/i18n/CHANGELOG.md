@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.64 (2026-12-26)
+
+core, common-i18n: a caller gets only the languages the application has texts in (nvl-1033, common-t2255, common-t2256)
+
 ## 2.0.59 (2026-12-13)
 
 Add callLanguage.prefer, texts.show, HttpRequest.bodyStream and the isUnbounded context field mark

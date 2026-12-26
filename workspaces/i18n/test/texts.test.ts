@@ -55,6 +55,27 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
+describe('the languages the application serves', () => {
+  test("[common-t2256] with text files of its own a caller gets only their languages and the default; with only a package's files every language (nvl-1033)", () => {
+    // The package has en and tr, the application nothing: a package says nothing of what the
+    // application serves.
+    assert.equal(languagePolicy.negotiate('de-DE'), 'de');
+    write('app', 'en', { 'test.shop.Note': { hello: 'Hello' } });
+    write('app', 'tr', { 'test.shop.Note': { hello: 'Merhaba' } });
+    texts.load();
+    assert.equal(languagePolicy.negotiate('de-DE,de;q=0.9'), undefined);
+    assert.equal(languagePolicy.negotiate('tr-TR'), 'tr');
+    assert.equal(languagePolicy.negotiate('de-DE,tr;q=0.5'), 'tr');
+    // A default set by config is taken, and served, without a file of its own.
+    onTestFinished(() => {
+      callLanguage.setDefault('en');
+    });
+    callLanguage.setDefault('fr');
+    assert.equal(languagePolicy.negotiate('fr-FR'), 'fr');
+    assert.equal(languagePolicy.negotiate('de'), undefined);
+  });
+});
+
 describe('finding', () => {
   test("[common-t1912] show gives the key or another language's text and warns once per text and language", () => {
     const lines = logger.$testCapture();

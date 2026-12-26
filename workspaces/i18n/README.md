@@ -89,6 +89,17 @@ missing in the language of the call`, with `root`, `key`, `language` and `shownI
   `texts.useRemote(source)` and `texts.loadRemote()` add a text server; `texts.ota.apply(language,
 entries, { actor })` changes texts while running.
 
+## The languages a caller gets
+
+With text files of its own (`assets/i18n/*.json` of the application), the application serves their
+languages, those of its remote texts and of the texts changed while running, and the default
+language: the default language policy of `@leyyo/core` gives a caller (`Accept-Language`) only
+these (`languagePolicy.limitDefault`). A caller asking for another language gets the default
+language, with its texts, its formats and its `Content-Language`, as nestjs-i18n answers it
+(nvl-1033, common-t2256). Without files of its own (a package's files only) every ISO 639-1
+language is taken, as before. A tag set by code or config (`callLanguage.set`, `setDefault`) and a
+policy of `@leyyo/i18n-locale` are not limited.
+
 ## Editor features (`@leyyo/common-i18n/editor`)
 
 `@leyyo/cli-ts`, the TypeScript plugin of the leyyo CLI, loads `@leyyo/common-i18n/editor` through
