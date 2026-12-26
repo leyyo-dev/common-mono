@@ -948,7 +948,6 @@ From the vs-nestjs list of 2026-12-24: every case where NestJS is ahead, on a fe
 - [nvl-1047][per] db-down: Readiness on the defaults answers 200 `DEGRADED`, against 503 (R:448). With a wrong setup Leyyo listens before it has connected (R:453). (The last wait is at most 4 s since core 2.0.286, measured in nvl-t690 on 2.0.295; `CONNECTIONS_START_MAX_WAIT_MS` is the delay setting.)
 - [nvl-1048][per] lost-update: Above 6 writers at once that name no revision, some get 409 by timing; TypeORM accepts them all (R:471). Express adds a weak `ETag` to every JSON answer by default (R:2853). TypeORM writes a partial `UPDATE`.
 - [nvl-1049][per] context: A timeout planned by the call has no caller (R:477). The language stops at service A unless `SERVER_IS_BAGGAGE_TRUSTED` and `PROPAGATION_TRUSTED_KINDS` are set (R:478). Saying why the scheduler may keep runs in memory takes four lines (R:2855).
-- [nvl-1050][per] metrics: Made-up requests are counted in one series per method and status; NestJS counts none (R:489). The built-in metric names are fixed, where NestJS uses the team's own (R:2859-2860).
 - [nvl-1051][per] logs: The access line is off by default, so there is no status field and no line for a 201 or a 422 (R:494). Causes are one JSON text, not nested keyword fields (R:496).
   - 2026-12-24, decided (the session's proposal): the access line is on in `development` and `test`
     and stays off elsewhere by default, where a platform's proxy or gateway already logs requests.
