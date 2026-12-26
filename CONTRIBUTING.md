@@ -637,6 +637,20 @@ Decided by proposal, by the session that works the nvl items (nvl-1033), not by 
 - Tests: `workspaces/core/test/language.test.ts` (common-t2255),
   `workspaces/i18n/test/texts.test.ts` (common-t2256).
 
+## Notes on plurals of texts (2026-12-26)
+
+Decided by proposal, by the session that works the nvl items (nvl-1033), not by the user yet.
+
+- A text had no plural forms: the team picked `left#one` or `left#other` with `Intl.PluralRules`
+  in its own code, where nestjs-i18n and `@nestjs/i18n` pick the form themselves. `find` and `show`
+  now pick it from a number in `params.count`: `key#<form>` of `Intl.PluralRules` of the language,
+  else `key#other`, else `key` (common-t2257).
+- The forms are keys of the same flat entity, as the variations (`#hint`) already are: the files
+  stay `Record<string, string>` (the `txt` rule), no nested objects as nestjs-i18n writes them.
+- A key that names a form (`left#one`) is taken as it is; a `count` that is no finite number picks
+  nothing. One `PluralRules` per language, made at its first use; a text without forms costs one
+  or two map reads more when a `count` is given.
+
 ## Notes on the context of a decorator's own work (2026-12-26)
 
 Decided by proposal, by the session that works the nvl items (nvl-1015), not by the user yet.

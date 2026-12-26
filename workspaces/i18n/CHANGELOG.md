@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.65 (2026-12-26)
+
+common-i18n: plural forms of a text by params.count (nvl-1033, common-t2257)
+
 ## 2.0.64 (2026-12-26)
 
 core, common-i18n: a caller gets only the languages the application has texts in (nvl-1033, common-t2255, common-t2256)

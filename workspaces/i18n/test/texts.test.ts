@@ -55,6 +55,53 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
+describe('plurals', () => {
+  test('[common-t2257] a number in count picks the plural form of the language, else other, else the key itself; without count nothing changes (nvl-1033)', () => {
+    write('app', 'en', {
+      'test.shop.Stock': {
+        'left#one': '{{count}} bike left',
+        'left#other': '{{count}} bikes left',
+        title: 'Stock of {{count}}',
+      },
+    });
+    write('app', 'tr', { 'test.shop.Stock': { 'left#other': '{{count}} bisiklet kaldı' } });
+    write('app', 'pl', {
+      'test.shop.Stock': {
+        'left#one': 'Został {{count}} rower',
+        'left#few': 'Zostały {{count}} rowery',
+        'left#many': 'Zostało {{count}} rowerów',
+        'left#other': 'Zostało {{count}} roweru',
+      },
+    });
+    const left = (language: string, count: number): string | undefined =>
+      texts.find('test.shop.Stock', 'left', { language, params: { count } });
+    assert.deepEqual(
+      [left('en', 1), left('en', 5), left('en', 0)],
+      ['1 bike left', '5 bikes left', '0 bikes left'],
+    );
+    // Turkish has no plural of nouns after a number: one form, `other`.
+    assert.deepEqual([left('tr', 1), left('tr', 5)], ['1 bisiklet kaldı', '5 bisiklet kaldı']);
+    assert.deepEqual(
+      [left('pl', 1), left('pl', 3), left('pl', 5), left('pl', 1.5)],
+      ['Został 1 rower', 'Zostały 3 rowery', 'Zostało 5 rowerów', 'Zostało 1.5 roweru'],
+    );
+    assert.equal(
+      texts.show('test.shop.Stock', 'left', { language: 'en', params: { count: 2 } }),
+      '2 bikes left',
+    );
+    // A text without forms takes count as any param; without count there is no form to pick.
+    assert.equal(
+      texts.find('test.shop.Stock', 'title', { language: 'en', params: { count: 3 } }),
+      'Stock of 3',
+    );
+    assert.equal(texts.find('test.shop.Stock', 'left', { language: 'en' }), undefined);
+    assert.equal(
+      texts.find('test.shop.Stock', 'left#one', { language: 'en', params: { count: 7 } }),
+      '7 bike left',
+    );
+  });
+});
+
 describe('the languages the application serves', () => {
   test("[common-t2256] with text files of its own a caller gets only their languages and the default; with only a package's files every language (nvl-1033)", () => {
     // The package has en and tr, the application nothing: a package says nothing of what the

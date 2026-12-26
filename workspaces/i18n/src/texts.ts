@@ -35,7 +35,10 @@ export interface RemoteTextSource {
 export interface TextOptions {
   /** The language or locale; the locale of the running call (`callLanguage.locale`) by default. */
   readonly language?: string;
-  /** Values of the `{{name}}` placeholders. */
+  /**
+   * Values of the `{{name}}` placeholders. A number in `count` picks the plural form of the text:
+   * `key#one`, `key#few`, ... by `Intl.PluralRules` of the language, else `key#other`, else `key`.
+   */
   readonly params?: Readonly<Record<string, unknown>>;
 }
 
@@ -147,6 +150,8 @@ class TextsImpl implements Texts {
   /** The languages the application serves, with the default it was built for; see `_served`. */
   private _servedSet:
     { readonly languages: ReadonlySet<string> | undefined; readonly fallback: string } | undefined;
+  /** The plural rules by language, made on first use. */
+  private readonly _pluralRules = new Map<string, Intl.PluralRules>();
   /** Whether the texts load for `_served`, so a log line of the load does not ask again. */
   private _isServing = false;
 
@@ -199,7 +204,8 @@ class TextsImpl implements Texts {
 
   find(root: string, key: string, options: TextOptions = {}): string | undefined {
     this._ensure();
-    const text = this._lookup(root, key, options.language ?? callLanguage.locale);
+    const language = options.language ?? callLanguage.locale;
+    const text = this._lookup(root, this._pluralOf(root, key, language, options.params), language);
     // Without params the text stays unfilled: a later step fills it (the `t` helper of
     // `@leyyo/template` from the data where it stands).
     return text === undefined || options.params === undefined
@@ -253,7 +259,10 @@ class TextsImpl implements Texts {
   show(root: string, key: string, options: TextOptions = {}): string {
     const locale = options.language ?? callLanguage.locale;
     const language = locale.split('-')[0] ?? locale;
-    const found = this.languageOf(root, key, { language: locale });
+    this._ensure();
+    const found = this.languageOf(root, this._pluralOf(root, key, locale, options.params), {
+      language: locale,
+    });
     if (found !== undefined) {
       if ((found.split('-')[0] ?? found) !== language) {
         this._warnMissing(root, key, language, found);
@@ -264,7 +273,11 @@ class TextsImpl implements Texts {
     // keys of a language nobody translated (nvl-1043).
     const fallback = callLanguage.defaultLocale;
     const shown =
-      fallback === locale ? undefined : this.languageOf(root, key, { language: fallback });
+      fallback === locale
+        ? undefined
+        : this.languageOf(root, this._pluralOf(root, key, fallback, options.params), {
+            language: fallback,
+          });
     this._warnMissing(root, key, language, shown);
     return shown === undefined
       ? key
@@ -424,6 +437,45 @@ class TextsImpl implements Texts {
     if (!this._isLoaded) {
       this.load();
     }
+  }
+
+  /**
+   * The key of the plural form of `key` for `params.count` in `language` (nvl-1033): `key#one`,
+   * `key#few`, ... by `Intl.PluralRules`, else `key#other`, else `key`; `key` itself without a
+   * number in `count` or for a key that names a form already.
+   */
+  private _pluralOf(
+    root: string,
+    key: string,
+    language: string,
+    params: Readonly<Record<string, unknown>> | undefined,
+  ): string {
+    const count = params?.['count'];
+    if (typeof count !== 'number' || !Number.isFinite(count) || key.includes('#')) {
+      return key;
+    }
+    const form = this._pluralRulesOf(language)?.select(count);
+    for (const candidate of form === undefined ? ['other'] : [form, 'other']) {
+      const variant = `${key}#${candidate}`;
+      if (this._lookup(root, variant, language) !== undefined) {
+        return variant;
+      }
+    }
+    return key;
+  }
+
+  /** The plural rules of a language, made once; `undefined` for a tag `Intl` does not take. */
+  private _pluralRulesOf(language: string): Intl.PluralRules | undefined {
+    let rules = this._pluralRules.get(language);
+    if (rules === undefined) {
+      try {
+        rules = new Intl.PluralRules(language);
+      } catch {
+        return undefined;
+      }
+      this._pluralRules.set(language, rules);
+    }
+    return rules;
   }
 
   private _lookup(root: string, key: string, language: string): string | undefined {
