@@ -890,7 +890,8 @@ From the vs-nestjs list of 2026-12-24: every case where NestJS is ahead, on a fe
   - 2026-12-26: the plain row is equal on one yardstick: `redact` names three keys, `LOG_PII_KEYS` one (nvl-t224; nest-vs 9fbd45c). Left: the lines.
 - [nvl-1025][per] api-docs: A fix per class costs +3 −1 lines against +2 −1 (R:191). Bodies are written in place, where NestJS gives a named schema. The clash message names the routes since `@leyyo/doc-openapi` 2.0.46, still no file (R:2713).
   - 2026-12-26: the refused document and the broker at the start stay on purpose (api-docs README); in `development` the 500 names the clash in its `chain` (nvl-t1139). Left: the lines, the file in the clash message.
-- [nvl-1026][per] live: Texts that change while running need a text server, a client, a webhook route and a secret; nestjs-i18n needs one option, `watch: true` (R:197). An unfilled placeholder of an error's text renders raw (`{{orderNo}}`); nestjs-i18n renders it empty. It follows the user's rule of 2026-12-24 (common-t2114), so it is not changed; a text given params drops one without a value since `@leyyo/common-i18n` 2.0.62. The sample takes 289 lines against 182 (R:198).
+- [nvl-1026][per] live: An unfilled placeholder of an error's text renders raw (`{{orderNo}}`); nestjs-i18n renders it empty. It follows the user's rule of 2026-12-24 (common-t2114), so it is not changed; a text given params drops one without a value since `@leyyo/common-i18n` 2.0.62. The sample takes 289 lines against 182 (R:198).
+  - 2026-12-26: texts from files change while running with one line, `texts.watch()`, as nestjs-i18n `watch: true` (nvl-t1141, nest-vs 97bd6b3); only the text server path takes a server, a client, a route and a secret.
 - [nvl-1027][per] conflict: An unhandled conflict writes no line at the default level; NestJS writes an ERROR line (R:205). It follows the user's decision of 2026-12-23 (a refused call writes nothing at `info`), so it is not changed; the 125 lines against 106 and 99 (R:206) are the statements an ORM writes. Leave it unless the user reopens the decision.
   - 2026-12-26: the default 409 sends nothing of the database since `@leyyo/sql` 2.0.56 on core 2.0.285 (nvl-t302, t313 to t317 re-run on core 2.0.298, nest-vs-leyyo-mono 549ae58).
 - [nvl-1029][per] crud: The sample takes 198 lines against 131, and 232 against 191 with the document and the client (R:222). The generated routes answer 500 until they are written and given access, and the generator writes `PUT` where NestJS writes `PATCH` with `PartialType` (R:223). A forgotten field decorator answers 500 but stores the record, and from then on the list fails (R:227); `leyyo gen` warns of it since `@leyyo/cli-manifest` 2.0.118. A rename with a stale client gives 502 on every read (R:228).
@@ -902,7 +903,7 @@ From the vs-nestjs list of 2026-12-24: every case where NestJS is ahead, on a fe
     does not compile.
   - 2026-12-26: the method override and the job warning are kept as they are on purpose (roles
     README "Left as it is, on purpose", nest-vs 5ca60d2). Left: measure nvl-t411 after the soak.
-- [nvl-1033][per] texts: The sample takes 16 files and 220 lines against 8 and 145 (R:275). Text keys are not typed and give no compile error (R:278).
+- [nvl-1033][per] texts: The sample takes 16 files and 219 lines against 8 and 145 (R:275). Text keys are not typed and give no compile error (R:278).
   - 2026-12-24, cut in `@leyyo/common-i18n` 2.0.60 (common-t2133): an error told in another
     language than the call's is warned about once per text and language, as `texts.show` does. An
     error whose text is in no file stays quiet on purpose: the message of its class is its text,
