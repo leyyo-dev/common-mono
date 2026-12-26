@@ -1,9 +1,11 @@
 import { DeveloperError } from '../errors/base.error.ts';
+import { developerWhere } from '../errors/developer-where.ts';
 import type { HookSet } from '../hook/hook-set.ts';
 import type { HookAddOptions, HookTransport } from '../hook/hook-transport.ts';
 import { testResets } from '../registry/test-resets.ts';
 import { attachGuard } from './attach-guard.ts';
 import { createAttachWatch, type AttachWatch } from './attach-watch.ts';
+import { sourceNeeds, type MissingSource } from './source-needs.ts';
 
 /** The name of an instance created without one (`dsr.4.4`). */
 const DEFAULT_NAME = 'main';
@@ -79,6 +81,13 @@ export interface DataSourcePool<D extends DataSourceItem, H extends object = obj
   /** Every instance, in the order they were attached. */
   list(): D[];
   /**
+   * Says the application needs an instance of the name (`main` when none is given), whatever its
+   * technology: `sqls.needs('orders')`. It attaches nothing, so a package may call it too. The
+   * start fails with `leyyo.core.data-source.needed`, naming every needed source of every pool
+   * that was not attached by then.
+   */
+  needs(name?: string): void;
+  /**
    * Attaches a hook of the area (`docs/hooks.md`): an object of its hook interface, or a transport
    * whose `send` takes its events. Only the application attaches.
    * @throws {DeveloperError} `leyyo.core.pool.attach-in-construction`,
@@ -141,6 +150,8 @@ export class DataSourcePoolImpl<
   private readonly _spec: DataSourcePoolSpec<D, H>;
   private readonly _items = new Map<string, D>();
   private readonly _pending = new Set<object>();
+  /** The names the application needs, each with the line that says so. */
+  private readonly _needs = new Map<string, string | undefined>();
   private _view: DataSourcePoolLeyyo<D> | undefined;
   private readonly _watch: AttachWatch<D> = createAttachWatch<D>();
   /** Whether the leftovers are being attached; a read inside an attach does not start again. */
@@ -208,6 +219,16 @@ export class DataSourcePoolImpl<
     return [...this._items.values()];
   }
 
+  needs(name = DEFAULT_NAME): void {
+    if (this._needs.has(name)) {
+      return;
+    }
+    const holder: { stack?: string } = {};
+    Error.captureStackTrace(holder);
+    this._needs.set(name, developerWhere.find(holder.stack));
+    sourceNeeds.add(this._missing);
+  }
+
   hook(hook: H | HookTransport, options?: HookAddOptions): void {
     const hooks = this._spec.hooks;
     if (hooks === undefined) {
@@ -222,10 +243,21 @@ export class DataSourcePoolImpl<
   $testReset(): void {
     this._items.clear();
     this._pending.clear();
+    this._needs.clear();
     this._isAttaching = false;
     this._watch.$testReset();
     this._spec.hooks?.$testReset();
   }
+
+  /** The needed instances the pool does not hold; one function, so the pool is added once. */
+  private readonly _missing = (): readonly MissingSource[] =>
+    [...this._needs]
+      .filter(([name]) => this.find(name) === undefined)
+      .map(([name, where]) => ({
+        name,
+        where,
+        error: this._spec.errors.notFound(name, [...this._items.keys()]),
+      }));
 
   /**
    * Adds an attached instance.

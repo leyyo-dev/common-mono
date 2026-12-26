@@ -63,12 +63,21 @@ export interface AttachGuardLeyyo {
    * another package or an injectable under construction asks the pool first.
    */
   leftovers<T>(run: () => T): T;
+  /**
+   * Runs `run`, the work of an attach the application applied (`BaseAttach.apply()`): the attaches
+   * of a library's `process()` pass, as the application chose that library with `use`. Nothing
+   * else changes: an attach while the container creates an instance is still refused, and so is one
+   * a package makes outside `run`.
+   */
+  applying<T>(run: () => T): T;
 }
 
 class AttachGuardImpl implements AttachGuard {
   private _view: AttachGuardLeyyo | undefined;
   /** How many `leftovers` runs are open; the checks are off while one is. */
   private _leftoverDepth = 0;
+  /** How many attaches of the application are being applied; packages may attach while one is. */
+  private _applyDepth = 0;
 
   /**
    * Members only leyyo packages use.
@@ -77,6 +86,7 @@ class AttachGuardImpl implements AttachGuard {
   get $leyyo(): AttachGuardLeyyo {
     this._view ??= {
       leftovers: (run) => this._leftovers(run),
+      applying: (run) => this._applying(run),
     };
     return this._view;
   }
@@ -98,6 +108,9 @@ class AttachGuardImpl implements AttachGuard {
         },
       );
     }
+    if (this._applyDepth > 0) {
+      return;
+    }
     const caller = this._callerPackage(spec.owner, spec.skipCreator === true);
     if (caller !== undefined) {
       throw new DeveloperError(
@@ -108,7 +121,7 @@ class AttachGuardImpl implements AttachGuard {
           name: spec.name,
           package: caller,
           hint: 'Only the application attaches, so it alone decides which connections and providers exist and with which options.',
-          fix: `Move the attach of the ${spec.kind} "${spec.name}" out of ${caller} into the application's startup code; the package uses it by name.`,
+          fix: `Move the attach of the ${spec.kind} "${spec.name}" out of ${caller} into the application's startup code; the package uses it by name. A library made to attach creates and adds it in process() of its own BaseAttach, which the application uses.`,
         },
       );
     }
@@ -121,6 +134,16 @@ class AttachGuardImpl implements AttachGuard {
       return run();
     } finally {
       this._leftoverDepth -= 1;
+    }
+  }
+
+  /** Runs `run` with the package check off (`$leyyo.applying`). */
+  private _applying<T>(run: () => T): T {
+    this._applyDepth += 1;
+    try {
+      return run();
+    } finally {
+      this._applyDepth -= 1;
     }
   }
 

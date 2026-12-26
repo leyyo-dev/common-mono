@@ -23,6 +23,7 @@ import { appCall, callHandler } from '../asl/call.ctx.ts';
 import { propagation } from '../asl/propagation.ts';
 import { logger } from '../log/logger.ts';
 import { provider } from '../provider/pool.ts';
+import { sourceNeeds } from '../provider/source-needs.ts';
 import { fieldGuard, permissionCheck, securityNeeds } from '../auth/auth.ts';
 import { CommonConfig } from '../config/common.config.ts';
 import { deployment } from '../config/deployment.ts';
@@ -506,6 +507,13 @@ export class Lifecycle {
         },
         () => {
           this._container.lock();
+        },
+        // What the application needs and nobody attached (`sqls.needs('orders')`), after the
+        // bootstrap hooks, which may attach. An isolated worker relays to the main thread's.
+        () => {
+          if (!isolatedWorkerMode.isActive) {
+            sourceNeeds.check();
+          }
         },
       ]);
       if (locked.length > 0) {

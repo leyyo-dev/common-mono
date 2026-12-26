@@ -3005,7 +3005,8 @@ owner })`, which refuses:
   `leyyo.core.pool.attach-in-construction`; injectables use what the application attached, by
   name;
 - an attach from the code of another package (one registered with its guard's
-  `import.meta.url`): `leyyo.core.pool.attach-from-package`. A callback of the application that a
+  `import.meta.url`): `leyyo.core.pool.attach-from-package`. The attach of a library that the
+  application uses is let through (`BaseAttach`, below). A callback of the application that a
   package calls is the application's own code and may attach.
 
 A setup is checked where it is created too: the frames of the driver whose `create` made it are
@@ -3023,6 +3024,94 @@ packageGuard.register('@leyyo/newsql-cockroachdb', import.meta.url, {
 `packageGuard.chainOf(name)` gives the package, the packages it builds on and those that build on
 it, each way to its end; never its siblings, so another driver on the same base is still refused,
 like any third package (common-t881).
+
+### One place for what an application runs on
+
+`BaseAttach` gathers the attaches of an application in one class, `src/leyyo/attach.ts`, so the code
+of an application can be written without a word about its database, cache or broker, and the one who
+runs it chooses them:
+
+```ts
+// src/leyyo/attach.ts
+import { acmeStandardAttach } from '@acme/standard-attach';
+import { BaseAttach } from '@leyyo/core';
+
+class Attach extends BaseAttach {
+  // Only when it builds on others.
+  protected override ancestors(): void {
+    this.use(acmeStandardAttach);
+  }
+
+  protected process(): void {
+    this.add(NodeHttpProvider.create());
+    this.add(SqlPostgres.named('orders').configure(SQL_POSTGRES_ORDERS_CONFIG));
+  }
+}
+
+export const attach = new Attach();
+```
+
+```ts
+// src/main.ts
+import './index.ts';
+import { lifecycle } from '@leyyo/core';
+import { attach } from './leyyo/attach.ts';
+
+attach.apply();
+await lifecycle.start();
+```
+
+- `apply()` runs the ancestors, each after its own ancestors, then `process()`. An attach reached by
+  two ways runs once. It opens no connection; the start does.
+- `add(item)` takes one `Attachable`, anything with an `attach()`: the setup of a provider or of a
+  data source, an `HttpClient`. Create the setup inside `process()`: a setup created anywhere else in
+  the application is attached at the start also when no `add` names it.
+- `process()` runs before the config is loaded, so give a setup its config token or class
+  (`.configure(X_CONFIG)`), never a value of `config.get(...)`.
+- Two attaches that add the same name to a pool are refused, as two attaches always are
+  (`leyyo.sql.duplicate-name`), so an application never replaces a source of a library unseen. Give
+  yours another name, or leave that attach out.
+- It is optional: an application that attaches in its startup code or in a bootstrap hook keeps
+  working.
+
+**A library with an attach of its own** (a company's standard sources, or a source the library
+insists on) exports an instance with a name that says whose it is:
+
+```ts
+class AcmeStandardAttach extends BaseAttach {
+  protected process(): void {
+    this.add(CacheRedis.configure(CACHE_REDIS_CONFIG));
+  }
+}
+
+export const acmeStandardAttach = new AcmeStandardAttach();
+```
+
+Importing it attaches nothing. Its `process()` may attach only while an application applies an attach
+that uses it; a setup it creates elsewhere, or an `apply()` it calls itself, is refused
+(`leyyo.core.pool.attach-from-package`). The core knows the library by its guard, so it registers one
+with its `import.meta.url` (`packageGuard.register('@acme/standard-attach', import.meta.url)`);
+without it, its code counts as the application's.
+
+**An application without attaches** says which sources it needs, by the pool and the name, never by
+the technology:
+
+```ts
+sqls.needs('orders');
+cache.needs(); // `main`
+```
+
+`needs(name?)` is on every data-source pool and attaches nothing. The start fails after the
+bootstrap hooks when one is not attached, and one error names all of them: `The application needs
+sources that are not attached: sql "orders", cache "main"`. Without it a missing source shows at its
+first use.
+
+| Key                             | When                                                                               |
+| ------------------------------- | ---------------------------------------------------------------------------------- |
+| `leyyo.core.attach.circular`    | Attaches use each other in a circle; `path` names their classes                    |
+| `leyyo.core.attach.wrong-step`  | `add` outside `process()` (in a constructor), or `use` outside `ancestors()`       |
+| `leyyo.core.attach.async`       | `ancestors()` or `process()` is async; an attach runs at once                      |
+| `leyyo.core.data-source.needed` | Sources named with `needs(...)` were not attached; `sources` has the area and name |
 
 ### An area is told of every attach
 

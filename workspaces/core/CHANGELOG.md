@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.316 (2026-12-27)
+
+core: BaseAttach, one attach class of an application with the attaches it uses (apply, use, add); needs(name) of the data-source pools stops the start for a missing source (common-t2265 to common-t2279); ids: cli 1064
+
 ## 2.0.315 (2026-12-27)
 
 core: a member decorator on a class with no class decorator is named with its class, read from the compiled file when the static block's frame has no name (nvl-1021, common-t2264)

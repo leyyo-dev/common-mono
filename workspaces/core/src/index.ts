@@ -981,6 +981,7 @@ export {
   type ProviderClass,
 } from './provider/pool.ts';
 export { Provider } from './provider/provider.ts';
+export { BaseAttach, type Attachable } from './provider/base-attach.ts';
 export { ProviderSetup, type ProviderFactory } from './provider/setup.ts';
 export {
   type AttachGuard,
