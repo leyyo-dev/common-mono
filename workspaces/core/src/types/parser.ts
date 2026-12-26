@@ -20,7 +20,8 @@ interface Token {
 
 const PUNCTUATION = new Set(['<', '>', '[', ']', '(', ')', ',', '|', '&', '{', '}', ':']);
 const NAME_START = /[A-Za-z_$]/;
-const NAME_PART = /[\w$]/;
+/** A dash too, as in every FQN (`isValidFqn`): `velo.pay.cash-accounts.CashAccountRef`. */
+const NAME_PART = /[\w$-]/;
 const DIGIT = /\d/;
 
 /** Splits a type expression into tokens. */

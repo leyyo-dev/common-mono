@@ -84,6 +84,19 @@ describe('parser', () => {
     }
   });
 
+  test('[common-t2263] reads a name with dashes, as an FQN may have; a negative number stays one', () => {
+    const text = 'velo.pay.cash-accounts.CashAccountRef[] | undefined';
+    const node = parseType(text);
+    assert.equal(formatType(node), text);
+    assert.deepEqual(parseType('velo.pay.cash-accounts.CashAccountRef'), {
+      kind: 'ref',
+      name: 'velo.pay.cash-accounts.CashAccountRef',
+      args: [],
+    });
+    assert.deepEqual(parseType('-5 | string'), parseType('-5|string'));
+    assert.equal(formatType(parseType('-5 | string')), '-5 | string');
+  });
+
   test('[common-t1094] reports the column of syntax errors', () => {
     const cases: [string, number][] = [
       ['', 1],

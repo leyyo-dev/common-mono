@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.314 (2026-12-27)
+
+core: a type name may have dashes, as an FQN may (common-t2263); ids: cli 1063, entity 1220
+
 ## 2.0.313 (2026-12-26)
 
 core: defineHost is a class decorator and defineEndpoint a method one in their types (nvl-1039, common-t2261)
