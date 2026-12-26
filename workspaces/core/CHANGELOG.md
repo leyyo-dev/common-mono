@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.305 (2026-12-26)
+
+core: in development the answer of a hidden error carries its chain (nvl-1020, decided by the user)
+
 ## 2.0.300 (2026-12-26)
 
 An entry in a subfolder finds the assets of its package; the fix of a missing types.json names where it was looked for; DEPLOY_ENV unset acts as production (common-2236, common-2237)

@@ -156,6 +156,7 @@ export { DEFAULT_STOP_TIMEOUT_MS, LifecycleConfig } from './config/lifecycle.con
 export type {
   ErrorItem,
   ErrorParams,
+  ErrorChainLink,
   ErrorResponse,
   PublicError,
   SerializedError,

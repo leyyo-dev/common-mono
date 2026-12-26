@@ -68,4 +68,20 @@ export interface ErrorResponse extends PublicError {
    * and thrown as another one starts a new list (`ERRORS_SERVICES_MAX` shortens it).
    */
   services?: string[];
+  /**
+   * Only in `development` (`deployment.environment`), on an answer that hides its error (a 5xx
+   * shown as `leyyo.core.InternalError` and the like): the hidden error and what caused it, from
+   * the error itself down its causes, each with the errors it collected (a ValidationError's
+   * fields). Never in another environment: the messages may carry another service's contract or
+   * a value of the call (CWE-209; nvl-1020, decided by the user 2026-12-26).
+   * @see MITRE CWE-209
+   */
+  chain?: ErrorChainLink[];
+}
+
+/** One error of `ErrorResponse.chain`: its name, its message, and what it collected. */
+export interface ErrorChainLink {
+  name: string;
+  message: string;
+  items?: { name: string; message: string }[];
 }

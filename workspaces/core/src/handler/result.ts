@@ -6,7 +6,9 @@ import { errorServices } from '../errors/error-services.ts';
 import { DEFAULT_SERVICES_MAX, ErrorsConfig } from '../config/errors.config.ts';
 import { MultipleError } from '../errors/multiple.error.ts';
 import { propagation } from '../asl/propagation.ts';
-import type { ErrorResponse, PublicError } from '../errors/types.ts';
+import type { ErrorChainLink, ErrorResponse, PublicError } from '../errors/types.ts';
+import { deployment } from '../config/deployment.ts';
+import { kindTool } from '../errors/kind.ts';
 import { List } from '../types/list.ts';
 import { logger } from '../log/logger.ts';
 import { variants } from '../pipeline/variants.ts';
@@ -246,9 +248,40 @@ export function toErrorResult(thrown: unknown, correlationId?: string): HandlerR
       name: HIDDEN_ERROR_NAME,
       message: 'Internal error',
     };
-    return { ok: false, status, body: { name, message, params: {}, ...around }, error };
+    const chain = deployment.environment === 'development' ? chainOf(error) : undefined;
+    return {
+      ok: false,
+      status,
+      body: { name, message, params: {}, ...around, ...(chain === undefined ? {} : { chain }) },
+      error,
+    };
   }
   return { ok: false, status, body: { ...localized(error), ...around }, error };
+}
+
+/** How deep `chainOf` follows the causes; a loop of causes stops there too. */
+const CHAIN_MAX = 8;
+
+/**
+ * The hidden error and its causes, for an answer in `development` (`ErrorResponse.chain`): names
+ * and messages, no params, no stacks; a MultipleError gives its leaves as `items`.
+ */
+function chainOf(error: BaseError): ErrorChainLink[] {
+  const out: ErrorChainLink[] = [];
+  let at: Error | undefined = error;
+  while (at !== undefined && out.length < CHAIN_MAX) {
+    const items =
+      at instanceof MultipleError
+        ? at.leaves.map((l) => ({ name: kindTool.getPublicName(l), message: l.message }))
+        : [];
+    out.push({
+      name: kindTool.getPublicName(at),
+      message: at.message,
+      ...(items.length === 0 ? {} : { items }),
+    });
+    at = at instanceof BaseError ? at.$causes[0] : undefined;
+  }
+  return out;
 }
 
 /** The public JSON of `error`, its message and its items' in the language of the running call. */

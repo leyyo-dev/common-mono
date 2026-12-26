@@ -576,3 +576,20 @@ Decided by proposal, by the session that works the nvl items (nvl-1055), not by 
   `keepNames: true` as the fix. Same key, so code that tells the errors apart is unchanged.
 - Looked up only when the entry is missing: one pass over the known FQNs, at a failing load.
 - Tests: `workspaces/core/test/catalog.test.ts` (common-t2248).
+
+## Notes on the chain of a hidden error in development (2026-12-26)
+
+Decided by the user on 2026-12-26 (nvl-1020, nvl-1030), on the proposal of the session that works
+the nvl items.
+
+- An answer that hides its error (a 5xx without `isShown`, sent as `leyyo.core.InternalError` and
+  the like) told the caller nothing, also on a developer machine: a field another service renamed
+  was only in the log of the caller's service, where nestia's 500 names it. The detail stays out
+  of every answer outside `development`: the messages may carry another service's contract or a
+  value of the call (CWE-209).
+- In `development` (`deployment.environment`, so a process that did not state its environment
+  never gets it) the body gets `chain`: the hidden error and its first causes down to eight, each
+  with its public name and message, and the leaves of a MultipleError as `items` (a
+  ValidationError's fields). No params, no stacks. `test`, `staging` and `production` are
+  unchanged, and so is an error that is shown.
+- Tests: `workspaces/core/test/error-chain.test.ts` (common-t2249).
