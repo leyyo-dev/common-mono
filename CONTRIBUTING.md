@@ -58,8 +58,13 @@ Workspaces refer to each other with `"*"`. The developer tools (bump, commit, pu
   and the isolated worker together (`splitting`, `format: esm`, `platform: node`, `keepNames`,
   every dependency external). `dist/` holds `index.js`, `testing/index.js`, `editor/index.js`,
   `worker-main.js`, the shared `chunk-*.js` and the `.d.ts` files beside the sources' layout;
-  linked source maps carry the sources (`sourcesContent`), so `src` is not shipped. The other
-  packages keep tsc's output.
+  linked source maps carry the mappings but not the sources (no `sourcesContent`), and `src` is
+  not shipped. The other packages keep tsc's output.
+- The sources left the maps on 2026-12-27 (the user, on the proposal of the session that works
+  the nvl items; nest-vs-leyyo-mono `workspaces/footprint`): they were 2.2 MB of the 7.0 MB
+  package, a fifth of an application's runtime install (11.2 MB). A `where` (`developerWhere`) and Node.js's
+  `--enable-source-maps` map a frame through the mappings alone, so every line an error names
+  stays the line of the source; only a debugger stepping into the core shows no source text.
 - The chunks and the worker sit at the root of `dist/`: the guard's `import.meta.url` is `dist/`
   (so `dist/assets` is found as before) and the isolated runner starts `./worker-main.js` beside
   its chunk. Nothing else reads a path beside a module: the core's version comes from the import of

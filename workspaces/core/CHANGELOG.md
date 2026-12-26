@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.318 (2026-12-27)
+
+core: the bundle's source maps carry the mappings and no sources, 6.7 -> 4.4 MB; a where still names the source line (common-t2283)
+
 ## 2.0.317 (2026-12-27)
 
 core: a guard in src/leyyo/ takes the folder above it as the package's own, for its assets, the attach guard and the second-copy error (fil.2.7); ids: cli 1076, common 2282

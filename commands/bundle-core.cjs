@@ -14,7 +14,8 @@
  * of `dist`, beside each other: the guard's `import.meta.url` is `dist/`, so `dist/assets` is found
  * as before, and the isolated runner finds `./worker-main.js` beside it. Every dependency stays
  * external; `keepNames` keeps class and function names (FQNs and error messages rely on them).
- * Source maps carry the sources (`sourcesContent`), so `src` is not shipped. Two things make the
+ * Source maps carry the mappings only, no `sourcesContent`: a `where` reads the line of the source
+ * through them, and the sources (2.2 MB) are not shipped, neither as `src` nor in the maps. Two things make the
  * order of the chunks safe (esbuild runs shared chunks before the code of an entry): the polyfill
  * and the core's copy check are injected into every module, so they run first wherever the bundle
  * starts.
@@ -67,7 +68,7 @@ const wire =
         platform: 'neutral',
         target: 'es2022',
         sourcemap: 'linked',
-        sourcesContent: true,
+        sourcesContent: false,
         tsconfig: 'tsconfig.build.json',
         logLevel: 'warning',
       });
@@ -85,7 +86,7 @@ wire
     packages: 'external',
     keepNames: true,
     sourcemap: 'linked',
-    sourcesContent: true,
+    sourcesContent: false,
     chunkNames: 'chunk-[hash]',
     tsconfig: 'tsconfig.build.json',
     // Run first in every chunk: the polyfill, and the check that fails a second copy of the core.

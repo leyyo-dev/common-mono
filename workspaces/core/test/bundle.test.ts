@@ -129,4 +129,34 @@ describe('bundle of the core', () => {
       message: `A second copy of @leyyo/core was loaded from ${realpathSync(second)}${sep}; force one version with overrides`,
     });
   });
+
+  test('[common-t2283] the source maps carry the mappings and no sources, and still map a line of a chunk to a source file', async () => {
+    const { SourceMap } = await import('node:module');
+    const dir = bundle();
+    const maps = readdirSync(dir, { recursive: true, encoding: 'utf8' }).filter((f) =>
+      f.endsWith('.js.map'),
+    );
+    assert.ok(maps.length > 0);
+    let mapped = 0;
+    for (const file of maps) {
+      const payload = JSON.parse(readFileSync(join(dir, file), 'utf8')) as {
+        readonly sources: readonly string[];
+        readonly mappings: string;
+        readonly sourcesContent?: unknown;
+      };
+      assert.equal(payload.sourcesContent, undefined, file);
+      // A chunk that only re-exports has no sources and no mappings.
+      assert.equal(payload.mappings.length > 0, payload.sources.length > 0, file);
+      // The first class of the chunk maps to the source file that declares it.
+      const lines = readFileSync(join(dir, file.slice(0, -'.map'.length)), 'utf8').split('\n');
+      const line = lines.findIndex((l) => /^var \w+ = class /.test(l));
+      if (line !== -1) {
+        const entry = new SourceMap(payload as never).findEntry(line, 0);
+        if ('originalSource' in entry && entry.originalSource.includes('src/')) {
+          mapped++;
+        }
+      }
+    }
+    assert.ok(mapped > 0);
+  });
 });
