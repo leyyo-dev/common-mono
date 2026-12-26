@@ -205,6 +205,14 @@ type or number say what the operator takes (`between of id takes 2 values of typ
 a group of one condition given to it in code is refused at its `or`. `page` cuts the result into
 `{ items, pagination }`.
 
+`httpListFilter.requestOf(fqn, fields)` makes the filter request of one list, whose names,
+operators and directions are enums in the API document. `httpListFilter.exampleOf(request)` gives
+a body that route takes: a condition on the first field with an operator of its type and its
+values, and a sort by it (`{ where: [{ name: 'points', op: 'gte', values: [1] }], orderBy: [{
+name: 'points', direction: 'asc' }] }`). `@leyyo/doc-openapi` takes it as the example of the body
+when the request has no `@Example` of its own (nvl-1031, common-t2258): an example made from the
+enums alone could pair a field with an operator its type does not take.
+
 `HttpList` has an optional `actions`: what the caller may do with the list itself, `['create']`
 when it may create a record of the listed entity (clone follows create). A route fills it with
 the third argument of `HttpList.of(items, paging, actions)`; without it the field is left out of

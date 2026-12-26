@@ -256,6 +256,42 @@ describe('the answer of a refused filter (nvl-1031)', () => {
       assert.match(own[2]?.message ?? '', /desc/);
     });
 
+    test('[common-t2258] the example of a filter request is one its route takes, for a field of every type; another class has none (nvl-1031)', () => {
+      const fieldsOf = (type: 'text' | 'number' | 'boolean'): HttpFilterFields<Order> =>
+        Object.fromEntries(
+          Object.entries(FIELDS)
+            .filter(([, f]) => f.type === type)
+            .slice(-1),
+        );
+      const examples = (['text', 'number', 'boolean'] as const).map((type) => {
+        const request = httpListFilter.requestOf(`listfiltertest.Example${type}`, fieldsOf(type));
+        const example = httpListFilter.exampleOf(request);
+        assert.ok(example !== undefined);
+        const parsed = parseInput<HttpFilterRequest>(example, request);
+        assert.deepEqual(
+          itemsOf(() => httpListFilter.apply(ORDERS, parsed, fieldsOf(type))),
+          [],
+        );
+        return example;
+      });
+      testMatch.same(examples, [
+        {
+          where: [{ name: 'title', op: 'starts', values: ['a'] }],
+          orderBy: [{ name: 'title', direction: 'asc' }],
+        },
+        {
+          where: [{ name: 'total', op: 'gte', values: [1] }],
+          orderBy: [{ name: 'total', direction: 'asc' }],
+        },
+        {
+          where: [{ name: 'isPaid', op: 'true' }],
+          orderBy: [{ name: 'isPaid', direction: 'asc' }],
+        },
+      ]);
+      assert.equal(httpListFilter.exampleOf(PageQuery), undefined);
+      assert.equal(httpListFilter.exampleOf({}), undefined);
+    });
+
     test('[common-t2235] a list without fields gets no filter request', () => {
       assert.throws(
         () => httpListFilter.requestOf('listfiltertest.Empty', {}),

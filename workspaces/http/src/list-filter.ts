@@ -238,10 +238,35 @@ export interface HttpListFilter {
    * @throws {DeveloperError} `leyyo.http.filter.no-fields` for a list without fields.
    */
   requestOf(fqn: string, fields: HttpFilterTypes): typeof HttpFilterRequest;
+  /**
+   * An example body of a request that `requestOf` made, one its route takes: a condition on the
+   * first field with an operator of its type and as many values as the operator takes, and a sort
+   * by it (`{ where: [{ name: 'points', op: 'gte', values: [1] }], orderBy: [...] }`). The API
+   * document gives it where the request has no `@Example` (nvl-1031): an example built from the
+   * enums alone paired a field with an operator its type does not take. `undefined` for any other
+   * class.
+   */
+  exampleOf(request: unknown): Readonly<Record<string, unknown>> | undefined;
   page<T>(all: readonly T[], paging: PageQuery): HttpList<T>;
 }
 
+/** An operator of one value and that value, per type, for the examples of `exampleOf`. */
+const EXAMPLE_OF: Readonly<
+  Record<HttpFilterFieldType, { readonly op: string; readonly values?: readonly unknown[] }>
+> = {
+  text: { op: 'starts', values: ['a'] },
+  number: { op: 'gte', values: [1] },
+  boolean: { op: 'true' },
+};
+
 class HttpListFilterImpl implements HttpListFilter {
+  /** The examples of the requests `requestOf` made; a request lives as long as the process. */
+  private readonly _examples = new WeakMap<object, Readonly<Record<string, unknown>>>();
+
+  exampleOf(request: unknown): Readonly<Record<string, unknown>> | undefined {
+    return typeof request === 'function' ? this._examples.get(request) : undefined;
+  }
+
   requestOf(fqn: string, fields: HttpFilterTypes): typeof HttpFilterRequest {
     const names = Object.keys(fields);
     if (names.length === 0) {
@@ -299,6 +324,13 @@ class HttpListFilterImpl implements HttpListFilter {
       @Field(unionType(arrayType(toNode(Order)), refType('undefined')))
       @MaxItems(MAX_ORDERS)
       orderBy?: Order[];
+    }
+    // `names` is not empty (checked above), so the first entry is there.
+    for (const [name, field] of Object.entries(fields).slice(0, 1)) {
+      this._examples.set(Request, {
+        where: [{ name, ...EXAMPLE_OF[field.type] }],
+        orderBy: [{ name, direction: 'asc' }],
+      });
     }
     return Request;
   }

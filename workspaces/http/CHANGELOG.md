@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.98 (2026-12-26)
+
+common-http: httpListFilter.exampleOf, a body the route of a filter request takes (nvl-1031, common-t2258)
+
 ## 2.0.97 (2026-12-26)
 
 common-http: the default of one file applies to HttpFile only, not to unknown (nvl-1052)
