@@ -520,4 +520,7 @@ Decided by proposal, by the session that works the nvl items (nvl-1016), not by 
   as before. Code that decorates with the process-wide registry and never starts or checks it no
   longer sees the conflict; the start of an application and the test kit (`useTestApp`) always
   check it.
-- Tests: `workspaces/core/test/setup.test.ts` (common-t2240 to t2242).
+- A class decorator links its class at the import and checks it there: a conflict of that check
+  is held the same way (every other problem of the link is still thrown), and it replaces the one
+  its member decorator held, so one problem gives one error, the one that names the class.
+- Tests: `workspaces/core/test/setup.test.ts` (common-t2240 to t2243).

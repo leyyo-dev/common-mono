@@ -16,6 +16,7 @@ import {
   parseInput,
   stereotypes,
   typeRecords,
+  registry,
 } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import {
@@ -202,6 +203,8 @@ describe('contract', () => {
         @Field('leyyo.core.PlainText')
         x!: string;
       }
+      // Held at the import, thrown by the start's check (nvl-1016).
+      registry.check();
       return routesOf(Both);
     };
     assert.equal(testTool.codeOf(twoSources), 'leyyo.core.decorator.conflict');
@@ -484,6 +487,7 @@ describe('cookies', () => {
           @Field('leyyo.core.PlainText')
           token!: string;
         }
+        registry.check();
         return declaredSourcesOf(Both);
       }),
       'leyyo.core.decorator.conflict',

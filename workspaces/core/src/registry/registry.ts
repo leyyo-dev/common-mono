@@ -669,6 +669,8 @@ export class Registry {
   private _isHoldingConflicts = false;
   /** The conflicts found when decorators were applied, for the next `check` (nvl-1016). */
   private readonly _heldConflicts: DeveloperError[] = [];
+  /** The held conflict of a class's own metadata, so its link replaces it instead of adding one. */
+  private readonly _heldOf = new WeakMap<object, DeveloperError>();
   /**
    * The definitions named on either side of a conflict (a name once it is defined), kept while
    * neither the conflicts nor the definitions change: most decorators are in no conflict, and the
@@ -1164,7 +1166,7 @@ export class Registry {
     }
     const own = md[ENTRIES] as DecoratorEntry[];
     this._checkRepeat(own, entry as DecoratorEntry, where);
-    this._checkOwnConflict(own, entry as DecoratorEntry, where);
+    this._checkOwnConflict(own, entry as DecoratorEntry, where, md);
     own.push(entry as DecoratorEntry);
     this._version++;
     def.$leyyo.runOnDecorate(options, context);
@@ -1278,7 +1280,32 @@ export class Registry {
       return;
     }
     this._classes.add(target);
-    this._checkConstraints(target);
+    if (!this._isHoldingConflicts || isSetupDone()) {
+      this._checkConstraints(target);
+      return;
+    }
+    try {
+      this._checkConstraints(target);
+    } catch (e) {
+      // A class decorator links its class at the import: its conflict waits for the start too
+      // (nvl-1016); every other problem is thrown as it is.
+      if (!(e instanceof DeveloperError) || e.code !== 'leyyo.core.decorator.conflict') {
+        throw e;
+      }
+      // One problem, one error: the class's names the class, so it replaces the one its member
+      // decorator held.
+      const own = this._ownMetadata(target);
+      const earlier = own === undefined ? undefined : this._heldOf.get(own);
+      const at = earlier === undefined ? -1 : this._heldConflicts.indexOf(earlier);
+      if (at >= 0) {
+        this._heldConflicts[at] = e;
+      } else {
+        this._heldConflicts.push(e);
+      }
+      if (own !== undefined) {
+        this._heldOf.set(own, e);
+      }
+    }
   }
 
   /**
@@ -1514,6 +1541,7 @@ export class Registry {
     existing: readonly DecoratorEntry[],
     entry: DecoratorEntry,
     where: string,
+    metadata: object,
   ): void {
     if (!this._inConflict(entry.def)) {
       return;
@@ -1552,7 +1580,10 @@ export class Registry {
         );
         if (this._isHoldingConflicts && !isSetupDone()) {
           // The start throws it with its other problems; the decorator is kept meanwhile.
-          this._heldConflicts.push(error);
+          if (!this._heldOf.has(metadata)) {
+            this._heldOf.set(metadata, error);
+            this._heldConflicts.push(error);
+          }
           return;
         }
         throw error;

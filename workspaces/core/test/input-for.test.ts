@@ -24,6 +24,7 @@ import {
   token,
   type AnyClass,
   type HandlerContext,
+  registry,
 } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 
@@ -218,6 +219,8 @@ describe('another input type by media type (common-1987)', () => {
           return input;
         }
       }
+      // Held at the import, thrown by the start's check (nvl-1016).
+      registry.check();
       return RawController;
     }, DeveloperError);
     assert.throws(() => {
@@ -231,6 +234,7 @@ describe('another input type by media type (common-1987)', () => {
           return undefined;
         }
       }
+      registry.check();
       return NoneController;
     }, DeveloperError);
     @Controller()

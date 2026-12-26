@@ -294,4 +294,23 @@ describe('a conflict of the process-wide registry during the setup', () => {
     };
     assert.ok(testTool.errorOf(define) instanceof LateSetupError);
   });
+
+  test("[common-t2243] a conflict of a class decorator's class is held as well, once (last: its class stays linked and fails every later start)", () => {
+    const { A, B } = globalPair('Linked');
+    const host = registry.define({ fqn: 'setup-test.LinkedHost', targets: ['class'] });
+    const Host = host.factory(() => host.decorate());
+    @Host()
+    class Linked {
+      @A()
+      @B()
+      x?: string;
+    }
+    assert.ok(Linked);
+    testMatch.like(
+      testTool.errorOf(() => {
+        registry.check();
+      }),
+      { code: 'leyyo.core.decorator.conflict' },
+    );
+  });
 });
