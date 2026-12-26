@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Config, config, ConfigLoadError, Field, testResets } from '@leyyo/core';
-import { testTool } from '@leyyo/core/testing';
+import { testMatch, testTool } from '@leyyo/core/testing';
 
 /** Two required keys, asked for only when read. */
 @Config('envfile.test.Shop', { prefix: 'EFT_SHOP', onDemand: true })
@@ -15,6 +15,8 @@ class ShopConfig {
   mailFrom!: string;
   @Field('leyyo.core.Integer')
   pageSize = 20;
+  @Field("'EUR' | 'TRY'")
+  currency: 'EUR' | 'TRY' = 'EUR';
 }
 
 const folders: string[] = [];
@@ -72,7 +74,7 @@ describe('a .env file the process did not read', () => {
     assert.doesNotMatch(String(none.params['fix']), /did not read/);
   });
 
-  test('[common-t2252] a required key that was never set reads "required, not set"; a value set and wrong keeps the message of the parser (nvl-1034)', async () => {
+  test('[common-t2252] a required key that was never set reads "required, not set"; a value set and wrong says what it must be (nvl-1034)', async () => {
     vi.spyOn(process, 'cwd').mockReturnValue(folder());
     config.load({ sources: [testTool.source({}, 'env')] });
     const unset = errorOf().items.map((i) => i.message);
@@ -85,7 +87,20 @@ describe('a .env file the process did not read', () => {
     config.load({ sources: [testTool.source({ EFT_SHOP_PAGE_SIZE: 'abc' }, 'env')] });
     const wrong = errorOf().items.map((i) => i.message);
     const pageSize = wrong.find((m) => m.startsWith('EFT_SHOP_PAGE_SIZE:')) ?? '';
-    assert.doesNotMatch(pageSize, /required, not set/);
-    assert.match(pageSize, /leyyo\.core\.Integer/);
+    assert.equal(pageSize, 'EFT_SHOP_PAGE_SIZE: must be a value of leyyo.core.Integer');
+  });
+
+  test('[common-t2254] a value set outside a union of literals reads "must be one of", without the value (nvl-1034)', () => {
+    vi.spyOn(process, 'cwd').mockReturnValue(folder());
+    config.load({
+      sources: [
+        testTool.source(
+          { EFT_SHOP_SUPPLIER_URL: 'u', EFT_SHOP_MAIL_FROM: 'm', EFT_SHOP_CURRENCY: 'USD-secret' },
+          'env',
+        ),
+      ],
+    });
+    const messages = errorOf().items.map((i) => i.message);
+    testMatch.same(messages, ["EFT_SHOP_CURRENCY: must be one of 'EUR' | 'TRY'"]);
   });
 });

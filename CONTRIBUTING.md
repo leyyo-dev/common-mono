@@ -609,9 +609,13 @@ Decided by proposal, by the session that works the nvl items (nvl-1034), not by 
   line per key, which the readers of the fix split. Without such keys the fix speaks of "a .env file read with
   --env-file". Nothing is read when the config loads.
 - A required key that was never set reads `required, not set (a value of <type>)`, as Joi's "is
-  required", where it read the parser's `Expected <type> at $.field, got undefined`; a value that
-  was set and does not fit keeps the parser's message (nvl-1034).
-- Tests: `workspaces/core/test/config-env-file.test.ts` (common-t2251, common-t2252).
+  required", where it read the parser's `Expected <type> at $.field, got undefined`. A key that
+  was set and does not fit reads `must be one of 'EUR' | 'TRY'` for a union of literals and
+  `must be a value of <type>` otherwise, as Joi's "must be one of [EUR, TRY]": every config value
+  is text, so the parser's `got string` said nothing. The value itself stays out (it may be a
+  secret; Joi leaves it out too), and a nested path keeps the parser's message (nvl-1034,
+  common-t2252, common-t2254).
+- Tests: `workspaces/core/test/config-env-file.test.ts` (common-t2251, common-t2252, common-t2254).
 
 ## Notes on the context of a decorator's own work (2026-12-26)
 

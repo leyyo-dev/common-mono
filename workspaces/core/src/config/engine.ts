@@ -37,6 +37,9 @@ import type { ConfigKeyCase } from './config-key-case.ts';
 import { ConfigLoadError } from './config-load.error.ts';
 import { ConfigValueError } from './config-value.error.ts';
 
+/** A type the parser names as a union of literals (`'EUR' | 'TRY'`). */
+const LITERAL_UNION = /^'[^']*'(?: \| '[^']*')*$/;
+
 /**
  * A synchronous source of raw config values by key, e.g. the environment or files. Keys are
  * environment keys (`DB_HOST`) or keys of a section's path (`mrp.work-orders.timeout`, what
@@ -1389,16 +1392,24 @@ export class ConfigEngine {
         const key = typeof path === 'string' ? keyOfPath(path, pathKey) : section.fqn;
         const expected = item.params['expected'];
         const field = typeof path === 'string' ? /^\$\.([^.[]+)$/.exec(path)?.[1] : undefined;
-        // A required key that was never set says so, as Joi's "is required" does; the parser's
-        // "Expected <type> at $.field, got undefined" stays for a value that was set (nvl-1034).
+        // A required key that was never set says so, as Joi's "is required" does; a key of the
+        // section that was set and does not fit says what it must be, as Joi's "must be one of":
+        // every value of a config is text, so the parser's "got string" says nothing, and the
+        // value itself stays out (it may be a secret). A nested path keeps the parser's message
+        // (nvl-1034).
         const isUnset = field !== undefined && raw[field] === undefined;
+        const problem =
+          typeof expected !== 'string' || field === undefined
+            ? item.message
+            : isUnset
+              ? `required, not set (a value of ${expected})`
+              : LITERAL_UNION.test(expected)
+                ? `must be one of ${expected}`
+                : `must be a value of ${expected}`;
         problems.push(
           new ConfigValueError({
             key,
-            problem:
-              isUnset && typeof expected === 'string'
-                ? `required, not set (a value of ${expected})`
-                : item.message,
+            problem,
             section: section.fqn,
             hint: 'Config values are read as text (environment, files) and cast to the type of their field once, at start.',
             fix: `${typeof expected === 'string' ? `Set ${key} to a value of ${expected}` : `Correct ${key}`}${

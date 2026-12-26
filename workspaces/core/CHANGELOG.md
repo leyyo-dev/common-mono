@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.310 (2026-12-26)
+
+core: a config value set and wrong reads what it must be, without the value (nvl-1034, common-t2254)
+
 ## 2.0.309 (2026-12-26)
 
 core: onDecorate and replace get the context of their spec's targets (nvl-1015, common-t2253)
