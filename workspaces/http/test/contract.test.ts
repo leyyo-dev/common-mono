@@ -303,7 +303,7 @@ describe('contract', () => {
     }
   });
 
-  test('[common-t2250] a field of one file takes one file unless maxCount says more; a list keeps the form limit', () => {
+  test('[common-t2250] a field of one file takes one file unless maxCount says more; a list or an unknown keeps the form limit', () => {
     class GalleryDto {
       @Upload()
       @Field('leyyo.http.HttpFile')
@@ -317,6 +317,12 @@ describe('contract', () => {
       @Upload({ maxCount: 3 })
       @Field('leyyo.http.HttpFile')
       scan!: HttpFile;
+      @Upload()
+      @Field('leyyo.http.HttpFile | null')
+      logo!: HttpFile | null;
+      @Upload()
+      @Field('unknown')
+      any!: unknown;
     }
     @HttpApi('/galleries')
     class GalleryApi {
@@ -335,6 +341,8 @@ describe('contract', () => {
         ['back', 1],
         ['photos', undefined],
         ['scan', 3],
+        ['logo', 1],
+        ['any', undefined],
       ],
     );
   });

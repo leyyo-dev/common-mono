@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.97 (2026-12-26)
+
+common-http: the default of one file applies to HttpFile only, not to unknown (nvl-1052)
+
 ## 2.0.96 (2026-12-26)
 
 common-http: a field of one file takes one file by default, so a second stops the read with 413 (nvl-1052, common-t2250)

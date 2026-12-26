@@ -277,7 +277,7 @@ export function sourcesOf(route: HttpRoute, cls: AnyClass): FieldSource[] {
     // A field of one file takes one (nvl-1052): the form read stops at a second file with 413
     // before a byte of it is kept, as Multer's `maxCount: 1`, where the DTO refused it with 422
     // only after it was read whole.
-    return own.source === 'upload' && own.maxCount === undefined && isOneValue(field.node)
+    return own.source === 'upload' && own.maxCount === undefined && isOneFile(field.node)
       ? { ...own, maxCount: 1 }
       : own;
   });
@@ -285,19 +285,19 @@ export function sourcesOf(route: HttpRoute, cls: AnyClass): FieldSource[] {
   return sources;
 }
 
-/** Whether a field's type holds one value, not a list: no array or tuple, also not in a union. */
-function isOneValue(node: TypeNode): boolean {
-  switch (node.kind) {
-    case 'array':
-    case 'tuple':
-      return false;
-    case 'union':
-    case 'intersection':
-      return node.items.every((i) => isOneValue(i));
-    case 'ref':
-    case 'literal':
-      return true;
-  }
+/**
+ * Whether a field's type is one file: `leyyo.http.HttpFile`, alone or beside `undefined` and
+ * `null`. A list, a tuple or a type that may be either (`unknown`) is not.
+ */
+function isOneFile(node: TypeNode): boolean {
+  const items = node.kind === 'union' ? node.items : [node];
+  const files = items.filter((i) => i.kind === 'ref' && i.name === 'leyyo.http.HttpFile');
+  const empty = items.filter(
+    (i) =>
+      (i.kind === 'ref' && (i.name === 'undefined' || i.name === 'null')) ||
+      (i.kind === 'literal' && i.value === null),
+  );
+  return files.length > 0 && files.length + empty.length === items.length;
 }
 
 /**
