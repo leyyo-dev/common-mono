@@ -18,6 +18,15 @@ const HELPER =
 /** The frame of a class body that tsc runs decorators in: `OrderDto.<static_initializer>`. */
 const STATIC_BLOCK = /^(?:.*\s)?([A-Za-z_$][\w$]*)\.<static_initializer>$/;
 
+/**
+ * The same frame without the class (Node.js 24 writes `<static_initializer>` alone for the
+ * `return class X { static { ... } }` of tsc): the class is read from the file before it.
+ */
+const BARE_STATIC_BLOCK = '<static_initializer>';
+
+/** The last class declared before a static block: `class InvoicePrinter {` of tsc's output. */
+const CLASS_BEFORE = /class\s+([A-Za-z_$][\w$]*)(?:\s+extends\s[^{]*)?\s*\{\s*$/;
+
 /** A frame of a stack in a file: its path (or `file:` URL), line and function, when it has one. */
 export interface FileFrame {
   readonly file: string;
@@ -149,13 +158,36 @@ class DeveloperWhereImpl implements DeveloperWhere {
   }
 
   classOf(stack: string | undefined): string | undefined {
-    for (const { fn } of fileFramesOf(stack)) {
-      const name = fn === undefined ? undefined : STATIC_BLOCK.exec(fn)?.[1];
+    for (const { fn, file, line, column } of fileFramesOf(stack)) {
+      const name =
+        fn === BARE_STATIC_BLOCK
+          ? this._classBefore(file, Number(line), Number(column ?? '1'))
+          : fn === undefined
+            ? undefined
+            : STATIC_BLOCK.exec(fn)?.[1];
       if (name !== undefined) {
         return name;
       }
     }
     return undefined;
+  }
+
+  /**
+   * The class whose static block holds the place `line:column` of `file`: the text before the
+   * block's `static {` ends with `class X {` in tsc's output. Read only on the way to an error.
+   */
+  private _classBefore(file: string, line: number, column: number): string | undefined {
+    try {
+      const path = file.startsWith('file:') ? fileURLToPath(file) : file;
+      const lines = readFileSync(path, 'utf8').split('\n');
+      const before = [...lines.slice(0, line - 1), (lines[line - 1] ?? '').slice(0, column - 1)];
+      const text = before.join('\n');
+      const blocks = [...text.matchAll(/\bstatic\s*\{/g)];
+      const block = blocks.at(-1)?.index;
+      return block === undefined ? undefined : CLASS_BEFORE.exec(text.slice(0, block))?.[1];
+    } catch {
+      return undefined;
+    }
   }
 
   placeOf(member: string): string {

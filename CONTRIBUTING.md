@@ -527,7 +527,16 @@ Decided by proposal, by the session that works the nvl items (nvl-1016), not by 
   is held the same way (nvl-1021, 2026-12-26): the first stays, the second is dropped, and when a
   class decorator links the class the held error is made again with the class's name
   (`Repeated.x`, not `x`). A repeat through `registry.assign` is still thrown at once.
+- A member decorator has no class, so the error names it by the stack (`developerWhere.placeOf`):
+  tsc runs member decorators in a static block of the class, and Node.js 24 writes that frame as a
+  bare `<static_initializer>`, without the class. The class is then read from the compiled file,
+  the last `class X {` before the frame's `static {` (nvl-1021, 2026-12-27): a conflict or a repeat
+  on a class with no class decorator names `InvoicePrinter.monthlyInvoices`, not
+  `monthlyInvoices`. Only on the way to an error; a bundle that lowers the decorators outside the
+  class (esbuild) still names the member alone.
 - Tests: `workspaces/core/test/setup.test.ts` (common-t2240 to t2245).
+- Tests of the class read from the file: `workspaces/core/test/developer-guide.test.ts`
+  (common-t2264).
 
 ## Notes on a placeholder of a text without a value (2026-12-26)
 

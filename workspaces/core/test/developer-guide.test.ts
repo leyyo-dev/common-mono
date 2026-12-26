@@ -214,6 +214,49 @@ describe('where and the class of a decorator', () => {
     assert.equal(developerWhere.classOf(esbuild), undefined);
   });
 
+  test('[common-t2264] a static block without the class in its frame (Node.js 24): the class is read from the compiled file, for each member of it', async () => {
+    const { mkdtempSync, writeFileSync, rmSync, realpathSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'leyyo-where-')));
+    try {
+      const lines = [
+        'let InvoicePrinter = (() => {',
+        '    return class InvoicePrinter {',
+        '        static {',
+        '            __esDecorate(this, null, a, { kind: "method", name: "first", static: false }, null, x);',
+        '            __esDecorate(this, null, b, { kind: "method", name: "second", static: false }, null, x);',
+        '        }',
+        '    };',
+        '})();',
+        'class Other extends Base {',
+        '    static {',
+        '        __esDecorate(this, null, c, { kind: "field", name: "third", static: true }, null, x);',
+        '    }',
+        '}',
+      ];
+      const file = join(dir, 'invoice-printer.js');
+      writeFileSync(file, lines.join('\n'));
+      const stackAt = (line: number): string =>
+        [
+          'Error: x',
+          `    at __esDecorate (${file}:1:1)`,
+          `    at <static_initializer> (${file}:${String(line)}:13)`,
+          `    at ${file}:2:12`,
+        ].join('\n');
+      assert.equal(developerWhere.classOf(stackAt(4)), 'InvoicePrinter');
+      assert.equal(developerWhere.classOf(stackAt(5)), 'InvoicePrinter');
+      assert.equal(developerWhere.classOf(stackAt(11)), 'Other');
+      // A file that cannot be read, or a block with no class before it, names no class.
+      const missing = stackAt(4).replaceAll(file, join(dir, 'gone.js'));
+      assert.equal(developerWhere.classOf(missing), undefined);
+      writeFileSync(file, 'static {\n  x();\n}\n');
+      assert.equal(developerWhere.classOf(stackAt(2)), undefined);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   test('[common-t1880] without source maps on, where maps a compiled file through the map next to it', async () => {
     const { mkdtempSync, mkdirSync, writeFileSync, rmSync, realpathSync } = await import('node:fs');
     const { tmpdir } = await import('node:os');

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.315 (2026-12-27)
+
+core: a member decorator on a class with no class decorator is named with its class, read from the compiled file when the static block's frame has no name (nvl-1021, common-t2264)
+
 ## 2.0.314 (2026-12-27)
 
 core: a type name may have dashes, as an FQN may (common-t2263); ids: cli 1063, entity 1220
