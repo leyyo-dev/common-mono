@@ -876,9 +876,9 @@ From the vs-nestjs list of 2026-12-24: every case where NestJS is ahead, on a fe
     app, columnar and bucket (each published, its lock on core 2.0.292 or later); the
     `RecordCollection.define<...>` calls of record, caller, webhook, lock and broker define no
     decorator.
-  - Left: the context `onDecorate` gets is still the wide `DecoratorContext` with a K given, so a
-    `context.kind === 'method'` check stays (app-mono's local events); narrow it by K in the
-    registry. Measure nvl-t109 again after the soak.
+  - 2026-12-26, done in `@leyyo/core` 2.0.309 (common-t2253): `onDecorate` and `replace` get the
+    context of the spec's targets; a check of a kind the decorator cannot be on does not compile.
+    Left: measure nvl-t109 again after the soak.
 - [nvl-1017][per] input: A field added later without a rule is open (200); CASL refuses a new `creditCents` until it is allowed (403) (R:118). Offer deny by default for fields without a rule.
   - 2026-12-24, decided (the session's proposal): the default stays open; a class or the
     application may turn its fields without a rule to deny (`@FieldAccess({ default: 'deny' })`, a
