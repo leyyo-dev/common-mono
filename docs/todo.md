@@ -433,11 +433,11 @@ See `common-mono/docs/security-review-2026-11.md`. The binding of an encrypted f
   leyyo side is built. Write its site page. (the user, 2026-12-03, through leyyo-site)
 - [entity-761][imp] Once the history product is built, connect the updates to it: the attach
   point is the lifecycle events a write puts in the outbox for a declared reader
-  (`entities.hook({ lifecycle: { hasValues: true } })`, with the `@InHistory` fields). Write its
+  (`entities.hook({ lifecycle: { hasValues: true } })`, every field but the `@IgnoreHistory` ones). Write its
   site page. (the user, 2026-12-03, through leyyo-site; leyyo keeps no history service, rule
   `prd.11`)
 - [entity-764][imp] Once the trash product is built, connect leyyo to it: it reads
-  `record-trashed` / `record-removed` (with the `@InHistory` values for a reader with `hasValues`)
+  `record-trashed` / `record-removed` (with the values for a reader with `hasValues`)
   and keeps and restores what was deleted itself; leyyo only marks and purges (the user,
   2026-12-23, rule `prd.11.5`). Write its site page. (the user, 2026-12-03, through leyyo-site)
 
