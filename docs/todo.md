@@ -909,10 +909,10 @@ From the vs-nestjs list of 2026-12-24: every case where NestJS is ahead, on a fe
     where NestJS answers the raw key. Left: the fallback of a text that is no error, plurals, the
     lines of the sample, typed keys.
   - 2026-12-26: the sample reads its notes with `texts.show`, which falls back to the default language with a warning (common-i18n 2.0.63, nvl-1043); a text that is no error is English for a Turkish or German caller (nest-vs e9baf7c, nvl-t436, nvl-t437). Left: `Content-Language` of a language without files, plurals, the lines, typed keys.
-- [nvl-1034][per] config: `config.get` is refused at import (R:286). The sample takes 27 lines against 15 and 18, and 150 against 93–142 (R:288).
+- [nvl-1034][per] config: The sample takes 27 lines against 15 and 18, and 150 against 93–142 (R:288).
   - 2026-12-24, decided by the user: an empty value takes the default, as now.
   - 2026-12-26, done in `@leyyo/core` 2.0.307 and 2.0.308 (common-t2251, common-t2252; nest-vs 65ab739, c17a650): a failed start names the keys of a `.env` the process did not read and the flag that reads it (reading the file stays Node.js's), and a missing key reads "required, not set (a value of <type>)".
-  - 2026-12-26: a wrong value reads "must be one of 'EUR' | 'TRY'" or "must be a value of <type>", without the value, since `@leyyo/core` 2.0.310 (common-t2254; nest-vs fbef967). Left: `config.get` at import, the lines.
+  - 2026-12-26: a wrong value reads "must be one of 'EUR' | 'TRY'" or "must be a value of <type>", without the value, since `@leyyo/core` 2.0.310 (common-t2254; nest-vs fbef967). The read at import is refused on purpose (config README, "Left as it is, on purpose"). Left: the lines.
 - [nvl-1035][per] options: A NestJS app passes code values to `forRoot` (a function, an object of another package); Leyyo needs a provider through `attach` (W:options/suite:80).
 - [nvl-1037][per] trace: The sample takes 198 lines against 161 (R:317).
   - 2026-12-26: the 503 meant for the caller is equal: the sample's error is `isShown`, as the NestJS exception is written for the caller (nest-vs fb9ce30, nvl-t492). The request's headers, query and address stay off every line on purpose (tokens, cookies, personal data; trace README, f783ad1).
