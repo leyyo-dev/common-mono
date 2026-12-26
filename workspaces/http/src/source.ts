@@ -124,42 +124,42 @@ const SOURCE_RULES: Pick<DecoratorSpec<SourceOptions>, 'category' | 'tags' | 'va
 };
 
 const pathDef = builtin('leyyo.http.Path', () =>
-  registry.define<SourceOptions>({
+  registry.define<SourceOptions, 'field' | 'accessor'>({
     fqn: 'leyyo.http.Path',
     targets: ['field', 'accessor'],
     ...SOURCE_RULES,
   }),
 );
 const queryDef = builtin('leyyo.http.Query', () =>
-  registry.define<SourceOptions>({
+  registry.define<SourceOptions, 'field' | 'accessor'>({
     fqn: 'leyyo.http.Query',
     targets: ['field', 'accessor'],
     ...SOURCE_RULES,
   }),
 );
 const headerDef = builtin('leyyo.http.Header', () =>
-  registry.define<SourceOptions>({
+  registry.define<SourceOptions, 'field' | 'accessor'>({
     fqn: 'leyyo.http.Header',
     targets: ['field', 'accessor'],
     ...SOURCE_RULES,
   }),
 );
 const cookieDef = builtin('leyyo.http.Cookie', () =>
-  registry.define<SourceOptions>({
+  registry.define<SourceOptions, 'field' | 'accessor'>({
     fqn: 'leyyo.http.Cookie',
     targets: ['field', 'accessor'],
     ...SOURCE_RULES,
   }),
 );
 const bodyDef = builtin('leyyo.http.Body', () =>
-  registry.define<SourceOptions>({
+  registry.define<SourceOptions, 'field' | 'accessor'>({
     fqn: 'leyyo.http.Body',
     targets: ['field', 'accessor'],
     ...SOURCE_RULES,
   }),
 );
 const uploadDef = builtin('leyyo.http.Upload', () =>
-  registry.define<SourceOptions>({
+  registry.define<SourceOptions, 'field' | 'accessor'>({
     fqn: 'leyyo.http.Upload',
     targets: ['field', 'accessor'],
     ...SOURCE_RULES,

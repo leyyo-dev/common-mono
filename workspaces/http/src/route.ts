@@ -69,7 +69,7 @@ if (!stereotypes.has('contract')) {
 }
 
 const apiDef = builtin('leyyo.http.HttpApi', () =>
-  registry.define<string>({
+  registry.define<string, 'class'>({
     fqn: 'leyyo.http.HttpApi',
     targets: ['class'],
     contexts: HTTP_CONTEXTS,
@@ -150,7 +150,7 @@ export const Options = optionsDef.factory((path = '') =>
 );
 
 const bodyLimitDef = builtin('leyyo.http.BodyLimit', () =>
-  registry.define<number>({
+  registry.define<number, 'class' | 'method'>({
     fqn: 'leyyo.http.BodyLimit',
     targets: ['class', 'method'],
     contexts: HTTP_CONTEXTS,
@@ -182,7 +182,7 @@ const bodyLimitDef = builtin('leyyo.http.BodyLimit', () =>
 export const BodyLimit = bodyLimitDef.factory((bytes: number) => bodyLimitDef.decorate(bytes));
 
 const statusDef = builtin('leyyo.http.Status', () =>
-  registry.define<number>({
+  registry.define<number, 'method'>({
     fqn: 'leyyo.http.Status',
     targets: ['method'],
     contexts: HTTP_CONTEXTS,
@@ -207,7 +207,7 @@ const statusDef = builtin('leyyo.http.Status', () =>
 export const Status = statusDef.factory((status: number) => statusDef.decorate(status));
 
 const versionDef = builtin('leyyo.http.Version', () =>
-  registry.define<number>({
+  registry.define<number, 'method'>({
     fqn: 'leyyo.http.Version',
     targets: ['method'],
     contexts: HTTP_CONTEXTS,
@@ -267,7 +267,7 @@ export const EVENT_STREAM_DEFAULTS = Object.freeze({ keepAliveMs: 15_000 });
 const EVENT = /^[a-z][a-z0-9]*(-[a-z0-9]+)*(\.[a-z][a-z0-9]*(-[a-z0-9]+)*)*$/;
 
 const eventStreamDef = builtin('leyyo.http.EventStream', () =>
-  registry.define<EventStreamOptions>({
+  registry.define<EventStreamOptions, 'method'>({
     fqn: 'leyyo.http.EventStream',
     targets: ['method'],
     contexts: HTTP_CONTEXTS,
@@ -358,7 +358,7 @@ function isMediaTypeList(value: unknown): boolean {
 }
 
 const routeDocDef = builtin('leyyo.http.RouteDoc', () =>
-  registry.define<RouteDocOptions>({
+  registry.define<RouteDocOptions, 'method'>({
     fqn: 'leyyo.http.RouteDoc',
     targets: ['method'],
     contexts: HTTP_CONTEXTS,
@@ -406,7 +406,7 @@ export const RouteDoc = routeDocDef.factory((options: RouteDocOptions) =>
 export type ErrorClass = abstract new (...args: never[]) => BaseError;
 
 const throwsDef = builtin('leyyo.http.Throws', () =>
-  registry.define<readonly ErrorClass[]>({
+  registry.define<readonly ErrorClass[], 'method'>({
     fqn: 'leyyo.http.Throws',
     targets: ['method'],
     repeat: 'multiple',

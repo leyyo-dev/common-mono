@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.99 (2026-12-26)
+
+common-http: its decorators are typed by their targets (registry.define<O, K>; nvl-1039, common-t2262)
+
 ## 2.0.98 (2026-12-26)
 
 common-http: httpListFilter.exampleOf, a body the route of a filter request takes (nvl-1031, common-t2258)

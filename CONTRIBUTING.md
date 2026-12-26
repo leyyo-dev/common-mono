@@ -669,4 +669,10 @@ Decided by proposal, by the session that works the nvl items (nvl-1015), not by 
   on a method and `@Post` on a class (their aliases keep the targets) no longer compile, where
   they failed only when the file was loaded. The 15 repositories that define hosts or endpoints
   type-check unchanged.
+- A definition that names its options type (`registry.define<O>({ targets: ['method'] })`) needs
+  its targets as the second type argument (`registry.define<O, 'method'>`): with one argument the
+  targets fall back to every target, and the decorator compiles anywhere. `@HttpApi`, `@Status`,
+  the event-stream, document and error decorators and `@Path`, `@Query`, `@Body` and the other
+  sources of `@leyyo/common-http` were such (common-t2262). A decorator that passes its context on
+  to them is typed by its own target too (`UniversalDecorator<'method'>`).
 - Tests: `workspaces/core/test/decorator-targets.test.ts` (common-t2253, common-t2261).
