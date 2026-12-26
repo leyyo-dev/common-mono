@@ -140,6 +140,35 @@ describe('catalog and loading', () => {
     assert.equal(top.state, 'failed');
   });
 
+  test('[common-t2248] an entry a bundler renamed (X2) is named as such, with keepNames as the fix (nvl-1055)', async () => {
+    const unit = defineUnit('unit-test.catalog.Bundled', {
+      entries: {
+        'unit-test.catalog.RentalsController': () => {
+          // As esbuild without keepNames emits it: the class takes the renamed variable's name,
+          // and @Fqn(FQN) adds that name.
+          @Fqn('unit-test.catalog.RentalsController2')
+          class RentalsController2 {}
+          assert.ok(RentalsController2);
+          return Promise.resolve();
+        },
+      },
+    });
+    const { options } = setup();
+    const error = await testTool.rejectionOf(unit.load(options));
+    testMatch.like(error, {
+      code: 'leyyo.core.unit.entry-missing',
+      params: {
+        fqn: 'unit-test.catalog.RentalsController',
+        defined: 'unit-test.catalog.RentalsController2',
+      },
+    });
+    assert.match(
+      (error as DeveloperError).message,
+      /a bundler renamed the class \(esbuild without keepNames\)/,
+    );
+    assert.match(String((error as DeveloperError).params['fix']), /keepNames: true/);
+  });
+
   test('[common-t1696] defining a unit calls none of its deps; only its load does', async () => {
     let calls = 0;
     const base = defineUnit('unit-test.catalog.QuietBase', { entries: {} });

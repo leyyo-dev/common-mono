@@ -7,7 +7,7 @@ import {
 } from '../di/container.ts';
 import type { InjectionKey } from '../di/token.ts';
 import { lifecycle as globalLifecycle, type Lifecycle } from '../lifecycle/lifecycle.ts';
-import { findByFqn, isValidFqn, setFqn } from '../registry/fqn.ts';
+import { findByFqn, isValidFqn, knownFqns, setFqn } from '../registry/fqn.ts';
 import { registry, type AnyClass } from '../registry/registry.ts';
 import { catalog } from './catalog.ts';
 import { UnitLoadError } from './unit-load.error.ts';
@@ -245,6 +245,22 @@ export class Unit {
 
   private _findTarget(fqn: string): object {
     const target = findByFqn(fqn);
+    const renamed = target === undefined ? this._renamedOf(fqn) : undefined;
+    if (renamed !== undefined) {
+      // `@Fqn(FQN)` takes the class name, which a bundler without keepNames renamed (nvl-1055).
+      throw new DeveloperError(
+        'leyyo.core.unit.entry-missing',
+        `Unit ${this.fqn} lists ${fqn}, but its module defines ${renamed}: a bundler renamed the class ` +
+          '(esbuild without keepNames), and its FQN took the new name',
+        {
+          unit: this.fqn,
+          fqn,
+          defined: renamed,
+          hint: 'A class decorated in TypeScript is emitted as `var X = class {...}`; a bundler that renames the variable to keep names apart (X2) renames the class, and @Fqn(FQN) adds the class name it finds.',
+          fix: "Bundle with the names kept: esbuild `keepNames: true` (terser `keep_classnames: true`), or give the class its whole FQN by hand: @Fqn(FQN.of('X')).",
+        },
+      );
+    }
     if (target === undefined) {
       throw new DeveloperError(
         'leyyo.core.unit.entry-missing',
@@ -259,6 +275,20 @@ export class Unit {
       );
     }
     return target;
+  }
+
+  /** An FQN `fqn` with digits after it (`RentalsController2`), as a bundler renames a class. */
+  private _renamedOf(fqn: string): string | undefined {
+    for (const known of knownFqns()) {
+      if (
+        known.length > fqn.length &&
+        known.startsWith(fqn) &&
+        /^\d+$/.test(known.slice(fqn.length))
+      ) {
+        return known;
+      }
+    }
+    return undefined;
   }
 }
 

@@ -563,3 +563,16 @@ Decided by proposal, by the session that works the nvl items (nvl-1043), not by 
   path (their message in code is English already). Ending the chain itself in the default was
   tried first and changed both (five tests of `texts.test.ts`).
 - Tests: `workspaces/i18n/test/texts.test.ts` (common-t2247).
+
+## Notes on a unit entry a bundler renamed (2026-12-26)
+
+Decided by proposal, by the session that works the nvl items (nvl-1055), not by the user yet.
+
+- A bundle made without `keepNames` (esbuild) answered every area of a lazy unit with 500, and
+  `leyyo.core.unit.entry-missing` said only "its module defines no target with that FQN": tsc
+  emits a decorated class as `var X = class {...}`, esbuild renames the variable to `X2` to keep
+  names apart, the class takes that name, and `@Fqn(FQN)` adds it. When the module defined the
+  listed FQN with digits after it, the error now says so (`defined`), names the bundler and gives
+  `keepNames: true` as the fix. Same key, so code that tells the errors apart is unchanged.
+- Looked up only when the entry is missing: one pass over the known FQNs, at a failing load.
+- Tests: `workspaces/core/test/catalog.test.ts` (common-t2248).
