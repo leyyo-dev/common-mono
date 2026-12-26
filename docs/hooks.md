@@ -35,6 +35,9 @@ application: one of the two of Leyyo (HTTP, broker) or its own.
   an application serves to take hook events (`/leyyo/hooks/...`) and those a library serves inside
   a service (`/leyyo/scheduler/...`). An application never puts a route of its own under
   `/leyyo/`, so the two never collide; `@leyyo/server` refuses such a route at startup (`reserved-path.ts` of leyyo/server-mono).
+  An application that is the other side of a contract (a text server, an admin panel) serves the
+  contract's routes from its own namespace, with a controller that extends it: `HookServerApi` of
+  `@leyyo/http` for `/leyyo/hooks`, `TextReadApi` of `@leyyo/i18n` for `/leyyo/i18n` (2026-12-26).
 - **No secret leaves in clear.** A field marked `@Secret()` in the driver's config goes out as a
   digest (section 4); objects only code gives (credentials, TLS objects, functions) are left out
   and named in `omitted`.
@@ -256,7 +259,8 @@ sqls.hook(transport, { digestKey }); // any area takes a transport as it takes a
   channel is `{area}.{command}` (`scheduler.pause-job`).
 - **`leyyo.` topics are Leyyo's**, as `/leyyo/` paths are: a hook topic is `leyyo.{channel}`
   (`leyyo.sql.opened`), and an application never names a topic of its own with `leyyo.` (an
-  exception to `nam.9.1`, three segments).
+  exception to `nam.9.1`, three segments). The commands of Leyyo's packages are there too
+  (`leyyo.i18n.put-resource`); an event about a model keeps the model's name first.
 
 ### 3.1 The other side
 
