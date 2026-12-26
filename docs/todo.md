@@ -72,7 +72,12 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
   (`npm deprecate @leyyo/<name> "Replaced by @leyyo 2.x"`; `core`, `cache`, `entity` and `http`
   only for `<2`, since 2.x goes on the same names); `create-leyyo` has one maintainer and may be
   unpublished (then no new version for 24 hours, and `4.1.53` never usable again) or deprecated
-  the same way. Verdaccio keeps no proxy for `@leyyo/*` and `create-leyyo` until 2.x is on npmjs.
+  the same way. Its first version of ours is 5.0.0 (the user, 2026-12-26): npm refuses a lower
+  one than 4.1.53 without a tag, and `npm create leyyo` takes `latest`. Verdaccio keeps no proxy for `@leyyo/*` and `create-leyyo` until 2.x is on npmjs.
+- [common-2239][npm] Take the free names `leyyo`, `leyyo-build`, `leyyo-all` and `leyyo-create` on
+  npmjs before the docs are public (the user, 2026-12-26; the publish stays the user's): the docs and
+  the skills say `npx leyyo ...`, and npx runs whatever package has that name where `leyyo` is not
+  installed.
 - [common-2010][npm] Publish leyyo 2.x to the public npm registry (registry.npmjs.org has `@leyyo/core` 1.1.3
   today), after the scope is cleared (common-86): the packages of every repository, in dependency
   order, by the user's hand or on their word (the publish itself stays the user's decision,
