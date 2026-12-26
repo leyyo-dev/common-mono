@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.300 (2026-12-26)
+
+An entry in a subfolder finds the assets of its package; the fix of a missing types.json names where it was looked for; DEPLOY_ENV unset acts as production (common-2236, common-2237)
+
 ## 2.0.299 (2026-12-25)
 
 isolated.run: stopSignal tells the worker of a stop without ending its call; the calls a worker makes are cut at an abort or the deadline

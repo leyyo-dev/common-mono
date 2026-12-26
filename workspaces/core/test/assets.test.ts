@@ -90,6 +90,36 @@ describe('reading', () => {
     assert.equal(packageAssets.appDir, join(process.argv[1] ?? '', '..', 'assets'));
   });
 
+  test('[common-t2238] an entry in a subfolder finds the assets above it, up to the folder of its package.json', () => {
+    const root = mkdtempSync(join(tmpdir(), 'leyyo-assets-'));
+    roots.push(root);
+    const main = process.argv[1];
+    onTestFinished(() => {
+      process.argv[1] = main ?? '';
+    });
+    const folderOf = (script: string): string => {
+      process.argv[1] = join(root, script);
+      return packageAssets.appDir.slice(root.length + 1);
+    };
+    const make = (path: string): void => {
+      mkdirSync(join(root, path), { recursive: true });
+    };
+    make('dist/orders');
+    make('dist/assets');
+    make('assets');
+    // Outside a package nothing says how far up the application goes: only the folder next to it.
+    assert.equal(folderOf('dist/orders/main.js'), join('dist', 'orders', 'assets'));
+    writeFileSync(join(root, 'package.json'), '{}');
+    assert.equal(folderOf('dist/orders/main.js'), join('dist', 'assets'));
+    assert.equal(folderOf('dist/main.js'), join('dist', 'assets'));
+    // Its own folder wins.
+    make('dist/catalog/assets');
+    assert.equal(folderOf('dist/catalog/main.js'), join('dist', 'catalog', 'assets'));
+    // The assets next to package.json are not the built ones: never taken from below.
+    assert.equal(folderOf('build/orders/main.js'), join('build', 'orders', 'assets'));
+    assert.equal(folderOf('main.js'), 'assets');
+  });
+
   test('[common-t262] in a bundle every package reads its own folder of the shared assets', () => {
     const bundle = folder({
       '@test/a/i18n/en.json': '{"from":"a"}',

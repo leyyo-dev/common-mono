@@ -30,7 +30,8 @@ export interface AssetFolder {
  * settings), read in layers: the packages in the order they registered, then the application, so
  * the application's files win. A package's folder is the `assets` folder next to its guard file
  * (`dist/assets` when built, `src/assets` in its own repository); the application's is the
- * `assets` folder next to its main script (`dist/assets` for `node dist/main.js`). Every file is
+ * `assets` folder next to its main script (`dist/assets` for `node dist/main.js`), else the nearest
+ * one above it in the same package (`dist/assets` for `node dist/orders/main.js`). Every file is
  * read through the asset source (`useSource`): the disk on Node.js, a module of the bundle on an
  * edge runtime.
  */
@@ -67,7 +68,10 @@ export class PackageAssets {
     this._located.delete(packageName);
   }
 
-  /** Sets the application's asset folder, instead of the one next to the main script. */
+  /**
+   * Sets the application's asset folder, instead of the one found from the main script (next to it
+   * or above it in the package).
+   */
   useAppDir(dir: string): void {
     this._appDir = this._source.resolve(dir);
   }

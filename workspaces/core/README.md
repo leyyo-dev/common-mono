@@ -1614,7 +1614,10 @@ core always did, so a Node.js application changes nothing (common-t1431, common-
   installed packages) are read through `packageAssets.source`, an `AssetSource`. On Node.js it is
   `nodeAssetSource` (the folders on the disk, `fs.watch` for changes); without a file system the
   application gives the bundled files before it starts. `AssetFolder.dir` and `AssetFile.path` are
-  locations of the source (a path on Node.js); read their files with
+  locations of the source (a path on Node.js); the application's is `assets` next to the main
+  script, else the nearest one above it in the same package, so several services in one project
+  (`dist/catalog/main.js`, `dist/orders/main.js`) share `dist/assets` (common-t2238). Read their
+  files with
   `packageAssets.source.readText(location)` or `readBytes`, never with `fs`.
 
   ```ts

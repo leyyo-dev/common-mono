@@ -15,6 +15,7 @@ import { typeRecords } from '../pipeline/type-records.ts';
 import { NO_PLAN, outputPlan } from '../pipeline/output-plan.ts';
 import { transformShared, type ViewOptions } from '../pipeline/output.ts';
 import { stableTopologicalSort, type OrderConstraint } from '../registry/order.ts';
+import { packageAssets } from '../registry/package-assets.ts';
 import { registry, type AnyClass, type DecoratorEntry } from '../registry/registry.ts';
 import { cast, toNode } from '../types/cast.ts';
 import { TypeCheckError } from '../types/type-check.error.ts';
@@ -1345,6 +1346,18 @@ interface IoFacts {
 }
 
 /**
+ * How the fix of a handler without a recorded signature begins: `Run leyyo gen`, and where the
+ * records were looked for when the application has none (common-2236).
+ */
+function recordsFix(): string {
+  if (typeRecords.hasAppFile()) {
+    return 'Run leyyo gen';
+  }
+  const file = packageAssets.source.join(packageAssets.appDir, 'leyyo', 'types.json');
+  return `The application has no ${file}: run leyyo gen and build (npm run build copies src/assets to dist/assets), or name the folder with packageAssets.useAppDir(...) before the start when it is elsewhere,`;
+}
+
+/**
  * Refuses a handler that would fail open (common-145): one that takes an input nothing checks,
  * or whose result nothing whitelists. A handler with no known output that is not refused (it takes
  * no input, or its recorded signature has no return type, i.e. `void`) may only return
@@ -1376,7 +1389,7 @@ function checkIo(facts: IoFacts): { readonly isOutputOpen: boolean } {
       {
         target: where,
         hint: 'A handler gets its input after the input pipeline casts and validates it against its type; without a type it would get the raw request unchecked (no validation, mass assignment).',
-        fix: `Run leyyo gen so types.json records the signature of ${where}, or add @Input(SomeDto), or @RawInput() when the raw request is meant (a webhook, a proxy).`,
+        fix: `${recordsFix()} so types.json records the signature of ${where}, or add @Input(SomeDto), or @RawInput() when the raw request is meant (a webhook, a proxy).`,
       },
     );
   }
@@ -1393,7 +1406,7 @@ function checkIo(facts: IoFacts): { readonly isOutputOpen: boolean } {
       {
         target: where,
         hint: 'The result of a handler is cast to its output type, which drops every field the type does not declare; without a type each field of the result would be sent (a passwordHash, an internal id).',
-        fix: `Run leyyo gen so types.json records the return type of ${where}, or add @Output(SomeDto), or @RawOutput() when the result is meant to be sent as it is (a proxy).`,
+        fix: `${recordsFix()} so types.json records the return type of ${where}, or add @Output(SomeDto), or @RawOutput() when the result is meant to be sent as it is (a proxy).`,
       },
     );
   }

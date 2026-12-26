@@ -30,7 +30,12 @@ export interface AssetSource {
    * when it runs from a bundle (`assets/@leyyo/core`).
    */
   locate(packageName: string, moduleUrl: string): string;
-  /** The application's asset folder: `assets` next to the main script on Node.js. */
+  /**
+   * The application's asset folder: on Node.js `assets` next to the main script, else the nearest
+   * one in a folder above it inside the same package, so an entry in a subfolder
+   * (`dist/orders/main.js`) finds `dist/assets`. The folder of the `package.json` itself is not
+   * searched. Without any it is the one next to the main script.
+   */
   appLocation(): string;
   /** The working folder (the current directory on Node.js), where `config/` is looked for. */
   workLocation(): string;
@@ -80,7 +85,33 @@ class NodeAssetSourceImpl implements AssetSource {
 
   appLocation(): string {
     const main = process.argv[1];
-    return join(main === undefined ? process.cwd() : dirname(main), 'assets');
+    if (main === undefined) {
+      return join(process.cwd(), 'assets');
+    }
+    const next = join(dirname(main), 'assets');
+    if (existsSync(next)) {
+      return next;
+    }
+    return this._assetsAbove(resolve(dirname(main))) ?? next;
+  }
+
+  /**
+   * The nearest `assets` folder above `folder`, up to the package it is in: the search ends at the
+   * folder of a `package.json`, whose own `assets` is not the built one. `undefined` without one,
+   * and outside a package, where nothing says how far up the application goes.
+   */
+  private _assetsAbove(folder: string): string | undefined {
+    let found: string | undefined;
+    for (let at = folder; !existsSync(join(at, 'package.json')); at = dirname(at)) {
+      if (dirname(at) === at) {
+        return undefined;
+      }
+      const assets = join(at, 'assets');
+      if (found === undefined && existsSync(assets)) {
+        found = assets;
+      }
+    }
+    return found;
   }
 
   workLocation(): string {

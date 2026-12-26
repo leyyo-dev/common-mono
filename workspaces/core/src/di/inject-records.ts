@@ -6,6 +6,7 @@ import { logger } from '../log/logger.ts';
 import { developerWarnings } from '../log/developer-warnings.ts';
 import { injectIdOf, typeRecords } from '../pipeline/type-records.ts';
 import { findByFqn, peekFqn } from '../registry/fqn.ts';
+import { packageAssets } from '../registry/package-assets.ts';
 import { registry, type AnyClass } from '../registry/registry.ts';
 import { classSources } from './class-sources.ts';
 import { injectableDef } from './container.ts';
@@ -58,6 +59,7 @@ class InjectRecordsImpl implements InjectRecords {
         'The application has no types.json of leyyo gen, so the start cannot find a cycle of inject() reads; the first call that creates its classes fails instead',
         {
           file: 'assets/leyyo/types.json',
+          lookedIn: packageAssets.appDir,
           hint: 'The start reads which classes each class takes with inject() from the records of leyyo gen, without creating any; without the file it sees none of them.',
           fix: 'Run leyyo gen in the application (npm run dev and npm run build run it) and keep src/assets/leyyo/types.json; the build copies it to dist/assets/leyyo.',
         },
@@ -148,6 +150,7 @@ class InjectRecordsImpl implements InjectRecords {
         `The application has no types.json of leyyo gen and runs in ${environment}`,
         {
           file: 'assets/leyyo/types.json',
+          lookedIn: packageAssets.appDir,
           environment,
           hint: 'The start reads which classes each class takes with inject(), the fields of @Infer classes and the signatures of handlers without @Input from the records of leyyo gen; without them a cycle or a missing type fails at the first call instead of the start.',
           fix: "DI_RECORDS_MISSING_REASON='no inject() cycles, every DTO declares its fields' lets it start without the file. Else build with leyyo gen (npm run build runs it) and ship dist/assets/leyyo/types.json with the application.",
@@ -158,6 +161,7 @@ class InjectRecordsImpl implements InjectRecords {
       this._isMissingLogged = true;
       log.warn('the application runs without types.json of leyyo gen', {
         file: 'assets/leyyo/types.json',
+        lookedIn: packageAssets.appDir,
         environment,
         reason,
       });

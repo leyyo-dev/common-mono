@@ -36,6 +36,7 @@ import {
   token,
   type AnyClass,
   type HookCall,
+  packageAssets,
 } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 
@@ -1025,7 +1026,11 @@ describe('verify hooks and deferred work (common-1549, common-230)', () => {
     const refused = await startOf({ DEPLOY_ENV: 'production' });
     testMatch.like(refused.error, {
       code: 'leyyo.core.di.records.missing',
-      params: { environment: 'production', file: 'assets/leyyo/types.json' },
+      params: {
+        environment: 'production',
+        file: 'assets/leyyo/types.json',
+        lookedIn: packageAssets.appDir,
+      },
     });
     assert.ok(
       (refused.error as DeveloperError).params['fix']
@@ -1039,7 +1044,14 @@ describe('verify hooks and deferred work (common-1549, common-230)', () => {
     assert.equal(allowed.error, undefined);
     testMatch.same(
       allowed.warned.map((l) => l.fields),
-      [{ file: 'assets/leyyo/types.json', environment: 'staging', reason: 'no inject() cycles' }],
+      [
+        {
+          file: 'assets/leyyo/types.json',
+          lookedIn: packageAssets.appDir,
+          environment: 'staging',
+          reason: 'no inject() cycles',
+        },
+      ],
     );
     config.$testReset();
   });

@@ -63,18 +63,21 @@ const GitCommit = defineValidator({
 @Config('leyyo.core.CommonConfig', { prefix: '' })
 export class CommonConfig {
   /**
-   * `NODE_ENV`; when it is not set, `DEPLOY_ENV`; `development` when neither is, which only a
-   * process outside Kubernetes may leave so (`kubernetesServiceHost`).
+   * `NODE_ENV`; when it is not set, `DEPLOY_ENV`. When neither is, this field says `development`,
+   * but the start and its checks act as in production (`deployment.environment`); see `deployEnv`.
    */
   @Field('leyyo.core.Environment')
   @Alias('DEPLOY_ENV')
   nodeEnv: Environment = 'development';
   /**
-   * `DEPLOY_ENV`; when it is not set, `NODE_ENV`; `development` when neither is. In a Kubernetes
-   * pod neither is a developer error at start, `leyyo.core.environment.unset`: a pod states its
-   * environment, since `development` there would make the entity schema at start and loosen
-   * checks. Only for labels (logs, metrics, traces) and the file of the environment: a decision
-   * (a check that loosens, a gate, the seeds or the schema to apply) reads
+   * `DEPLOY_ENV`; when it is not set, `NODE_ENV`. **Unset, the application acts as in production**:
+   * a memory store of locks, jobs or caches is refused, routes without security stay closed and no
+   * schema is made at start, with one warning (`DEPLOY_ENV is not set`). Set
+   * `DEPLOY_ENV=development` on a developer machine (`npm start` too). In a Kubernetes pod an unset
+   * environment is a developer error at start, `leyyo.core.environment.unset`.
+   *
+   * The `development` this field holds when neither is set is only a label (logs, metrics,
+   * traces): a decision (a check that loosens, a gate, the seeds or the schema to apply) reads
    * `deployment.environment`, which is `production` until the environment is stated.
    */
   @Field('leyyo.core.Environment')
