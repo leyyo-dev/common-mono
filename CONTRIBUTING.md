@@ -528,3 +528,17 @@ Decided by proposal, by the session that works the nvl items (nvl-1016), not by 
   class decorator links the class the held error is made again with the class's name
   (`Repeated.x`, not `x`). A repeat through `registry.assign` is still thrown at once.
 - Tests: `workspaces/core/test/setup.test.ts` (common-t2240 to t2245).
+
+## Notes on a placeholder of a text without a value (2026-12-26)
+
+Decided by proposal, by the session that works the nvl items (nvl-1026), not by the user yet.
+
+- `texts.find` (and so `show` and the `t` helper of `@leyyo/template`) left a placeholder without a
+  value as it was: a mail went out with `Order {{orderNo}} is on its way`, where nestjs-i18n
+  renders it empty. A text is for a person, like the text of an error for a caller, which already
+  drops such a placeholder (`formatPublicText`): it is now left out with one space beside it
+  (`Order is on its way`), and warned about once per placeholder of the text
+  (`a placeholder of a text has no value`), so the developer still sees the mistake.
+- Dropped before anything is filled, so a value that reads like a placeholder stays. A text
+  without `{{` costs one `includes` more.
+- Tests: `workspaces/i18n/test/texts.test.ts` (common-t2246).

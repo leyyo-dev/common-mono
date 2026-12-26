@@ -81,6 +81,31 @@ describe('finding', () => {
     assert.equal(lines.filter((l) => l.level === 'warn').length, 2);
   });
 
+  test('[common-t2246] a placeholder without a value is left out with one space and warned about once (nvl-1026)', () => {
+    const lines = logger.$testCapture();
+    onTestFinished(() => {
+      logger.$testReset();
+    });
+    texts.ota.apply(
+      'en',
+      { 'test.shop.Mail': { shipped: 'Order {{orderNo}} of {{name}} is on its way' } },
+      { actor: 'test' },
+    );
+    const find = (params?: Record<string, unknown>): string | undefined =>
+      texts.find('test.shop.Mail', 'shipped', { language: 'en', ...(params ? { params } : {}) });
+    assert.equal(find({ orderNo: 7, name: 'Ada' }), 'Order 7 of Ada is on its way');
+    assert.equal(find({ name: 'Ada' }), 'Order of Ada is on its way');
+    assert.equal(find(), 'Order of is on its way');
+    // A value that reads like a placeholder stays as it is.
+    assert.equal(find({ orderNo: '{{name}}' }), 'Order {{name}} of is on its way');
+    testMatch.same(
+      lines
+        .filter((l) => l.message === 'a placeholder of a text has no value')
+        .map((l) => l.fields?.['placeholder']),
+      ['orderNo', 'name'],
+    );
+  });
+
   test('[common-t1181] finds a text by root and key in a language, then in its base language', () => {
     testMatch.same(texts.languages, ['en', 'tr']);
     assert.equal(texts.find('test.shop.OrderStatus', 'open', { language: 'en' }), 'Open');

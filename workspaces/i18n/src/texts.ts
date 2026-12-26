@@ -59,6 +59,8 @@ export interface Texts {
    * The text of `key` under `root`, filled with `params`: in the first language of the fallback
    * chain that has it (by default the language, then its base language: `tr-TR` → `tr`);
    * `undefined` when none has it. Loads the files on first use.
+   * A placeholder without a value in `params` is left out with one space beside it, and warned
+   * about once per placeholder of the text (nvl-1026).
    */
   find(root: string, key: string, options?: TextOptions): string | undefined;
   /**
@@ -124,11 +126,13 @@ type Layer = ReadonlyMap<string, ReadonlyMap<string, string>>;
 const SEPARATOR = '\u0000';
 
 const log = logger.named('leyyo.common-i18n.Texts');
+const NO_PARAMS: Readonly<Record<string, unknown>> = Object.freeze({});
 
 class TextsImpl implements Texts {
   private _files: readonly Layer[] = [];
   /** The texts `show` warned about, by root, key and language. */
   private readonly _untranslated = new Set<string>();
+  private readonly _unfilled = new Set<string>();
   private _remote: readonly Layer[] = [];
   private _ota = new Map<string, Map<string, string>>();
   private _remotes: readonly RemoteTextSource[] = [];
@@ -180,9 +184,50 @@ class TextsImpl implements Texts {
   find(root: string, key: string, options: TextOptions = {}): string | undefined {
     this._ensure();
     const text = this._lookup(root, key, options.language ?? callLanguage.locale);
-    return text === undefined || options.params === undefined
-      ? text
-      : formatErrorText(text, options.params);
+    return text === undefined ? undefined : this._fill(root, key, text, options.params);
+  }
+
+  /**
+   * Fills the placeholders of a text; one without a value is dropped with one space beside it and
+   * warned about once per placeholder of the text (nvl-1026): a person never sees `{{orderNo}}`,
+   * as a caller never does in an error's text.
+   */
+  private _fill(
+    root: string,
+    key: string,
+    text: string,
+    params: Readonly<Record<string, unknown>> = NO_PARAMS,
+  ): string {
+    if (!text.includes('{{')) {
+      return text;
+    }
+    const drop = (placeholder: string, name: string): string => {
+      if (Object.hasOwn(params, name)) {
+        return placeholder;
+      }
+      this._warnUnfilled(root, key, name);
+      return '';
+    };
+    // Dropped before anything is filled, so a value that reads like a placeholder stays.
+    const kept = text
+      .replace(/ \{\{\s*([\w$.]+)\s*\}\}/g, drop)
+      .replace(/\{\{\s*([\w$.]+)\s*\}\} ?/g, drop);
+    return formatErrorText(kept, params);
+  }
+
+  private _warnUnfilled(root: string, key: string, name: string): void {
+    const seen = `${root}${SEPARATOR}${key}${SEPARATOR}{{${name}}}`;
+    if (this._unfilled.has(seen)) {
+      return;
+    }
+    this._unfilled.add(seen);
+    log.warn('a placeholder of a text has no value', {
+      root,
+      key,
+      placeholder: name,
+      hint: 'The placeholder is left out of the text, with one space beside it.',
+      fix: `Pass "${name}" in the params of the text, or remove {{${name}}} from it.`,
+    });
   }
 
   show(root: string, key: string, options: TextOptions = {}): string {
@@ -328,6 +373,7 @@ class TextsImpl implements Texts {
 
   $testReset(): void {
     this._untranslated.clear();
+    this._unfilled.clear();
     this._files = [];
     this._remote = [];
     this._ota = new Map();
