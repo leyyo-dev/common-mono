@@ -593,3 +593,18 @@ the nvl items.
   ValidationError's fields). No params, no stacks. `test`, `staging` and `production` are
   unchanged, and so is an error that is shown.
 - Tests: `workspaces/core/test/error-chain.test.ts` (common-t2249).
+
+## Notes on a `.env` the process did not read (2026-12-26)
+
+Decided by proposal, by the session that works the nvl items (nvl-1034), not by the user yet.
+
+- The core reads no `.env` file: Node.js does, when the process starts with `--env-file`
+  (`node --env-file-if-exists=.env`, the start scripts of `leyyo new`). Started with plain `node`,
+  a config whose keys were only in that file failed with "Correct these keys (environment, .env or
+  the config files)", which sent the developer to a file that was right.
+- When the config fails, the engine now reads `.env` of the working folder once and names the
+  failing keys that the file sets while the environment has none of them
+  (`unreadEnvFileKeys` in the params, and a first line of the `fix` that says the file was not
+  read and how to read it). Without such keys the fix speaks of "a .env file read with
+  --env-file". Nothing is read when the config loads.
+- Tests: `workspaces/core/test/config-env-file.test.ts` (common-t2251).

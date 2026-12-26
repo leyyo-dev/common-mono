@@ -1,0 +1,68 @@
+import { afterEach, describe, test, vi } from 'vitest';
+import { strict as assert } from 'node:assert';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { Config, config, ConfigLoadError, Field, testResets } from '@leyyo/core';
+import { testTool } from '@leyyo/core/testing';
+
+/** Two required keys, asked for only when read. */
+@Config('envfile.test.Shop', { prefix: 'EFT_SHOP', onDemand: true })
+class ShopConfig {
+  @Field('leyyo.core.PlainText')
+  supplierUrl!: string;
+  @Field('leyyo.core.PlainText')
+  mailFrom!: string;
+}
+
+const folders: string[] = [];
+const folder = (): string => {
+  const made = fs.mkdtempSync(path.join(os.tmpdir(), 'leyyo-env-file-'));
+  folders.push(made);
+  return made;
+};
+
+const errorOf = (): ConfigLoadError => {
+  try {
+    config.get(ShopConfig);
+  } catch (e) {
+    if (e instanceof ConfigLoadError) {
+      return e;
+    }
+    throw e;
+  }
+  assert.fail('the config loaded');
+};
+
+describe('a .env file the process did not read', () => {
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    await testResets.$testRun();
+    for (const made of folders.splice(0)) {
+      fs.rmSync(made, { recursive: true, force: true });
+    }
+  });
+
+  test('[common-t2251] the fix names the keys of .env that the process never read, and names no .env that was not there (nvl-1034)', async () => {
+    const withFile = folder();
+    fs.writeFileSync(
+      path.join(withFile, '.env'),
+      'EFT_SHOP_SUPPLIER_URL=https://supplier.test\nOTHER=1\n',
+    );
+    vi.spyOn(process, 'cwd').mockReturnValue(withFile);
+    config.load({ sources: [testTool.source({}, 'env')] });
+    const unread = errorOf();
+    assert.deepEqual(unread.params['unreadEnvFileKeys'], ['EFT_SHOP_SUPPLIER_URL']);
+    const fix = String(unread.params['fix']);
+    assert.match(fix, /has EFT_SHOP_SUPPLIER_URL, but this process did not read the file/);
+    assert.match(fix, /--env-file-if-exists=\.env/);
+    assert.match(fix, /EFT_SHOP_MAIL_FROM:/);
+
+    await testResets.$testRun();
+    vi.spyOn(process, 'cwd').mockReturnValue(folder());
+    config.load({ sources: [testTool.source({}, 'env')] });
+    const none = errorOf();
+    assert.equal(none.params['unreadEnvFileKeys'], undefined);
+    assert.doesNotMatch(String(none.params['fix']), /did not read/);
+  });
+});

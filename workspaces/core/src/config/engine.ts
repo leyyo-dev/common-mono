@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { parseEnv } from 'node:util';
 import { BaseError, DeveloperError } from '../errors/base.error.ts';
 import { configCommits } from './commit-signal.ts';
 import { MultipleError } from '../errors/multiple.error.ts';
@@ -1199,13 +1202,40 @@ export class ConfigEngine {
           ? `${key}: ${typeof problem === 'string' ? problem : error.message}`
           : error.message;
       });
+      const keys = problems
+        .map((p) => BaseError.cast(p).params['key'])
+        .filter((key): key is string => typeof key === 'string');
+      const unread = this._unreadEnvFileKeys(keys);
       throw ConfigLoadError.of(problems, {
         count: problems.length,
         hint: 'The config is checked as a whole at start; every key that does not fit is listed, so one run shows them all.',
-        fix: `Correct these keys (environment, .env or the config files); the fix of each says whether it may be left unset:\n${lines.join('\n')}`,
+        fix: `${
+          unread.length === 0
+            ? ''
+            : `.env of ${process.cwd()} has ${unread.join(', ')}, but this process did not read the file: Node.js reads it only when started with --env-file (node --env-file-if-exists=.env, as npm start and npm run dev of leyyo new do).\n`
+        }Correct these keys (the environment, a .env file read with --env-file, or the config files); the fix of each says whether it may be left unset:\n${lines.join('\n')}`,
+        ...(unread.length === 0 ? {} : { unreadEnvFileKeys: unread }),
       });
     }
     return built;
+  }
+
+  /**
+   * The keys among `keys` that `.env` of the working folder sets while the environment has none of
+   * them: the file is there but the process was started without `--env-file` (nvl-1034). Read only
+   * when the config fails; a file that cannot be read gives none.
+   */
+  private _unreadEnvFileKeys(keys: readonly string[]): string[] {
+    if (keys.length === 0) {
+      return [];
+    }
+    let parsed: NodeJS.Dict<string>;
+    try {
+      parsed = parseEnv(fs.readFileSync(path.join(process.cwd(), '.env'), 'utf8'));
+    } catch {
+      return [];
+    }
+    return keys.filter((key) => key in parsed && process.env[key] === undefined);
   }
 
   private _build(section: Section): Built {

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.306 (2026-12-26)
+
+config: a failed load names the keys of a .env the process did not read (nvl-1034, common-t2251)
+
 ## 2.0.305 (2026-12-26)
 
 core: in development the answer of a hidden error carries its chain (nvl-1020, decided by the user)
