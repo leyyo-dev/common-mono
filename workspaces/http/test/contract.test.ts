@@ -303,6 +303,42 @@ describe('contract', () => {
     }
   });
 
+  test('[common-t2250] a field of one file takes one file unless maxCount says more; a list keeps the form limit', () => {
+    class GalleryDto {
+      @Upload()
+      @Field('leyyo.http.HttpFile')
+      cover!: HttpFile;
+      @Upload()
+      @Field('leyyo.http.HttpFile | undefined')
+      back?: HttpFile;
+      @Upload()
+      @Field('leyyo.http.HttpFile[]')
+      photos!: HttpFile[];
+      @Upload({ maxCount: 3 })
+      @Field('leyyo.http.HttpFile')
+      scan!: HttpFile;
+    }
+    @HttpApi('/galleries')
+    class GalleryApi {
+      @Post()
+      @Input(GalleryDto)
+      add(input: GalleryDto): Promise<void> {
+        return contract(input);
+      }
+    }
+    const [route] = routesOf(GalleryApi);
+    assert.ok(route !== undefined);
+    testMatch.same(
+      sourcesOf(route, GalleryDto).map((s) => [s.field, s.maxCount]),
+      [
+        ['cover', 1],
+        ['back', 1],
+        ['photos', undefined],
+        ['scan', 3],
+      ],
+    );
+  });
+
   test('[common-t1984] @Head and @Options make HEAD and OPTIONS routes whose fields go to the query', () => {
     class ProbeDto {
       @Field('string')

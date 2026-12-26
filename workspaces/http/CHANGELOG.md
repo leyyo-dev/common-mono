@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.96 (2026-12-26)
+
+common-http: a field of one file takes one file by default, so a second stops the read with 413 (nvl-1052, common-t2250)
+
 ## 2.0.91 (2026-12-25)
 
 the reason of the value form of literals (lit.2.3)

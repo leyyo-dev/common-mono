@@ -5,6 +5,7 @@ import {
   registry,
   type AnyClass,
   type DecoratorSpec,
+  type TypeNode,
 } from '@leyyo/core';
 import type { HttpMethod, HttpRoute } from './route.ts';
 
@@ -18,8 +19,8 @@ export interface UploadOptions {
   /** Media types the field takes, e.g. `['image/png', 'image/jpeg']`; others are answered with 422. */
   readonly types?: readonly string[];
   /**
-   * The most files the field takes, as Multer's `maxCount`; more are answered with 413. Unset: up to
-   * the form's limit of files.
+   * The most files the field takes, as Multer's `maxCount`; more are answered with 413. Unset: one
+   * for a field of one file (`HttpFile`), up to the form's limit of files for a list (`HttpFile[]`).
    */
   readonly maxCount?: number;
 }
@@ -263,17 +264,40 @@ export function sourcesOf(route: HttpRoute, cls: AnyClass): FieldSource[] {
     }
   }
   const fallback: HttpSource = QUERY_METHODS.includes(route.method) ? 'query' : 'body';
-  const sources = fieldsOf(cls).map(
-    (field): FieldSource =>
-      declared.get(field.name) ?? {
+  const sources = fieldsOf(cls).map((field): FieldSource => {
+    const own = declared.get(field.name);
+    if (own === undefined) {
+      return {
         field: field.name,
         key: field.name,
         source: route.params.includes(field.name) ? 'path' : fallback,
         isExplicit: false,
-      },
-  );
+      };
+    }
+    // A field of one file takes one (nvl-1052): the form read stops at a second file with 413
+    // before a byte of it is kept, as Multer's `maxCount: 1`, where the DTO refused it with 422
+    // only after it was read whole.
+    return own.source === 'upload' && own.maxCount === undefined && isOneValue(field.node)
+      ? { ...own, maxCount: 1 }
+      : own;
+  });
   checkWholeBody(sources, cls);
   return sources;
+}
+
+/** Whether a field's type holds one value, not a list: no array or tuple, also not in a union. */
+function isOneValue(node: TypeNode): boolean {
+  switch (node.kind) {
+    case 'array':
+    case 'tuple':
+      return false;
+    case 'union':
+    case 'intersection':
+      return node.items.every((i) => isOneValue(i));
+    case 'ref':
+    case 'literal':
+      return true;
+  }
 }
 
 /**
