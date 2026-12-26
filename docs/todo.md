@@ -939,7 +939,6 @@ From the vs-nestjs list of 2026-12-24: every case where NestJS is ahead, on a fe
     velo-t38 counterpart, the config), rerun nvl-t462, nvl-t464, nvl-t467, nvl-t468, nvl-t470 and
     nvl-t473, and update its README.
 - [nvl-1037][per] trace: A 503 tells the caller `Service unavailable`; NestJS passes the application's message (R:314). nestjs-pino logs the method, URL, query, headers and address on every line (R:2789). The sample takes 198 lines against 161 (R:317).
-- [nvl-1038][per] first-endpoint: The generated `GET /bikes` answers 500 until 2 lines are written (R:323). The built route needs `@Public()` and its import (R:324). `npm install` is a step of its own (R:326).
 - [nvl-1039][per] ide: The references of a nested DTO find 3 of 5 (R:337). Renaming it is not followed and the start is refused; since cli-ts of 2026-12-24 the editor underlines it (R:340). Renaming a path parameter gives a warning and the route answers 500 (R:341). `import type` is not underlined (R:343). A wrong target is caught in the editor only for `@Inject`, against 5 of 6 (R:345).
 - [nvl-1040][per] abort: A call that must outlive its caller needs a signal of its own; NestJS needs nothing (R:350).
 - [nvl-1042][per] nightly-job: When the pod dies, the night is lost by default; at-least-once is opt-in (R:375). The `repeating-jobs` trade-off promises a takeover. `waitForCompletion` is one option in NestJS, against a run on a run.
