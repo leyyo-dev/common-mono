@@ -549,3 +549,17 @@ Decided by proposal, by the session that works the nvl items (nvl-1026), not by 
   2026-12-24); only a caller's text drops the placeholders of `$internal` and of a revived error.
   So nest-vs-leyyo-mono `workspaces/live` (nvl-t292, an error's text) is unchanged.
 - Tests: `workspaces/i18n/test/texts.test.ts` (common-t2246).
+
+## Notes on a language nobody translated (2026-12-26)
+
+Decided by proposal, by the session that works the nvl items (nvl-1043), not by the user yet.
+
+- `texts.show` (a text for a person: a mail, a label, the `t` helper of `@leyyo/template`) gave the
+  key when no language of the chain had the text, so a mail in a language without texts was all
+  keys (`<h1>greeting</h1>`), where NestJS mails its fallback language. It now gives the text of
+  the default language (`callLanguage.defaultLocale`, `en` unless set) before the key, with the
+  same warning (`shownIn: en`). With `@leyyo/i18n-locale` the chain already ended in the default.
+- Only `show`: `find` stays "a text that may be missing", and the texts of errors keep their own
+  path (their message in code is English already). Ending the chain itself in the default was
+  tried first and changed both (five tests of `texts.test.ts`).
+- Tests: `workspaces/i18n/test/texts.test.ts` (common-t2247).

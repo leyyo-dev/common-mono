@@ -66,7 +66,8 @@ export interface Texts {
   find(root: string, key: string, options?: TextOptions): string | undefined;
   /**
    * The text of `key` under `root` to show to a person (the subject of a mail, a label, the `t`
-   * helper of `@leyyo/template`): `find`'s text, else the key itself. When the language asked for
+   * helper of `@leyyo/template`): `find`'s text, else the text of the default language
+   * (`callLanguage.defaultLocale`), else the key itself (nvl-1043). When the language asked for
    * has no text of its own, so the key or the text of another language goes out, it warns once per
    * text and language of the process (template-85). `find` stays for a text that may be missing.
    */
@@ -238,10 +239,21 @@ class TextsImpl implements Texts {
     const locale = options.language ?? callLanguage.locale;
     const language = locale.split('-')[0] ?? locale;
     const found = this.languageOf(root, key, { language: locale });
-    if (found === undefined || (found.split('-')[0] ?? found) !== language) {
-      this._warnMissing(root, key, language, found);
+    if (found !== undefined) {
+      if ((found.split('-')[0] ?? found) !== language) {
+        this._warnMissing(root, key, language, found);
+      }
+      return this.find(root, key, { ...options, language: locale }) ?? key;
     }
-    return this.find(root, key, { ...options, language: locale }) ?? key;
+    // Not in the chain: the default language's text before the key, so a person never gets the
+    // keys of a language nobody translated (nvl-1043).
+    const fallback = callLanguage.defaultLocale;
+    const shown =
+      fallback === locale ? undefined : this.languageOf(root, key, { language: fallback });
+    this._warnMissing(root, key, language, shown);
+    return shown === undefined
+      ? key
+      : (this.find(root, key, { ...options, language: fallback }) ?? key);
   }
 
   /**

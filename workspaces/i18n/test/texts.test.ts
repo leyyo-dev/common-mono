@@ -108,6 +108,29 @@ describe('finding', () => {
     );
   });
 
+  test("[common-t2247] show gives the default language's text for a language nobody translated, never its key, and warns once (nvl-1043)", () => {
+    const lines = logger.$testCapture();
+    onTestFinished(() => {
+      logger.$testReset();
+    });
+    texts.ota.apply('en', { 'test.shop.Mail': { footer: 'See you soon' } }, { actor: 'test' });
+    assert.equal(texts.show('test.shop.Mail', 'footer', { language: 'de' }), 'See you soon');
+    assert.equal(texts.show('test.shop.Mail', 'footer', { language: 'de-AT' }), 'See you soon');
+    // find stays as it was: a text that may be missing.
+    assert.equal(texts.find('test.shop.Mail', 'footer', { language: 'de' }), undefined);
+    // In no language at all: the key.
+    assert.equal(texts.show('test.shop.Mail', 'header', { language: 'de' }), 'header');
+    testMatch.same(
+      lines
+        .filter((l) => l.message === 'a text is missing in the language of the call')
+        .map((l) => [l.fields?.['key'], l.fields?.['language'], l.fields?.['shownIn']]),
+      [
+        ['footer', 'de', 'en'],
+        ['header', 'de', undefined],
+      ],
+    );
+  });
+
   test('[common-t1181] finds a text by root and key in a language, then in its base language', () => {
     testMatch.same(texts.languages, ['en', 'tr']);
     assert.equal(texts.find('test.shop.OrderStatus', 'open', { language: 'en' }), 'Open');
