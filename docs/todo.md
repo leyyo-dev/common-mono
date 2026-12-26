@@ -902,14 +902,14 @@ From the vs-nestjs list of 2026-12-24: every case where NestJS is ahead, on a fe
     does not compile.
   - 2026-12-26: the method override and the job warning are kept as they are on purpose (roles
     README "Left as it is, on purpose", nest-vs 5ca60d2). Left: measure nvl-t411 after the soak.
-- [nvl-1033][per] texts: There are no plurals (R:274). The sample takes 16 files and 220 lines against 8 and 145 (R:275). Text keys are not typed and give no compile error (R:278).
+- [nvl-1033][per] texts: The sample takes 16 files and 220 lines against 8 and 145 (R:275). Text keys are not typed and give no compile error (R:278).
   - 2026-12-24, cut in `@leyyo/common-i18n` 2.0.60 (common-t2133): an error told in another
     language than the call's is warned about once per text and language, as `texts.show` does. An
     error whose text is in no file stays quiet on purpose: the message of its class is its text,
     where NestJS answers the raw key. Left: the fallback of a text that is no error, plurals, the
     lines of the sample, typed keys.
   - 2026-12-26: the sample reads its notes with `texts.show`, which falls back to the default language with a warning (common-i18n 2.0.63, nvl-1043); a text that is no error is English for a Turkish or German caller (nest-vs e9baf7c, nvl-t436, nvl-t437).
-  - 2026-12-26: a caller of a language the application has no texts in gets the default language, formats and all, without `Content-Language`, since `@leyyo/core` 2.0.311 and `@leyyo/common-i18n` 2.0.64 (`languagePolicy.limitDefault`, common-t2255, t2256; nest-vs 457cd7b). Left: plurals, the lines, typed keys.
+  - 2026-12-26: a caller of a language the application has no texts in gets the default language, formats and all, without `Content-Language`, since `@leyyo/core` 2.0.311 and `@leyyo/common-i18n` 2.0.64 (`languagePolicy.limitDefault`, common-t2255, t2256; nest-vs 457cd7b). Plurals built in since common-i18n 2.0.65 (common-t2257, nest-vs c82440b). Left: the lines, typed keys.
 - [nvl-1034][per] config: The sample takes 27 lines against 15 and 18, and 150 against 93–142 (R:288).
   - 2026-12-24, decided by the user: an empty value takes the default, as now.
   - 2026-12-26, done in `@leyyo/core` 2.0.307 and 2.0.308 (common-t2251, common-t2252; nest-vs 65ab739, c17a650): a failed start names the keys of a `.env` the process did not read and the flag that reads it (reading the file stays Node.js's), and a missing key reads "required, not set (a value of <type>)".
