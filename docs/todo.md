@@ -858,20 +858,6 @@ The work is led by the comparison session; the code they change is in server-mon
 
 From the vs-nestjs list of 2026-12-24: every case where NestJS is ahead, on a feature Leyyo supports, that is not one of the deliberate trade-offs (`/trade-offs/` of the site) and not by design (trash, restore and history are attached by the product). R:n is a Scoreboard line of nest-vs-leyyo-mono's root README; W:topic:n is a line of `workspaces/<topic>/README.md`. Cases already covered by server-532, server-533, server-562, common-1892, common-1893 and nvl-1012 are not repeated.
 
-- [nvl-1014][per] cycles: When the generated `types.json` is missing, the build passes and the app starts, then answers 500 to every request; only a dev machine gets a warning (R:104). NestJS fails at the start. Fail the start instead.
-  - 2026-12-24, decided (the user left it to the session's proposal): outside `development` and
-    `test` an application with `@Injectable` classes and no `types.json` fails its start with
-    `leyyo.core.di.records.missing` (a build without `leyyo gen` is a broken build); on a developer
-    machine it stays a warning.
-  - 2026-12-24, done in `@leyyo/core` 2.0.292 (common-t2134), as proposed above after an
-    objection of the session that works the todo (2.0.289 had only written an error line):
-    outside `development` and `test` the start fails with `leyyo.core.di.records.missing`. An edge
-    bundle has the records too (`BundledAssetSource` of `leyyo-build assets`), so no platform is
-    left out. Allowed with `DI_RECORDS_MISSING_REASON` (`prd.12`), logged once; a test runner's
-    process (`NODE_ENV=test`) is exempt, also when a test loads `production`. Left: the applications
-    of leyyo/nest-vs-leyyo-mono build without `leyyo gen` (52 of 58) and are measured with
-    `NODE_ENV=production`, so their builds get `leyyo gen` when their lock moves past core 2.0.291;
-    measure nvl-t101 then.
 - [nvl-1015][per] mistakes: A decorator on the wrong target stops only at import, with its source line since core 2.0.202. NestJS reports it at compile time (TS1238, file and line) (R:109). Type standard decorators by their context so tsc refuses them.
   - 2026-12-24, decided by the user: type the standard decorators by their context, so tsc refuses
     a decorator on a wrong target.
