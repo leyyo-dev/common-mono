@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.307 (2026-12-26)
+
+config: the note of an unread .env starts the fix's first line, so the fix keeps one line per key (nvl-1034)
+
 ## 2.0.306 (2026-12-26)
 
 config: a failed load names the keys of a .env the process did not read (nvl-1034, common-t2251)

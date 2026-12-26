@@ -604,7 +604,8 @@ Decided by proposal, by the session that works the nvl items (nvl-1034), not by 
   the config files)", which sent the developer to a file that was right.
 - When the config fails, the engine now reads `.env` of the working folder once and names the
   failing keys that the file sets while the environment has none of them
-  (`unreadEnvFileKeys` in the params, and a first line of the `fix` that says the file was not
-  read and how to read it). Without such keys the fix speaks of "a .env file read with
+  (`unreadEnvFileKeys` in the params, and the start of the first line of the `fix`, which says the
+  file was not read and how to read it). The fix keeps its shape, one line before the keys and one
+  line per key, which the readers of the fix split. Without such keys the fix speaks of "a .env file read with
   --env-file". Nothing is read when the config loads.
 - Tests: `workspaces/core/test/config-env-file.test.ts` (common-t2251).

@@ -56,6 +56,10 @@ describe('a .env file the process did not read', () => {
     const fix = String(unread.params['fix']);
     assert.match(fix, /has EFT_SHOP_SUPPLIER_URL, but this process did not read the file/);
     assert.match(fix, /--env-file-if-exists=\.env/);
+    // One line before the keys, one line per key: the shape every reader of the fix splits.
+    const [first, ...keys] = fix.split('\n');
+    assert.match(first ?? '', /did not read the file.*Correct these keys/);
+    assert.equal(keys.length, 2);
     assert.match(fix, /EFT_SHOP_MAIL_FROM:/);
 
     await testResets.$testRun();

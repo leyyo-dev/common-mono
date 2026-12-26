@@ -1212,7 +1212,7 @@ export class ConfigEngine {
         fix: `${
           unread.length === 0
             ? ''
-            : `.env of ${process.cwd()} has ${unread.join(', ')}, but this process did not read the file: Node.js reads it only when started with --env-file (node --env-file-if-exists=.env, as npm start and npm run dev of leyyo new do).\n`
+            : `.env of ${process.cwd()} has ${unread.join(', ')}, but this process did not read the file: Node.js reads it only when started with --env-file (node --env-file-if-exists=.env, as npm start and npm run dev of leyyo new do). `
         }Correct these keys (the environment, a .env file read with --env-file, or the config files); the fix of each says whether it may be left unset:\n${lines.join('\n')}`,
         ...(unread.length === 0 ? {} : { unreadEnvFileKeys: unread }),
       });
