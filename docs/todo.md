@@ -914,11 +914,9 @@ From the vs-nestjs list of 2026-12-24: every case where NestJS is ahead, on a fe
     error whose text is in no file stays quiet on purpose: the message of its class is its text,
     where NestJS answers the raw key. Left: the fallback of a text that is no error, plurals, the
     lines of the sample, typed keys.
-- [nvl-1034][per] config: `.env` is left to a Node.js flag, and the message names ".env" although the file is not read (R:284). `config.get` is refused at import (R:286). The sample takes 27 lines against 15 and 18, and 150 against 93–142 (R:288). Joi's messages are plainer: "is required" against "Expected leyyo.core.PlainText at $.supplierUrl, got undefined" (R:2770). An empty value takes the default silently, where Joi refuses it (R:2771).
+- [nvl-1034][per] config: `config.get` is refused at import (R:286). The sample takes 27 lines against 15 and 18, and 150 against 93–142 (R:288). Joi's message for a wrong value is plainer: "must be one of [EUR, TRY]" against the type and path (R:2770).
   - 2026-12-24, decided by the user: an empty value takes the default, as now.
-  - 2026-12-26, done in `@leyyo/core` 2.0.307 (common-t2251, nest-vs 65ab739): a failed start names
-    the keys of a `.env` the process did not read and the flag that reads it. Reading the file stays
-    Node.js's. Left: the plainer messages (R:2770).
+  - 2026-12-26, done in `@leyyo/core` 2.0.307 and 2.0.308 (common-t2251, common-t2252; nest-vs 65ab739, c17a650): a failed start names the keys of a `.env` the process did not read and the flag that reads it (reading the file stays Node.js's), and a missing key reads "required, not set (a value of <type>)".
 - [nvl-1035][per] options: A NestJS app passes code values to `forRoot` (a function, an object of another package); Leyyo needs a provider through `attach` (W:options/suite:80).
 - [nvl-1036][per] testing: A test token takes 8 lines against 3 (R:298). There is no documented way to test a role without a token; NestJS has `overrideGuard` (R:299). The runner config takes 25 lines against 7 (R:300). A missing or a fourth dependency runs the real one, where the NestJS test fails loudly and names the class (R:2777-2778).
   - 2026-12-24, decided (the session's proposal): a test container that fails loudly and names the
