@@ -906,8 +906,9 @@ From the vs-nestjs list of 2026-12-24: every case where NestJS is ahead, on a fe
 - [nvl-1032][per] roles: `@HasRole('admn')` starts and refuses everyone, with no log line; NestJS's enum makes it a compile error (R:255). `getAllAndOverride` lets a method replace its class's role, while Leyyo only adds rules. NestJS warns at the start about a job it cannot register (R:2761).
   - 2026-12-24, decided by the user and done in `@leyyo/security` 2.0.51 (security-t290, t291): the
     role and group names are declared in `SecurityNames` (declaration merging) and a misspelt one
-    does not compile. Left: a method that replaces the role of its class (`getAllAndOverride`),
-    the warning about a job that cannot be registered, measuring nvl-t411 after the soak.
+    does not compile.
+  - 2026-12-26: the method override and the job warning are kept as they are on purpose (roles
+    README "Left as it is, on purpose", nest-vs 5ca60d2). Left: measure nvl-t411 after the soak.
 - [nvl-1033][per] texts: A caller of a language without files gets `Content-Language: de` over English texts, against English, unless `@leyyo/i18n-locale` is added (R:273). There are no plurals (R:274). The sample takes 16 files and 220 lines against 8 and 145 (R:275). A missing text or key is silent; NestJS writes a WARN line (R:277). Text keys are not typed and give no compile error (R:278).
   - 2026-12-24, cut in `@leyyo/common-i18n` 2.0.60 (common-t2133): an error told in another
     language than the call's is warned about once per text and language, as `texts.show` does. An
