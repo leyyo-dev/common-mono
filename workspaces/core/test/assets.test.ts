@@ -139,6 +139,28 @@ describe('reading', () => {
     );
   });
 
+  test('[common-t2281] a guard in the folder of leyyo reads the assets beside that folder, in a bundle too', () => {
+    const at = (dir: string, file: string): string => pathToFileURL(join(dir, file)).href;
+    const a = folder({ 'i18n/en.json': '{"from":"a"}', 'leyyo/types.json': '{"types":"a"}' });
+    packageGuard.register('@test/a', at(a.dir, 'leyyo/guard.js'));
+    // A bundle run from a folder named leyyo: its assets are beside the bundle.
+    const bundle = folder({});
+    mkdirSync(join(bundle.dir, 'leyyo/assets/@test/b/i18n'), { recursive: true });
+    writeFileSync(join(bundle.dir, 'leyyo/assets/@test/b/i18n/en.json'), '{"from":"b"}');
+    packageGuard.register('@test/b', at(bundle.dir, 'leyyo/main.js'));
+    packageAssets.useAppDir(join(bundle.dir, 'none'));
+    const read = (kind: string, name: string): unknown[] =>
+      packageAssets
+        .read(kind, name)
+        .filter((f) => f.origin !== '@leyyo/core')
+        .map((f) => [f.origin, f.value]);
+    testMatch.same(read('i18n', 'en.json'), [
+      ['@test/a', { from: 'a' }],
+      ['@test/b', { from: 'b' }],
+    ]);
+    testMatch.same(read('leyyo', 'types.json'), [['@test/a', { types: 'a' }]]);
+  });
+
   test('[common-t2207] in a bundle the folder of the application stays its own, whatever registers from there', () => {
     const bundle = folder({
       '@test/a/i18n/en.json': '{"from":"a"}',

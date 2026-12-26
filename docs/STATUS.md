@@ -717,7 +717,8 @@ AwsLambdaProvider.handler()`; the Lambda request id is the correlation id of a r
   own message without a text. `@leyyo/caller-language` (leyyo/caller-mono) writes the language,
   the error answers of leyyo/server-mono read it.
 - **Package assets** (`workspaces/core/src/registry/package-assets.ts`): `packageGuard.register(name,
-import.meta.url)` adds the `assets` folder next to a package's guard file; the application's is
+import.meta.url)` adds the `assets` folder next to a package's guard file (next to `leyyo/` for
+  `src/leyyo/guard.ts`, `guardFolder`); the application's is
   `assets` next to its main script (`packageAssets.useAppDir`). `read(kind, file?)` gives the JSON
   files in layers (packages as registered, then the application); `watch(kind, listener)` watches
   the folders (a ConfigMap update swaps a link), once per burst.

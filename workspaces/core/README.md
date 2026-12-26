@@ -3005,7 +3005,8 @@ owner })`, which refuses:
   `leyyo.core.pool.attach-in-construction`; injectables use what the application attached, by
   name;
 - an attach from the code of another package (one registered with its guard's
-  `import.meta.url`): `leyyo.core.pool.attach-from-package`. The attach of a library that the
+  `import.meta.url`, from `src/leyyo/guard.ts` or `src/guard.ts`; the folder above `leyyo` counts
+  as the package's): `leyyo.core.pool.attach-from-package`. The attach of a library that the
   application uses is let through (`BaseAttach`, below). A callback of the application that a
   package calls is the application's own code and may attach.
 

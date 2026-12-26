@@ -58,6 +58,40 @@ describe('package guard', () => {
     assert.equal(packageGuard.has('@leyyo/test-guard'), true);
   });
 
+  test('[common-t2280] a guard in the folder of leyyo registers the folder above it, built and as a source', () => {
+    packageGuard.register('@leyyo/test-guard', 'file:///app/node_modules/a/dist/leyyo/guard.js');
+    packageGuard.register('@leyyo/test-lib', 'file:///repo/workspaces/lib/src/leyyo/guard.ts');
+    for (const [file, name] of [
+      ['/app/node_modules/a/dist/orders/order.js', '@leyyo/test-guard'],
+      ['/app/node_modules/a/dist/leyyo/namespace.js', '@leyyo/test-guard'],
+      // Where the source maps point the frames of the built files.
+      ['/app/node_modules/a/src/orders/order.ts', '@leyyo/test-guard'],
+      ['/repo/workspaces/lib/src/index.ts', '@leyyo/test-lib'],
+      ['/repo/workspaces/lib/test/index.test.ts', undefined],
+      ['/app/node_modules/a/other/x.js', undefined],
+    ] as const) {
+      assert.equal(packageGuard.packageOf(file), name, file);
+    }
+    // A second copy names the folders of the packages, whichever place its guard has.
+    assert.throws(
+      () => {
+        packageGuard.register(
+          '@leyyo/test-guard',
+          'file:///app/node_modules/b/dist/leyyo/guard.js',
+        );
+      },
+      testMatch.error({
+        code: 'leyyo.core.package.duplicate',
+        params: { first: '/app/node_modules/a/dist/', second: '/app/node_modules/b/dist/' },
+      }),
+    );
+    packageGuard.$testReset('@leyyo/test-guard');
+    // Only a guard file moves up: a bundle in a folder of that name keeps its own.
+    packageGuard.register('@leyyo/test-guard', 'file:///srv/leyyo/main.js');
+    assert.equal(packageGuard.packageOf('/srv/leyyo/chunk.js'), '@leyyo/test-guard');
+    assert.equal(packageGuard.packageOf('/srv/other.js'), undefined);
+  });
+
   test('[common-t879] the application registers its guard: its assets are found, its files are its own', () => {
     const url = new URL('./fixtures/app/src/guard.ts', import.meta.url).href;
     const file = new URL('./fixtures/app/src/main.ts', import.meta.url).href;

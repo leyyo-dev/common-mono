@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync, watch, type FSWatcher } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { guardFolder } from './guard-folder.ts';
 
 /** A package installed for another one, as `AssetSource.installed` finds it. */
 export interface InstalledPackage {
@@ -26,8 +27,9 @@ export interface AssetSource {
   readonly name: string;
   /**
    * The location of a package's asset folder, from the URL of its guard module
-   * (`import.meta.url`): the `assets` folder next to it, or the package's own folder inside it
-   * when it runs from a bundle (`assets/@leyyo/core`).
+   * (`import.meta.url`): the `assets` folder next to it (next to `leyyo/` for a guard in that
+   * folder), or the package's own folder inside it when it runs from a bundle
+   * (`assets/@leyyo/core`).
    */
   locate(packageName: string, moduleUrl: string): string;
   /**
@@ -76,7 +78,7 @@ class NodeAssetSourceImpl implements AssetSource {
   readonly name = 'node-fs';
 
   locate(packageName: string, moduleUrl: string): string {
-    const assets = join(dirname(fileURLToPath(moduleUrl)), 'assets');
+    const assets = join(guardFolder.of(moduleUrl), 'assets');
     // In a bundle every package's module is the bundle, so `leyyo-build assets` puts each
     // package's files into a folder of its own (`assets/@leyyo/core/...`); it wins when it exists.
     const own = join(assets, ...packageName.split('/'));

@@ -266,7 +266,7 @@ run, and the error points elsewhere.
 second copy fails at once with `leyyo.core.package.duplicate`, also for the same version.
 
 ```ts
-// src/guard.ts of a package, the first import of its index.ts
+// src/leyyo/guard.ts of a package, the first import of its index.ts
 packageGuard.register('@leyyo/entity', import.meta.url);
 ```
 
@@ -274,7 +274,8 @@ packageGuard.register('@leyyo/entity', import.meta.url);
 
 - A duplicate copy is found at the first import, with the package's name, not after hours of
   debugging.
-- The same registration tells the core where the package's `assets` are (texts, settings).
+- The same registration tells the core where the package's `assets` are (texts, settings), also from
+  `src/leyyo/`: the folder above it is the package's.
 - `guardSuite` of `@leyyo/test` gives every package the same two tests for it.
 
 **common-u164** common-t876, common-t877, common-t879, common-t1171, common-t1180

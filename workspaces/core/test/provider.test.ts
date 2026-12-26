@@ -346,6 +346,25 @@ describe('only the application attaches', () => {
     );
   });
 
+  test('[common-t2282] a package whose guard stands in the folder of leyyo is known by its code beside it', async () => {
+    const { attachHere } = await import('./fixtures/attacher/attach.ts');
+    packageGuard.register(
+      '@test/attacher',
+      new URL('./fixtures/attacher/leyyo/guard.ts', import.meta.url).href,
+    );
+    try {
+      assert.throws(
+        () => attachHere(MemoryCacheProvider.create('from-lib')),
+        testMatch.error({
+          code: 'leyyo.core.pool.attach-from-package',
+          params: { package: '@test/attacher' },
+        }),
+      );
+    } finally {
+      packageGuard.$testReset('@test/attacher');
+    }
+  });
+
   test('[common-t938] an attach from the code of another package is refused', async () => {
     const { attachHere } = await import('./fixtures/attacher/attach.ts');
     packageGuard.register(

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.317 (2026-12-27)
+
+core: a guard in src/leyyo/ takes the folder above it as the package's own, for its assets, the attach guard and the second-copy error (fil.2.7); ids: cli 1076, common 2282
+
 ## 2.0.316 (2026-12-27)
 
 core: BaseAttach, one attach class of an application with the attaches it uses (apply, use, add); needs(name) of the data-source pools stops the start for a missing source (common-t2265 to common-t2279); ids: cli 1064

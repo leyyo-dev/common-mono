@@ -1,8 +1,9 @@
-import { dirname, sep } from 'node:path';
+import { sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { systemInfo } from '../config/system.ts';
 import { DeveloperError } from '../errors/base.error.ts';
 import { developerWhere } from '../errors/developer-where.ts';
+import { guardFolder } from './guard-folder.ts';
 import { packageAssets } from './package-assets.ts';
 
 /** Options of `packageGuard.register`. */
@@ -37,8 +38,9 @@ function keyOf(packageName: string): symbol {
  */
 export class PackageGuard {
   /**
-   * The folders of each package that gave its guard's URL: the folder of that file and, for a
-   * built `dist/`, the `src/` next to it, where source maps point frames of the built files.
+   * The folders of each package that gave its guard's URL: the folder of that file (the one
+   * above for a guard in `src/leyyo/`, `guardFolder`) and, for a built `dist/`, the `src/` next to
+   * it, where source maps point frames of the built files.
    */
   private readonly _dirs = new Map<string, readonly string[]>();
 
@@ -48,7 +50,8 @@ export class PackageGuard {
   /**
    * Registers `packageName`; called once in the entry point of the package, with its own name.
    * A package that ships assets (texts, settings) gives `import.meta.url` of its guard file too:
-   * its `assets` folder is the one next to that file (see `packageAssets`). An application that
+   * its `assets` folder is the one next to that file, or next to its folder for a guard in
+   * `src/leyyo/` (see `packageAssets`). An application that
    * registers its own guard is no package: its files stay the application's (`options`). A driver
    * whose setups extend another package's gives `buildsOn` (`options`).
    * @throws {DeveloperError} `leyyo.core.package.duplicate` when a copy is already registered, also
@@ -70,8 +73,7 @@ export class PackageGuard {
       if (options.isApplication ?? packageName === systemInfo.name) {
         return;
       }
-      const file = moduleUrl.startsWith('file:') ? fileURLToPath(moduleUrl) : moduleUrl;
-      const dir = dirname(file) + sep;
+      const dir = guardFolder.of(moduleUrl) + sep;
       const built = `${sep}dist${sep}`;
       this._dirs.set(
         packageName,
@@ -88,10 +90,7 @@ export class PackageGuard {
    * @internal
    */
   duplicateOf(packageName: string, moduleUrl?: string): DeveloperError {
-    const second =
-      moduleUrl === undefined
-        ? undefined
-        : dirname(moduleUrl.startsWith('file:') ? fileURLToPath(moduleUrl) : moduleUrl) + sep;
+    const second = moduleUrl === undefined ? undefined : guardFolder.of(moduleUrl) + sep;
     const first = this._dirs.get(packageName)?.[0];
     return new DeveloperError(
       'leyyo.core.package.duplicate',

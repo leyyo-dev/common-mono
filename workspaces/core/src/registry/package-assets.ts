@@ -28,8 +28,8 @@ export interface AssetFolder {
 /**
  * The `assets` folders of the packages and of the application: files shipped as they are (texts,
  * settings), read in layers: the packages in the order they registered, then the application, so
- * the application's files win. A package's folder is the `assets` folder next to its guard file
- * (`dist/assets` when built, `src/assets` in its own repository); the application's is the
+ * the application's files win. A package's folder is the `assets` folder next to its guard file, or
+ * next to the folder `leyyo` the guard stands in (`dist/assets` when built, `src/assets` in its own repository); the application's is the
  * `assets` folder next to its main script (`dist/assets` for `node dist/main.js`), else the nearest
  * one above it in the same package (`dist/assets` for `node dist/orders/main.js`). Every file is
  * read through the asset source (`useSource`): the disk on Node.js, a module of the bundle on an
@@ -59,7 +59,7 @@ export class PackageAssets {
 
   /**
    * Adds the asset folder of a package: the `assets` folder next to the module of `moduleUrl`
-   * (`import.meta.url` of the package's guard file), or the package's own folder inside it when
+   * (`import.meta.url` of the package's guard file; above `leyyo/` for a guard there), or the package's own folder inside it when
    * it runs from a bundle (`assets/@leyyo/core`). `packageGuard.register` calls it.
    */
   add(packageName: string, moduleUrl: string): void {
