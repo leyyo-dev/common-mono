@@ -523,4 +523,8 @@ Decided by proposal, by the session that works the nvl items (nvl-1016), not by 
 - A class decorator links its class at the import and checks it there: a conflict of that check
   is held the same way (every other problem of the link is still thrown), and it replaces the one
   its member decorator held, so one problem gives one error, the one that names the class.
-- Tests: `workspaces/core/test/setup.test.ts` (common-t2240 to t2243).
+- A decorator that may be used once and is repeated on one target (`leyyo.core.decorator.repeated`)
+  is held the same way (nvl-1021, 2026-12-26): the first stays, the second is dropped, and when a
+  class decorator links the class the held error is made again with the class's name
+  (`Repeated.x`, not `x`). A repeat through `registry.assign` is still thrown at once.
+- Tests: `workspaces/core/test/setup.test.ts` (common-t2240 to t2245).

@@ -11,6 +11,7 @@ import {
   Injectable,
   logger,
   parseInput,
+  registry,
   testResets,
   type LogRecord,
 } from '@leyyo/core';
@@ -183,6 +184,8 @@ describe('@Deprecated', () => {
         @Deprecated({ since: '2.0', removeIn: '3.0' })
         @Deprecated({ since: '2.1', removeIn: '3.0' })
         class Twice {}
+        // Held at the import, thrown by the start's check (nvl-1021).
+        registry.check();
         return Twice;
       }),
       'leyyo.core.decorator.repeated',
@@ -196,6 +199,7 @@ describe('@Deprecated', () => {
             return 1;
           }
         }
+        registry.check();
         return Member;
       }),
       'leyyo.core.decorator.repeated',

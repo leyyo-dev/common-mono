@@ -274,8 +274,8 @@ export interface RegistryLeyyo {
   /** Adds conflicting pairs; `def.conflicts(...)` calls it. */
   addConflicts(def: DecoratorRef, others: readonly ConflictTarget[]): void;
   /**
-   * From now on a conflict on one target found when a decorator is applied during the setup is
-   * held and thrown by the next `check()`, so the start reports it with its other problems
+   * From now on a conflict on one target, or a decorator repeated on it, found when a decorator is
+   * applied during the setup is held and thrown by the next `check()`, so the start reports it with its other problems
    * instead of an import failing on it alone (nvl-1016). The process-wide registry holds them; a
    * registry of its own (a test's) throws at once. After the setup it throws at once again.
    */
@@ -671,6 +671,11 @@ export class Registry {
   private readonly _heldConflicts: DeveloperError[] = [];
   /** The held conflict of a class's own metadata, so its link replaces it instead of adding one. */
   private readonly _heldOf = new WeakMap<object, DeveloperError>();
+  /** The held repeats of a class's own metadata, renamed after the class when it is linked. */
+  private readonly _heldRepeats = new WeakMap<
+    object,
+    { entry: DecoratorEntry; error: DeveloperError }[]
+  >();
   /**
    * The definitions named on either side of a conflict (a name once it is defined), kept while
    * neither the conflicts nor the definitions change: most decorators are in no conflict, and the
@@ -1165,13 +1170,16 @@ export class Registry {
       md[ENTRIES] = [];
     }
     const own = md[ENTRIES] as DecoratorEntry[];
-    this._checkRepeat(own, entry as DecoratorEntry, where);
-    this._checkOwnConflict(own, entry as DecoratorEntry, where, md);
-    own.push(entry as DecoratorEntry);
-    this._version++;
-    def.$leyyo.runOnDecorate(options, context);
-    if (context.kind !== 'class' && def.requiresClass.length > 0) {
-      this._unlinked.push({ metadata: md, entry: entry as DecoratorEntry, site: stackHolder() });
+    // A held repeat keeps the first decorator only; the start reports the second (nvl-1021).
+    const isHeld = this._checkRepeat(own, entry as DecoratorEntry, where, md);
+    if (!isHeld) {
+      this._checkOwnConflict(own, entry as DecoratorEntry, where, md);
+      own.push(entry as DecoratorEntry);
+      this._version++;
+      def.$leyyo.runOnDecorate(options, context);
+      if (context.kind !== 'class' && def.requiresClass.length > 0) {
+        this._unlinked.push({ metadata: md, entry: entry as DecoratorEntry, site: stackHolder() });
+      }
     }
     if (context.kind !== 'class') {
       this._linkOnInit(md, context);
@@ -1284,6 +1292,7 @@ export class Registry {
       this._checkConstraints(target);
       return;
     }
+    this._renameHeldRepeats(target);
     try {
       this._checkConstraints(target);
     } catch (e) {
@@ -1500,14 +1509,40 @@ export class Registry {
     }
   }
 
+  /**
+   * A repeat held when its decorator was applied names the member only, since the class had no
+   * name yet; its class decorator links it with its name, so the error is made again with it.
+   */
+  private _renameHeldRepeats(target: AnyClass): void {
+    const own = this._ownMetadata(target);
+    const held = own === undefined ? undefined : this._heldRepeats.get(own);
+    if (held === undefined) {
+      return;
+    }
+    for (const record of held) {
+      const renamed = this._repeatError(record.entry, location(target, record.entry.member));
+      const at = this._heldConflicts.indexOf(record.error);
+      if (at >= 0) {
+        this._heldConflicts[at] = renamed;
+      }
+      record.error = renamed;
+    }
+  }
+
+  /**
+   * Throws when `entry` repeats a decorator of `existing` that may be used once. With `metadata`
+   * (a decorator being applied) the process-wide registry holds it during the setup instead and
+   * answers `true`: the caller then drops the second decorator.
+   */
   private _checkRepeat(
     existing: readonly DecoratorEntry[],
     entry: DecoratorEntry,
     given: string,
-  ): void {
+    metadata?: object,
+  ): boolean {
     let where = given;
     if (entry.def.repeat === 'multiple') {
-      return;
+      return false;
     }
     const root = entry.def.root;
     const duplicate = existing.some(
@@ -1517,19 +1552,32 @@ export class Registry {
         e.isStatic === entry.isStatic &&
         e.kind === entry.kind,
     );
-    if (duplicate) {
-      where = where === entry.member ? developerWhere.placeOf(where) : where;
-      throw new DeveloperError(
-        'leyyo.core.decorator.repeated',
-        `@${entry.def.fqn} can be used only once on ${where}`,
-        {
-          decorator: entry.def.fqn,
-          target: where,
-          hint: `@${entry.def.fqn} is defined with repeat: 'once'; its aliases count as the same decorator.`,
-          fix: `Keep one @${entry.def.fqn} (or one of its aliases) on ${where} and merge the options into it.`,
-        },
-      );
+    if (!duplicate) {
+      return false;
     }
+    where = where === entry.member ? developerWhere.placeOf(where) : where;
+    const error = this._repeatError(entry, where);
+    if (metadata === undefined || !this._isHoldingConflicts || isSetupDone()) {
+      throw error;
+    }
+    this._heldConflicts.push(error);
+    const held = this._heldRepeats.get(metadata) ?? [];
+    held.push({ entry, error });
+    this._heldRepeats.set(metadata, held);
+    return true;
+  }
+
+  private _repeatError(entry: DecoratorEntry, where: string): DeveloperError {
+    return new DeveloperError(
+      'leyyo.core.decorator.repeated',
+      `@${entry.def.fqn} can be used only once on ${where}`,
+      {
+        decorator: entry.def.fqn,
+        target: where,
+        hint: `@${entry.def.fqn} is defined with repeat: 'once'; its aliases count as the same decorator.`,
+        fix: `Keep one @${entry.def.fqn} (or one of its aliases) on ${where} and merge the options into it.`,
+      },
+    );
   }
 
   /**

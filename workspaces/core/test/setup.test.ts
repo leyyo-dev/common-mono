@@ -313,4 +313,48 @@ describe('a conflict of the process-wide registry during the setup', () => {
       { code: 'leyyo.core.decorator.conflict' },
     );
   });
+
+  test('[common-t2244] a decorator repeated on a member is held, the first kept, and thrown by the next check (nvl-1021)', () => {
+    const once = registry.define({ fqn: 'setup-test.OnceMember', targets: ['field'] });
+    const Once = once.factory(() => once.decorate());
+    class Plain {
+      @Once()
+      @Once()
+      x?: string;
+    }
+    assert.equal(
+      registry.decoratorsOf(Plain, { member: 'x' }).filter((d) => d.def === once).length,
+      1,
+    );
+    testMatch.like(
+      testTool.errorOf(() => {
+        registry.check();
+      }),
+      // Asked of the registry, the class is linked and named.
+      { code: 'leyyo.core.decorator.repeated', params: { target: 'Plain.x' } },
+    );
+  });
+
+  test('[common-t2245] a repeat on a member of a linked class names the class (last: its class stays linked)', () => {
+    const once = registry.define({ fqn: 'setup-test.OnceLinked', targets: ['field'] });
+    const Once = once.factory(() => once.decorate());
+    const host = registry.define({ fqn: 'setup-test.RepeatHost', targets: ['class'] });
+    const Host = host.factory(() => host.decorate());
+    @Host()
+    class Repeated {
+      @Once()
+      @Once()
+      x?: string;
+    }
+    assert.ok(Repeated);
+    testMatch.like(
+      testTool.errorOf(() => {
+        registry.check();
+      }),
+      {
+        code: 'leyyo.core.decorator.repeated',
+        message: '@setup-test.OnceLinked can be used only once on Repeated.x',
+      },
+    );
+  });
 });
