@@ -1388,10 +1388,17 @@ export class ConfigEngine {
         const path = item.params['path'];
         const key = typeof path === 'string' ? keyOfPath(path, pathKey) : section.fqn;
         const expected = item.params['expected'];
+        const field = typeof path === 'string' ? /^\$\.([^.[]+)$/.exec(path)?.[1] : undefined;
+        // A required key that was never set says so, as Joi's "is required" does; the parser's
+        // "Expected <type> at $.field, got undefined" stays for a value that was set (nvl-1034).
+        const isUnset = field !== undefined && raw[field] === undefined;
         problems.push(
           new ConfigValueError({
             key,
-            problem: item.message,
+            problem:
+              isUnset && typeof expected === 'string'
+                ? `required, not set (a value of ${expected})`
+                : item.message,
             section: section.fqn,
             hint: 'Config values are read as text (environment, files) and cast to the type of their field once, at start.',
             fix: `${typeof expected === 'string' ? `Set ${key} to a value of ${expected}` : `Correct ${key}`}${

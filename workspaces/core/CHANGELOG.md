@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.308 (2026-12-26)
+
+config: a required key never set reads "required, not set" (nvl-1034, common-t2252)
+
 ## 2.0.307 (2026-12-26)
 
 config: the note of an unread .env starts the fix's first line, so the fix keeps one line per key (nvl-1034)

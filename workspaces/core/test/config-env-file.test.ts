@@ -13,6 +13,8 @@ class ShopConfig {
   supplierUrl!: string;
   @Field('leyyo.core.PlainText')
   mailFrom!: string;
+  @Field('leyyo.core.Integer')
+  pageSize = 20;
 }
 
 const folders: string[] = [];
@@ -68,5 +70,22 @@ describe('a .env file the process did not read', () => {
     const none = errorOf();
     assert.equal(none.params['unreadEnvFileKeys'], undefined);
     assert.doesNotMatch(String(none.params['fix']), /did not read/);
+  });
+
+  test('[common-t2252] a required key that was never set reads "required, not set"; a value set and wrong keeps the message of the parser (nvl-1034)', async () => {
+    vi.spyOn(process, 'cwd').mockReturnValue(folder());
+    config.load({ sources: [testTool.source({}, 'env')] });
+    const unset = errorOf().items.map((i) => i.message);
+    assert.ok(
+      unset.includes('EFT_SHOP_SUPPLIER_URL: required, not set (a value of leyyo.core.PlainText)'),
+      unset.join('; '),
+    );
+    await testResets.$testRun();
+    vi.spyOn(process, 'cwd').mockReturnValue(folder());
+    config.load({ sources: [testTool.source({ EFT_SHOP_PAGE_SIZE: 'abc' }, 'env')] });
+    const wrong = errorOf().items.map((i) => i.message);
+    const pageSize = wrong.find((m) => m.startsWith('EFT_SHOP_PAGE_SIZE:')) ?? '';
+    assert.doesNotMatch(pageSize, /required, not set/);
+    assert.match(pageSize, /leyyo\.core\.Integer/);
   });
 });

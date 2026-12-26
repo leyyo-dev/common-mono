@@ -608,4 +608,7 @@ Decided by proposal, by the session that works the nvl items (nvl-1034), not by 
   file was not read and how to read it). The fix keeps its shape, one line before the keys and one
   line per key, which the readers of the fix split. Without such keys the fix speaks of "a .env file read with
   --env-file". Nothing is read when the config loads.
-- Tests: `workspaces/core/test/config-env-file.test.ts` (common-t2251).
+- A required key that was never set reads `required, not set (a value of <type>)`, as Joi's "is
+  required", where it read the parser's `Expected <type> at $.field, got undefined`; a value that
+  was set and does not fit keeps the parser's message (nvl-1034).
+- Tests: `workspaces/core/test/config-env-file.test.ts` (common-t2251, common-t2252).
