@@ -1915,14 +1915,17 @@ class FormatTypeDef implements TypeDef {
     // On output only the primitive is cast, as for a DTO's fields (`dto.ts`): what a handler
     // answers is not reshaped by the canonical pipe, and a stored value that breaks the rule now
     // (one row of a list) does not fail the whole answer (01b-02).
-    if (ctx.isFieldSelf || ctx.side === 'output') {
+    if (ctx.side === 'output') {
       return this._primitive.apply(value, [], ctx);
+    }
+    if (ctx.isFieldSelf) {
+      return ctx.failAs(this.name, value, () => this._primitive.apply(value, [], ctx));
     }
     const spec = this._spec;
     const canonical =
       ctx.mode === 'cast' && spec.canonical !== undefined ? pipeOf(spec.canonical) : undefined;
     const input = this._transform(canonical?.mode === 'beforeCast' ? canonical : undefined, value);
-    const cast = this._primitive.apply(input, [], ctx);
+    const cast = ctx.failAs(this.name, input, () => this._primitive.apply(input, [], ctx));
     if (cast === FAILED) {
       return FAILED;
     }

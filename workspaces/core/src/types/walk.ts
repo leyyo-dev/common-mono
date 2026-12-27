@@ -531,6 +531,34 @@ export class WalkContext {
     return FAILED;
   }
 
+  /**
+   * Runs `fn`, the cast of a format type's primitive: a type problem it records names `expected`,
+   * the format type, instead of the primitive (`leyyo.core.Port`, not `number`), and keeps its
+   * reason, so a config key or a field says what it must be (nvl-1034).
+   */
+  failAs(expected: string, value: unknown, fn: () => Visited): Visited {
+    const start = this._issues.length;
+    const out = fn();
+    if (out !== FAILED || this._isTrial) {
+      return out;
+    }
+    const expectedText = contractNames.textOf(expected);
+    for (let index = start; index < this._issues.length; index++) {
+      const issue = this._issues[index];
+      if (issue?.constructor === TypeMismatchError) {
+        const reason = issue.params['reason'];
+        this._issues[index] = new TypeMismatchError(
+          issue.path,
+          expectedText,
+          String(issue.params['actual']),
+          value,
+          typeof reason === 'string' ? reason : undefined,
+        );
+      }
+    }
+    return out;
+  }
+
   /** Records a value that is none of `allowed` (a literal or an enum) and returns `FAILED`. */
   failChoice(
     expected: string,

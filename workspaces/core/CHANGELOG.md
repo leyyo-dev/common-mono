@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.319 (2026-12-27)
+
+core: a format type's problem names the format, not its primitive (leyyo.core.Port, not number), so a config key typed in one line says what it must be (nvl-1034, common-t2284)
+
 ## 2.0.318 (2026-12-27)
 
 core: the bundle's source maps carry the mappings and no sources, 6.7 -> 4.4 MB; a where still names the source line (common-t2283)

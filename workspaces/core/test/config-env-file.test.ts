@@ -19,6 +19,15 @@ class ShopConfig {
   currency: 'EUR' | 'TRY' = 'EUR';
 }
 
+/** Keys typed by a format type of their own, one line each. */
+@Config('envfile.test.Server', { prefix: 'EFT_SERVER', onDemand: true })
+class ServerConfig {
+  @Field('leyyo.core.Port')
+  port = 7261;
+  @Field('leyyo.core.Url')
+  supplierUrl!: string;
+}
+
 const folders: string[] = [];
 const folder = (): string => {
   const made = fs.mkdtempSync(path.join(os.tmpdir(), 'leyyo-env-file-'));
@@ -88,6 +97,22 @@ describe('a .env file the process did not read', () => {
     const wrong = errorOf().items.map((i) => i.message);
     const pageSize = wrong.find((m) => m.startsWith('EFT_SHOP_PAGE_SIZE:')) ?? '';
     assert.equal(pageSize, 'EFT_SHOP_PAGE_SIZE: must be a value of leyyo.core.Integer');
+  });
+
+  test('[common-t2284] a key typed by a format type names the format, not its primitive: leyyo.core.Port, not number (nvl-1034)', () => {
+    vi.spyOn(process, 'cwd').mockReturnValue(folder());
+    config.load({ sources: [testTool.source({ EFT_SERVER_PORT: 'abc' }, 'env')] });
+    let messages: string[] = [];
+    try {
+      config.get(ServerConfig);
+    } catch (e) {
+      assert.ok(e instanceof ConfigLoadError);
+      messages = e.items.map((i) => i.message);
+    }
+    testMatch.same(messages.sort(), [
+      'EFT_SERVER_PORT: must be a value of leyyo.core.Port',
+      'EFT_SERVER_SUPPLIER_URL: required, not set (a value of leyyo.core.Url)',
+    ]);
   });
 
   test('[common-t2254] a value set outside a union of literals reads "must be one of", without the value (nvl-1034)', () => {
