@@ -2215,3 +2215,18 @@ check of received ones; see its `docs/design.md`. Nothing is open (2026-11-26).
 - [common-58][low] Decide how paid packages are sold: a public package with a license key checked at
   runtime (no registry needed), or closed distribution through the registry of common-56; and, for paid
   plugins of others in market, whether market takes the payment and issues the license.
+
+### cli
+
+- [cli-1089][low] Let `leyyo new <name> --template <key>` take a template from the online list at
+  `playbooks.leyyo.dev` (the user, 2026-12-28): a page that lists the templates with their keys, what
+  each starts with and what it needs, and the same list as JSON for the CLI (`leyyo list templates`).
+  - The templates inside the CLI (`crud`, `scheduler`, `serverless`, `events`) stay and work without
+    a network; the online ones come on top. A key of the CLI wins over an online one of that name.
+  - A template is code the developer runs: only the ones published by leyyo, each a versioned package
+    on the registry, so its integrity is checked as for any package; no script of it runs while it is
+    copied. The page and the JSON are written from those packages, never by hand.
+  - Each says the leyyo versions it fits; its own tests run in CI against the newest one, and one that
+    fails leaves the list.
+  - Later: templates of a company from an address of its own (`--template @acme/orders`).
+  - The domain and the hosting wait for the user.
