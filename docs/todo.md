@@ -346,9 +346,10 @@ See `common-mono/docs/security-review-2026-11.md`.
     `bump`, `reset`, `publish`, `guard`, `clean-check`), Tools (the rest). The flags and the details
     go to `leyyo <command> --help`; `--json` gives the list to tools.
   - `id` and `banner` are no business of a developer who uses leyyo (the user, 2026-12-28): they
-    leave the public commands and the help. The leyyo repositories keep them as tools of their own;
-    `leyyo new` and `leyyo doctor` stop asking an application for a banner. Without `leyyo id`
-    nothing gives a project outside its test numbers, so the templates and `leyyo generate` write
+    become internal commands. An internal command works as before, but `leyyo help`, the docs, the
+    site and the messages of other commands don't name it; `leyyo help --internal` lists them.
+    `leyyo new` and `leyyo doctor` stop asking an application for a banner. A project
+    outside has no test numbers then, so the templates and `leyyo generate` write
     plain test names there, and the docs of `new --mono` no longer name the command.
   - To weigh in the proposal: `assets` and `minify` as steps of `build` only.
 
