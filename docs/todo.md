@@ -264,6 +264,39 @@ See `common-mono/docs/security-review-2026-11.md`.
   (`apply`; the rules and their sessions do it now), `init`, `assets` (`copy-assets.cjs`), `minify`
   (terser, javascript-obfuscator) and the changelog writer.
 
+#### The `src/leyyo/` folder (user, 2026-12-27)
+
+- [cli-1085][low] Delete the code that knows the old layout (`src/namespace.ts`, `src/guard.ts`,
+  `src/leyyo.<name>.gen.ts`; leyyo `fil.2.5`) once every project that uses leyyo stands on
+  `src/leyyo/`: nothing needs it then. Before the first release on npm, so the old layout is never
+  published.
+  - Waits for the move of the existing packages (509 workspaces on 2026-12-27) and for the command
+    that does it, which is not built yet.
+  - cli-mono: the old places in `workspaces/manifest/src/project-layout.ts` and what asks it (`gen`,
+    `generate`, `doctor` with `leyyo.cli.layout`, `convert`, `@leyyo/cli-eslint`, `@leyyo/cli-ts`),
+    with their tests, texts and docs. `leyyo doctor` then reports an old file as an error that names
+    its new place.
+  - common-mono: `core/src/registry/guard-folder.ts` takes only the guard of the folder. A package
+    built on the old layout no longer finds its texts with that core, so all packages are published
+    from the new layout first.
+  - The rule `fil.2.5` loses its old half.
+
+#### One shape for the commands that write code (user, 2026-12-27)
+
+- [cli-1086][low] Analyze `new`, `generate`, `gen`, `fill`, `proto`, `convert` and `codemod` for
+  inconsistencies (names, arguments, flags, what a call without arguments does, output, exit codes,
+  docs) and propose one shape to the user before changing anything. Before the first release on npm,
+  while a name can still change freely. Seen in the texts of `leyyo --help` (2026-12-27), not yet
+  checked in the code:
+  - Names: `gen` and `generate` differ by an abbreviation, but one refreshes derived files and the
+    other writes a new file; in other CLIs a short form is an alias of the long one.
+  - `--dry-run`: `generate`, `gen`, `fill`, `convert` and `codemod` state it, `new` and `proto` don't.
+  - `--check`: `gen`, `fill` and `convert` state it, `proto` and `codemod` don't.
+  - The target: `-w <workspace>` in `generate`, `gen`, `fill` and `codemod`, a folder `[<dir>]` in
+    `convert`, the current workspace in `proto`.
+  - The list of what there is: `codemod` without a name, `generate help` with a word.
+  - `--json`: only `convert`.
+
 #### Type reflection (user, 2026-11-15)
 
 #### Editor support (user, 2026-11-15)
