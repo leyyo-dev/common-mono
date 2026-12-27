@@ -334,6 +334,37 @@ See `common-mono/docs/security-review-2026-11.md`.
     workspace in `proto`; what there is is listed by `codemod` without a name, but by
     `generate help`; `--json` is only in `convert`. Outside these commands: `clean-check` checks and
     `clear-dist` deletes, under nearly the same name, and `nm` in `clear-nm` says little.
+  - One `list <kind>` (the user, 2026-12-28): `leyyo routes` and `leyyo config` go, they are
+    `list routes` and `list configs`. New kinds: `secrets`, `tables`, `collections`, `topics` with
+    `--produced` and `--consumed`. `list` alone shows the kinds with their counts.
+  - The help screen (the user, 2026-12-28): `leyyo help` prints 42 log lines today, with the time,
+    the level and the logger in front, up to 1,860 characters each. It becomes one short line per
+    command, `name (short)  what it does`, without the log prefix, in groups: Create (`new`,
+    `generate`, `convert`), Develop (`dev`, `start`, `build`, `extract`, `fill`, `proto`, `run`,
+    `migrate`, `seed`), Inspect (`doctor`, `explain`, `list`), Packages (`add`, `update`, `info`,
+    `search`, `codemod`), Commit and publish (`status`, `stage`, `unstage`, `commit`, `version`,
+    `bump`, `reset`, `publish`, `guard`, `clean-check`), Tools (the rest). The flags and the details
+    go to `leyyo <command> --help`; `--json` gives the list to tools.
+  - To weigh in the proposal: `assets` and `minify` as steps of `build` only; `id` and `banner` left
+    out of the screen outside the leyyo repositories.
+
+#### Definitions sent to a server (user, 2026-12-28)
+
+- [cli-1088][low] Add `leyyo sync <kind>`: it registers what a package defines with a remote server and
+  keeps the two in line: `texts`, `configs` and `secrets` first, later `enums`, `errors`, `schemas`
+  (JSON Schema) and others, with the kind names of `leyyo list`. It takes the place of
+  `leyyo texts export` and `texts send`; a new kind needs no new command.
+  - `sync --all`, `--dry-run` (shows the difference, sends nothing), `--check` (fails on a
+    difference, for CI).
+  - A secret's value is never read or sent, only its definition (name, type, required). A config
+    sends its definition and default.
+  - What was entered on the server wins: a config value set there, a text a translator corrected.
+  - It never deletes: a definition the code no longer has is marked unused, as an older version of
+    the service may still run.
+  - It reads the built package (`dist/leyyo.manifest.json`), so the server gets what the published
+    version holds; its place is the release pipeline, after `publish`.
+  - Leyyo defines the HTTP contract of the server and names no product; the address comes from the
+    config, the token from the environment. The contract is written first, as a proposal to the user.
 
 #### Type reflection (user, 2026-11-15)
 
