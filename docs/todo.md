@@ -29,9 +29,26 @@ is in `docs/STATUS.md`.
     The other names cqrs shares with the core (`CommandHandler`, `CommandOptions`, `commands`) follow.
   - Proposed: `@Unique` of `@leyyo/rule-pipe` (drops the repeated items of a list) becomes
     `@Distinct`; `@Unique` of `@leyyo/entity` stays.
-  - Proposed: one `@Timeout` and one `@Duration` for the core and `@leyyo/http`.
-  - Proposed: one `@IsCountry`, `@IsCurrency` (caller-geo, rule-format) and `@IsFileName`
-    (file-upload, rule-format). The two `@IsCountry` differ: only rule-format takes `tr`.
+  - Decided (the user took the proposal, 2026-12-28): one `@Timeout` and one `@Duration`, those of
+    the core; the ones of `@leyyo/http` go. On a class or a method of a `@Remote` they set the
+    timeout and the limits of its calls, over the client's, as the ones of http do today for a
+    method; the core's interceptor doesn't run there, so a call that is too slow keeps the client's
+    own error. One type of limits too: `DurationLimits` of the core, for `DurationThreshold`.
+  - Decided by the user (2026-12-28): `@IsCountry` lives in `@leyyo/caller-geo` alone and takes every
+    kind of ISO 3166-1 code: alpha-2 (`TR`), alpha-3 (`TUR`) and numeric (`792`, a text, as codes
+    start with zeros); `geo.findCountry` reads all three already. The one of rule-format goes, with
+    its tag in rule-types and its test in rule-assert; doc's widgets and the orders example follow.
+    - The field says which kind it takes (the user, 2026-12-28), `@IsCountry({ code: 'alpha-3' })`, alpha-2
+      without an option; a field that took all three at once would store one country in three ways.
+      Upper case only, as today in caller-geo.
+    - Proposed: `@IsCurrency` the same way (`TRY`, `949`), in caller-geo alone, on the literal
+      `CurrencyCode` of `@leyyo/caller-types` (`currency-code.ts`), as the country on `CountryCode`.
+      Bring the list up to ISO 4217 of today first: it still has `ANG` (`XCG` since 2025) and `BGN`
+      (the euro since 2026); a code that is no longer in use stays readable in old records.
+  - `@IsFileName` lives in `@leyyo/file-upload` alone (the user, 2026-12-28), with the stricter rule
+    of rule-format: at most 255 bytes, no `< > : " | ? *`, no space or dot at the end, no device name
+    of Windows (`CON`, `nul.txt`). The one of file-upload lets those pass today. Its `maxLength`
+    stays. `@IsFolder` and `@IsSafePath` stay in rule-format, they are about paths.
   - Proposed: `RunCancelledError` of flow and of scheduler get names of their own, as a front end
     tells errors apart by the name.
   - To look at: `RecordRef` (entity-types, security), `Unit` (core, caller-types), `ChangeOutcome`
