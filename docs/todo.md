@@ -281,6 +281,37 @@ See `common-mono/docs/security-review-2026-11.md`.
     from the new layout first.
   - The rule `fil.2.5` loses its old half.
 
+#### One build command that generates too (user, 2026-12-27)
+
+- [cli-1087][mid] Make one command, `leyyo build`, the only way a package is built: it runs `gen`, clears
+  `dist`, compiles, copies the assets and writes the manifest, in this order. Nobody has to remember
+  `leyyo gen`, and the chain stands in one place instead of in the build script of every workspace.
+  Today only an application of `leyyo new` runs `gen` in its build; the 9 packages of the leyyo
+  repositories with a `src/assets/leyyo/types.json` and the library of `leyyo new --mono` don't, so a
+  build after a changed source passes and ships the old records, and the warning comes later
+  (`types.json is missing or out of date` of `leyyo doctor`, "Run leyyo gen in ... and build it
+  again" and `leyyo.core.lazy.loaded.at.start` at the start of an application).
+  - One set of rules (the user): what generates (`gen`, `generate`, `fill`), what checks (`doctor`,
+    `--check`, `@leyyo/cli-eslint`, the editor) and what builds go by the same rules, each written
+    once in `@leyyo/cli-manifest`. A command only picks what to do with the answer: write it,
+    compare it or report it. A check is the generator's own answer compared with the file, never a
+    second reading with rules of its own.
+  - Start with a list of the rules that stand in more than one place today. Some are shared already
+    (`isolatedProblems`, `projectLayout`); look first where `@leyyo/cli`, `@leyyo/cli-eslint` and
+    `@leyyo/cli-ts` read the sources themselves. Each rule goes to one place, with a test that `gen`,
+    `doctor` and the build agree on the same sample packages.
+  - Both already read the sources with `@leyyo/cli-manifest`; share one reading of the package
+    between `gen` and the manifest, so a build parses it once.
+  - `leyyo gen` stays only as the first step of the build, run alone, with no rules of its own: its
+    modules are imported by the sources, so the editor, the tests and `npm run dev` need them before
+    a build.
+  - A build in CI changes no committed file: there it fails on an old one, as `leyyo gen --check`;
+    so does `npm run check`.
+  - First the 9 packages and the templates; the other workspaces with their move to `src/leyyo/`.
+    `leyyo doctor` reports a package with another build script, `--fix` writes it. The leyyo rules
+    `cli.3` and `npm` follow.
+  - cli-mono builds itself: its first build has no built `leyyo` yet (see its `prebuild`).
+
 #### One shape for the commands that write code (user, 2026-12-27)
 
 - [cli-1086][low] Analyze `new`, `generate`, `gen`, `fill`, `proto`, `convert` and `codemod` for
