@@ -356,9 +356,10 @@ See `common-mono/docs/security-review-2026-11.md`.
     message by hand, rarely; the docs of the hub still name it). What they print says what to do
     without the name of the command.
   - `assets` and `minify` are internal too (the user, 2026-12-28): they are steps of `build`.
-    Proposed, not decided: the build doesn't minify by default; `leyyo build --minify` in the build
-    script of the package turns it on, the only place that says so, and `publish --minify` goes, as
-    `publish` runs that script. Class and function names are always kept, source maps always written.
+    The build doesn't minify by default; `leyyo build --minify` in the build script of the package
+    turns it on, the only place that says so, and `publish --minify` goes, as `publish` runs that
+    script (the user, 2026-12-28). Class and function names are always kept, source maps always
+    written. To weigh: the serverless template turns it on.
 
 #### Definitions sent to a server (user, 2026-12-28)
 
