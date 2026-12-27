@@ -2206,6 +2206,31 @@ check of received ones; see its `docs/design.md`. Nothing is open (2026-11-26).
     owns the root, the catalog (common-59) classifies by every namespace below it.
   - The npm scope can be the proof of a root (outside review, 2026-11-24): `@acme` owns `acme.*`, so the trademark question stays with npm; fix how a dash maps (`@velo-bikes` -> `velo-bikes.*` or `velobikes.*`, as `leyyo new --scope` derives it), and give unscoped packages no root.
 
+### i18n
+
+- [i18n-149][low] Give every project an i18n repository beside its git repository (the user, 2026-12-28):
+  anyone can keep the texts of a project on an i18n server, and who installs a library finds the
+  library's texts there, also in languages its package doesn't ship.
+  - A package names it in its `package.json`, next to `repository`: the server and the project on
+    it. The FQN scope of the package is the project's name there, proven by its owner as an npm
+    scope is, so nobody publishes the texts of another's package.
+  - The library still ships its own languages in its package (`src/assets`), so it works without a
+    network. The repository adds languages and corrections.
+  - An application takes them at build time, not at run time: a command reads the repositories of the
+    installed packages, for the languages the application asks for, and writes the texts into the
+    project, with the package version and a hash in a lock file that is committed. No call to a
+    foreign server when the service starts or runs.
+  - The order, weakest first: the texts in the package, the ones of its repository, the
+    application's own.
+  - A text belongs to a version of the package; a key or a parameter the installed version doesn't
+    have is left out and reported.
+  - A text from outside is data: parameters are checked against the package's own text, and markup
+    in it is never taken as such.
+  - A repository is public or private; a private one is read with a token from the environment.
+  - `leyyo sync texts` (cli-1088) sends a project's own texts to its repository; this item is the
+    way back.
+  - Leyyo defines the contract; who hosts the public server is a decision for the user.
+
 ## Phase 4: last
 
 ### common
