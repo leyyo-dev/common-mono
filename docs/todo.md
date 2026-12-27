@@ -281,7 +281,7 @@ See `common-mono/docs/security-review-2026-11.md`.
     from the new layout first.
   - The rule `fil.2.5` loses its old half.
 
-#### One build command that generates too (user, 2026-12-27)
+#### One build command, one set of rules, one shape of the commands (user, 2026-12-27)
 
 - [cli-1087][mid] Make one command, `leyyo build`, the only way a package is built: it runs `gen`, clears
   `dist`, compiles, copies the assets and writes the manifest, in this order. Nobody has to remember
@@ -291,6 +291,9 @@ See `common-mono/docs/security-review-2026-11.md`.
   build after a changed source passes and ships the old records, and the warning comes later
   (`types.json is missing or out of date` of `leyyo doctor`, "Run leyyo gen in ... and build it
   again" and `leyyo.core.lazy.loaded.at.start` at the start of an application).
+  - Order: first the build of the 9 packages and of the library template runs `leyyo gen`, a small
+    change that ends most of the warnings; then the analysis of the rules and of the shape below, as
+    one proposal to the user; then `leyyo build` and the rest, as the user decides.
   - One set of rules (the user): what generates (`gen`, `generate`, `fill`), what checks (`doctor`,
     `--check`, `@leyyo/cli-eslint`, the editor) and what builds go by the same rules, each written
     once in `@leyyo/cli-manifest`. A command only picks what to do with the answer: write it,
@@ -311,22 +314,15 @@ See `common-mono/docs/security-review-2026-11.md`.
     `leyyo doctor` reports a package with another build script, `--fix` writes it. The leyyo rules
     `cli.3` and `npm` follow.
   - cli-mono builds itself: its first build has no built `leyyo` yet (see its `prebuild`).
-
-#### One shape for the commands that write code (user, 2026-12-27)
-
-- [cli-1086][low] Analyze `new`, `generate`, `gen`, `fill`, `proto`, `convert` and `codemod` for
-  inconsistencies (names, arguments, flags, what a call without arguments does, output, exit codes,
-  docs) and propose one shape to the user before changing anything. Before the first release on npm,
-  while a name can still change freely. Seen in the texts of `leyyo --help` (2026-12-27), not yet
-  checked in the code:
-  - Names: `gen` and `generate` differ by an abbreviation, but one refreshes derived files and the
-    other writes a new file; in other CLIs a short form is an alias of the long one.
-  - `--dry-run`: `generate`, `gen`, `fill`, `convert` and `codemod` state it, `new` and `proto` don't.
-  - `--check`: `gen`, `fill` and `convert` state it, `proto` and `codemod` don't.
-  - The target: `-w <workspace>` in `generate`, `gen`, `fill` and `codemod`, a folder `[<dir>]` in
-    `convert`, the current workspace in `proto`.
-  - The list of what there is: `codemod` without a name, `generate help` with a word.
-  - `--json`: only `convert`.
+  - One shape (was cli-1086): analyze `new`, `generate`, `gen`, `fill`, `proto`, `convert` and
+    `codemod` for inconsistencies in names, arguments, flags, what a call without arguments does,
+    output, exit codes and docs; `leyyo build` takes the same shape. Before the first release on npm,
+    while a name can still change freely. Seen in the texts of `leyyo --help` (2026-12-27), not yet
+    checked in the code: `gen` and `generate` differ by an abbreviation, but one refreshes derived
+    files and the other writes a new file; `--dry-run` is missing in `new` and `proto`, `--check` in
+    `proto` and `codemod`; the target is `-w <workspace>`, but a folder in `convert` and the current
+    workspace in `proto`; what there is is listed by `codemod` without a name, but by
+    `generate help`; `--json` is only in `convert`.
 
 #### Type reflection (user, 2026-11-15)
 
