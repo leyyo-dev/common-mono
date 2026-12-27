@@ -305,9 +305,14 @@ See `common-mono/docs/security-review-2026-11.md`.
     `doctor` and the build agree on the same sample packages.
   - Both already read the sources with `@leyyo/cli-manifest`; share one reading of the package
     between `gen` and the manifest, so a build parses it once.
-  - `leyyo gen` stays only as the first step of the build, run alone, with no rules of its own: its
-    modules are imported by the sources, so the editor, the tests and `npm run dev` need them before
-    a build.
+  - `leyyo gen` becomes `leyyo sync` (the user, 2026-12-27): it brings the generated files in line
+    with the sources, and `gen` reads as a short form of `generate`. It is the first step of the
+    build, run alone, with no rules of its own: its modules are imported by the sources, so the
+    editor, the tests and `npm run dev` need them before a build. The old name goes without an alias,
+    in the scripts, the templates, the messages of core and cli, the docs and the site; its help says
+    first that nothing leaves the machine. The folder `src/leyyo/gen/` keeps its name. Proposed, not
+    decided: the shared reading step is named `extract` in the code, and `leyyo g` is short for
+    `generate`.
   - A build in CI changes no committed file: there it fails on an old one, as `leyyo gen --check`;
     so does `npm run check`.
   - First the 9 packages and the templates; the other workspaces with their move to `src/leyyo/`.
