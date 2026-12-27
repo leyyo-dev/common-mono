@@ -867,11 +867,6 @@ From the vs-nestjs list of 2026-12-24: every case where NestJS is ahead, on a fe
 - [nvl-1057][per] watch-loop: A type error is served; since cli 2.0.177 the loop warns of it beside the code, and a syntax error keeps the app of before (R:599-603). An edit takes 7, 15 and 3 lines against 4, 10 and 2. From save to the first answer took 920–938 ms against 537–588, of which `leyyo gen` was 351–477 ms; since `@leyyo/cli` 2.0.186 the watch keeps its parsed files, and a save takes the generator 61 ms against 270 on the types sample (cli-t1078). Measure the loop again at a low load.
 - [nvl-1058][per] hung-downstream: Measure again at a low load: with a time limit, the highest memory is 234.2 MiB against 186.8, and 148–150 against 127–130 before the load (R:607-610). (The lines, 153 against 126 on the same work, and the `warn` line of a refused call are left as they are on purpose, nest-vs d594710.)
 - [nvl-1062][per] build-cost: Measure again at a low load. The output is 7,198 kB against 1,563 kB. A cold build takes 2.02 s and 5.26 s, against 1.02 s and 2.09 s with tsc and 0.56 s and 0.94 s with SWC. The type check at 200 areas takes 1.45 s against 1.02. Peak memory is 445 MB against 388 and 274, and 625 MB against 518 and 320 at 200 areas. The compiler alone at 200 areas takes 2.08 s against 1.55 (W:build-cost:425). (An area's lines, 174 against 96 and 160 on the same work, are left as they are on purpose: the contract, nest-vs 7ea63a2.)
-- [nvl-1064][per] Work the cases where both sides are equal, to get Leyyo ahead, once the NestJS-ahead items above are done (the user, 2026-12-24). Only parity that comes from NestJS's own engineering counts; parity that Node.js itself sets gets no work. These are the vs-nestjs list of 2026-12-24, Scoreboard rows of nest-vs-leyyo-mono's root README (R):
-  - validation 73, 78; others 92, 93; cycles 103, 105, 107; mistakes 108, 110, 111, 112; input 120; rules 130, 132, 134, 136; decorators 149, 152; types 160–163, 168–171; secrets 178; tenancy 185, 186; live 200; conflict 204; rate-limit 209–215; list 246; roles 256, 257; texts 279, 280; config 289–296; testing 304–310; trace 315; first-endpoint 325, 327, 329.
-  - abort 351; idempotency 359, 367–372; nightly-job 378, 380; signup-email 388, 390, 393 (the mail's latency 7–44 against 6–13 ms), 394, 395, 400–408; soft-delete 411, 417–419; history 424, 425; migration 439–442; db-down 449–451, 460–464; lost-update 466–470, 472; context 479, 480; metrics 488; logs 495, 497–500; upload 505–509.
-  - lazy 517 (first `/reports` 32.3 against 27.9 ms); lazy-curve 526, 531, 534; cold-start 552; first-minute 556, 579–581; large-upload 590, 592, 597, 598; hung-downstream 611–614; slow-client 635, 638, 639; sse 653 (7.3 against 5.6 and 6.5 MiB), 656; soak 661–663.
-  - Open on both sides (a lead to take): others 90; input 117, 119; contract/sdk 139, 140, 243–245; decorators 153; secrets 173; tenancy 184; api-docs 190; live 199; roles 258; texts 276; config 287; trace 316; ide 348; history 426–429; lost-update 465; context 481; watch-loop 605, 606; build-cost 673.
 
 #### From the audit's NestJS comparison (report 05 of 2026-12-24, checked against the code at 23:50; the user, 2026-12-24: all of them)
 
@@ -1939,6 +1934,14 @@ check of received ones; see its `docs/design.md`. Nothing is open (2026-11-26).
 - [llm-6][low] **`@leyyo/llm-computer`**: a workspace that drives a computer for the computer calls of
   `@leyyo/llm-openai` (`openaiComputer`): runs their actions and takes the screenshots (e.g. with
   Playwright for the `browser` environment), and gives `run` a handler for them.
+
+### nvl
+
+- [nvl-1064][per] Work the cases where both sides are equal, to get Leyyo ahead, once the NestJS-ahead items of Phase 1 are done (the user, 2026-12-24; moved to Phase 2 on 2026-12-27). Only parity that comes from NestJS's own engineering counts; parity that Node.js itself sets gets no work. These are the vs-nestjs list of 2026-12-24, Scoreboard rows of nest-vs-leyyo-mono's root README (R):
+  - validation 73, 78; others 92, 93; cycles 103, 105, 107; mistakes 108, 110, 111, 112; input 120; rules 130, 132, 134, 136; decorators 149, 152; types 160–163, 168–171; secrets 178; tenancy 185, 186; live 200; conflict 204; rate-limit 209–215; list 246; roles 256, 257; texts 279, 280; config 289–296; testing 304–310; trace 315; first-endpoint 325, 327, 329.
+  - abort 351; idempotency 359, 367–372; nightly-job 378, 380; signup-email 388, 390, 393 (the mail's latency 7–44 against 6–13 ms), 394, 395, 400–408; soft-delete 411, 417–419; history 424, 425; migration 439–442; db-down 449–451, 460–464; lost-update 466–470, 472; context 479, 480; metrics 488; logs 495, 497–500; upload 505–509.
+  - lazy 517 (first `/reports` 32.3 against 27.9 ms); lazy-curve 526, 531, 534; cold-start 552; first-minute 556, 579–581; large-upload 590, 592, 597, 598; hung-downstream 611–614; slow-client 635, 638, 639; sse 653 (7.3 against 5.6 and 6.5 MiB), 656; soak 661–663.
+  - Open on both sides (a lead to take): others 90; input 117, 119; contract/sdk 139, 140, 243–245; decorators 153; secrets 173; tenancy 184; api-docs 190; live 199; roles 258; texts 276; config 287; trace 316; ide 348; history 426–429; lost-update 465; context 481; watch-loop 605, 606; build-cost 673.
 
 ### orm
 
