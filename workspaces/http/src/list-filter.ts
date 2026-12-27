@@ -225,7 +225,15 @@ class FilterIssues {
  * server spend its time on one call), and so are the operators of arrays and objects.
  */
 export interface HttpListFilter {
-  apply<T>(records: readonly T[], input: HttpFilterRequest, fields: HttpFilterFields<T>): T[];
+  /**
+   * `fields` may be left out for a request that `requestOf` made: its fields are the list's, each
+   * read from a record by its dotted name (`address.city` is `record.address.city`), so the names
+   * are written once, in the contract (nvl-1031). Give `fields` for a name that is not the path of
+   * its value, or for a reader of its own.
+   * @throws {DeveloperError} `leyyo.http.filter.no-fields` without `fields` for a request that
+   * `requestOf` did not make.
+   */
+  apply<T>(records: readonly T[], input: HttpFilterRequest, fields?: HttpFilterFields<T>): T[];
   /**
    * The filter request of one list, for its route's `@Input`: an `HttpFilterRequest` whose
    * condition and order name only the list's fields, whose operator is one the types of those
@@ -262,6 +270,8 @@ const EXAMPLE_OF: Readonly<
 class HttpListFilterImpl implements HttpListFilter {
   /** The examples of the requests `requestOf` made; a request lives as long as the process. */
   private readonly _examples = new WeakMap<object, Readonly<Record<string, unknown>>>();
+  /** The field types of the requests `requestOf` made, for `apply` without fields. */
+  private readonly _types = new WeakMap<object, HttpFilterTypes>();
 
   exampleOf(request: unknown): Readonly<Record<string, unknown>> | undefined {
     return typeof request === 'function' ? this._examples.get(request) : undefined;
@@ -332,6 +342,7 @@ class HttpListFilterImpl implements HttpListFilter {
         orderBy: [{ name, direction: 'asc' }],
       });
     }
+    this._types.set(Request, fields);
     return Request;
   }
 
@@ -340,7 +351,8 @@ class HttpListFilterImpl implements HttpListFilter {
    * otherwise).
    * @throws {ValidationError} for fields, operators, values or directions the list does not take.
    */
-  apply<T>(records: readonly T[], input: HttpFilterRequest, fields: HttpFilterFields<T>): T[] {
+  apply<T>(records: readonly T[], input: HttpFilterRequest, given?: HttpFilterFields<T>): T[] {
+    const fields = given ?? this._fieldsOf<T>(input);
     const issues = new FilterIssues();
     // The groups together may hold more than each may; checked before any of them is read.
     const count = (input.where ?? []).reduce((sum, c) => sum + ('or' in c ? c.or.length : 1), 0);
@@ -390,6 +402,31 @@ class HttpListFilterImpl implements HttpListFilter {
   page<T>(all: readonly T[], paging: PageQuery): HttpList<T> {
     const items = all.slice(paging.offset, paging.offset + paging.limit);
     return HttpList.of(items, { limit: paging.limit, offset: paging.offset, total: all.length });
+  }
+
+  /** The fields of a request `requestOf` made, each read by its dotted name. */
+  private _fieldsOf<T>(input: HttpFilterRequest): HttpFilterFields<T> {
+    const types = this._types.get((input as object).constructor);
+    if (types === undefined) {
+      throw new DeveloperError('leyyo.http.filter.no-fields', 'A filter request needs fields', {
+        hint: 'apply reads the fields of a request that httpListFilter.requestOf made; this one was not made by it.',
+        fix: 'Give apply the fields of the list as its third argument, or take the request of requestOf as the route input.',
+      });
+    }
+    return Object.fromEntries(
+      Object.entries(types).map(([name, { type }]) => {
+        const steps = name.split('.');
+        const of = (record: T): unknown =>
+          steps.reduce<unknown>(
+            (value, step) =>
+              typeof value === 'object' && value !== null && Object.hasOwn(value, step)
+                ? (value as Record<string, unknown>)[step]
+                : undefined,
+            record,
+          );
+        return [name, { type, of }];
+      }),
+    );
   }
 
   private _group<T>(

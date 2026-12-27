@@ -213,6 +213,26 @@ name: 'points', direction: 'asc' }] }`). `@leyyo/doc-openapi` takes it as the ex
 when the request has no `@Example` of its own (nvl-1031, common-t2258): an example made from the
 enums alone could pair a field with an operator its type does not take.
 
+The names of such a list are written once, in the contract: `httpListFilter.apply(records, input)`
+without `fields` takes the fields of the request `requestOf` made and reads each from a record by
+its dotted name (`address.city` is `record.address.city`; nvl-1031, common-t2285). Only the names
+the request lists are read, so a field of the records it leaves out stays refused. Give `fields`
+when a name is not the path of its value or needs a reader of its own; without them, a request
+that `requestOf` did not make is the developer error `leyyo.http.filter.no-fields`.
+
+```ts
+// customer.api.ts, shared with the client: the names and their types
+export const CustomerFilter = httpListFilter.requestOf(FQN.of('CustomerFilter'), {
+  givenName: { type: 'text' },
+  'address.city': { type: 'text' },
+});
+
+// customer.controller.ts: nothing to write again
+override filter(input: CustomerFilter): Promise<HttpList<CustomerRecord>> {
+  return Promise.try(() => httpListFilter.page(httpListFilter.apply(this._customers, input), input));
+}
+```
+
 `HttpList` has an optional `actions`: what the caller may do with the list itself, `['create']`
 when it may create a record of the listed entity (clone follows create). A route fills it with
 the third argument of `HttpList.of(items, paging, actions)`; without it the field is left out of

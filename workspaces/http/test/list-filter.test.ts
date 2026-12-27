@@ -292,6 +292,46 @@ describe('the answer of a refused filter (nvl-1031)', () => {
       assert.equal(httpListFilter.exampleOf({}), undefined);
     });
 
+    test('[common-t2285] apply takes the fields of a request that requestOf made, each read by its dotted name, and refuses a name of the records the request does not list; another request still needs its fields (nvl-1031)', () => {
+      interface Customer {
+        readonly name: string;
+        readonly secret: string;
+        readonly address: { readonly city: string };
+      }
+      const customers: readonly Customer[] = [
+        { name: 'Ada', secret: 'x', address: { city: 'Izmir' } },
+        { name: 'Bo', secret: 'y', address: { city: 'Ankara' } },
+        { name: 'Cy', secret: 'z', address: { city: 'Izmir' } },
+      ];
+      const CustomerFilter = httpListFilter.requestOf('listfiltertest.CustomerFilter', {
+        name: { type: 'text' },
+        'address.city': { type: 'text' },
+      });
+      const parsed = parseInput<HttpFilterRequest>(
+        {
+          where: [{ name: 'address.city', op: 'eq', values: ['Izmir'] }],
+          orderBy: [{ name: 'name', direction: 'desc' }],
+        },
+        CustomerFilter,
+      );
+      testMatch.same(
+        httpListFilter.apply(customers, parsed).map((c) => c.name),
+        ['Cy', 'Ada'],
+      );
+      const secret = parseInput<HttpFilterRequest>(
+        { where: [{ name: 'secret', op: 'eq', values: ['x'] }] },
+        CustomerFilter,
+      );
+      testMatch.same(
+        itemsOf(() => httpListFilter.apply(customers, secret)).map((i) => i.path),
+        ['$.where[0].name'],
+      );
+      assert.throws(
+        () => httpListFilter.apply(ORDERS, requestOf({ query: 'desk' })),
+        testMatch.error({ message: 'A filter request needs fields' }),
+      );
+    });
+
     test('[common-t2235] a list without fields gets no filter request', () => {
       assert.throws(
         () => httpListFilter.requestOf('listfiltertest.Empty', {}),

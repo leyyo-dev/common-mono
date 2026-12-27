@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.100 (2026-12-27)
+
+common-http: apply takes the fields of a request that requestOf made, each read by its dotted name, so the names of a filter are written once (nvl-1031, common-t2285)
+
 ## 2.0.99 (2026-12-26)
 
 common-http: its decorators are typed by their targets (registry.define<O, K>; nvl-1039, common-t2262)
