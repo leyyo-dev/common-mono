@@ -19,6 +19,28 @@ is in `docs/STATUS.md`.
 
 - [common-1597][acc] Run the two sandbox checks of review 2 (2026-12-01, `~/Downloads/Leyyo-Inceleme-Raporu-2*.pdf`; the fixes are in, 2026-12-02, tested against recorded answers): PayTR (16a-20), `curl -i -X POST` with a test store's keys to `odeme/api/get-token`, `odeme/durum-sorgu` and `odeme/iade`, for a success and an error, to read the real `Content-Type`; Mollie (16b-20), a test-mode payment of 10.00 EUR, `GET /v2/payments/{id}` read for `amount`, `amountRemaining` and `amountRefunded`, then a full refund through the driver (leyyo/payment-mono, the "Tests" sections of the paytr and mollie READMEs).
 
+#### One name, one meaning (user, 2026-12-28)
+
+- [common-2286][mid] End the exported names that mean different things in two packages, so an editor's
+  import of the wrong one can't compile into something else. Before the first release on npm,
+  without aliases. From a scan of 8,450 exported names (2026-12-28); the uses are not counted yet.
+  - Decided by the user: `@Command` and `@Query` of `@leyyo/cqrs` become `@CqrsCommand` and
+    `@CqrsQuery`; `@Command` of the core (the command line) and `@Query` of `@leyyo/common-http` stay.
+    The other names cqrs shares with the core (`CommandHandler`, `CommandOptions`, `commands`) follow.
+  - Proposed: `@Unique` of `@leyyo/rule-pipe` (drops the repeated items of a list) becomes
+    `@Distinct`; `@Unique` of `@leyyo/entity` stays.
+  - Proposed: one `@Timeout` and one `@Duration` for the core and `@leyyo/http`.
+  - Proposed: one `@IsCountry`, `@IsCurrency` (caller-geo, rule-format) and `@IsFileName`
+    (file-upload, rule-format). The two `@IsCountry` differ: only rule-format takes `tr`.
+  - Proposed: `RunCancelledError` of flow and of scheduler get names of their own, as a front end
+    tells errors apart by the name.
+  - To look at: `RecordRef` (entity-types, security), `Unit` (core, caller-types), `ChangeOutcome`
+    (app-config, delayed), `RefNode`, `EnumOptions`, `ContextReader` (core, entity).
+  - Fine as they are: names of the same idea in sibling areas (`DeliveryMode` of broker, pubsub and
+    queue, `@Search` of entity and orm) and one definition exported twice (`HttpRequest`).
+  - A check over all packages then refuses a new decorator, validator or error whose name another
+    package has, with the names above as its first list.
+
 #### Comparisons with other frameworks (user, 2026-11-15)
 
 Done so far: NestJS (`docs/nestjs-comparison.md`), Spring, ASP.NET Core and Laravel (the sections
@@ -335,7 +357,7 @@ See `common-mono/docs/security-review-2026-11.md`.
     `generate help`; `--json` is only in `convert`. Outside these commands: `clean-check` checks and
     `clear-dist` deletes, under nearly the same name, and `nm` in `clear-nm` says little.
   - One `list <kind>` (the user, 2026-12-28): `leyyo routes` and `leyyo config` go, they are
-    `list routes` and `list configs`. New kinds: `secrets`, `tables`, `collections`, `topics` with
+    `list routes` and `list config`. New kinds: `secret`, `tables`, `collections`, `topics` with
     `--produced` and `--consumed`. `list` alone shows the kinds with their counts.
   - The help screen (the user, 2026-12-28): `leyyo help` prints 42 log lines today, with the time,
     the level and the logger in front, up to 1,860 characters each. It becomes one short line per
@@ -364,9 +386,13 @@ See `common-mono/docs/security-review-2026-11.md`.
 #### Definitions sent to a server (user, 2026-12-28)
 
 - [cli-1088][low] Add `leyyo sync <kind>`: it registers what a package defines with a remote server and
-  keeps the two in line: `texts`, `configs` and `secrets` first, later `enums`, `errors`, `schemas`
+  keeps the two in line: `i18n`, `config` and `secret` first, later `enums`, `errors`, `schemas`
   (JSON Schema) and others, with the kind names of `leyyo list`. It takes the place of
   `leyyo texts export` and `texts send`; a new kind needs no new command.
+  - The kinds have the names of the hub's areas (`i18n`, `config`, ...), one list of names for
+    `list`, `sync` and the hub. The two don't overlap: `sync` says once per release what a package
+    defines; the hub says at run time what a service uses now, and brings the changes down. Look at
+    the config schemas first, which the hub declares at start.
   - `sync --all`, `--dry-run` (shows the difference, sends nothing), `--check` (fails on a
     difference, for CI).
   - A secret's value is never read or sent, only its definition (name, type, required). A config
@@ -674,6 +700,25 @@ maxDepth, where })`, `hasPath(from, to, { types, maxDepth })`, `ancestors` / `de
 #### Security review (common-221, part 2, 2026-12-02)
 
 See `common-mono/docs/security-review-2026-11.md`.
+
+### i18n
+
+- [i18n-150][mid] Rename `Text` to `I18n` in what i18n exports (the user, 2026-12-28): `text` is the plain text
+  of a field in leyyo (`leyyo.core.PlainText`), so `TextCatalog` reads as something else. Before the
+  first release on npm, with no alias and no deprecation.
+  - `@leyyo/i18n-mono`, about 70 names: `TextCatalog` to `I18nCatalog`, `TextResource`, `TextBundle`,
+    `TextReadApi`, `TextClient`, `textCheck` to `i18nCheck` and so on, their FQNs and files,
+    `InvalidTextError`, `TextNotFoundError` and `TextFileVersionError` with their text keys.
+  - The environment: `TEXT_SERVER_*` and `TEXT_CACHE_*` to `I18N_SERVER_*` and `I18N_CACHE_*`,
+    `LEYYO_TEXT_SERVER_TOKEN` to `LEYYO_I18N_SERVER_TOKEN`. An old key that is still set stops the
+    start with the new name, so no setting is lost in silence.
+  - `textHub` to `i18nHub`; the area of the hub is `i18n` already.
+  - The routes stay below `/leyyo/i18n/`; `/leyyo/i18n/texts`, the read side, needs a name without
+    `texts` (proposed: `/leyyo/i18n/read`).
+  - The CLI: `list i18n` and `sync i18n` (cli-1087, cli-1088), no `leyyo texts`.
+  - To weigh: `texts` of the core, the reader of a package's own texts, under the same rule.
+  - Outside i18n-mono few files use the names (cli, server, common, nest-vs, the site). A server that
+    serves the contract extends these classes, so its people are told before the rename.
 
 ### legacy
 
@@ -2227,7 +2272,7 @@ check of received ones; see its `docs/design.md`. Nothing is open (2026-11-26).
   - A text from outside is data: parameters are checked against the package's own text, and markup
     in it is never taken as such.
   - A repository is public or private; a private one is read with a token from the environment.
-  - `leyyo sync texts` (cli-1088) sends a project's own texts to its repository; this item is the
+  - `leyyo sync i18n` (cli-1088) sends a project's own texts to its repository; this item is the
     way back.
   - Leyyo defines the contract; who hosts the public server is a decision for the user.
 
