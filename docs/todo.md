@@ -343,7 +343,7 @@ See `common-mono/docs/security-review-2026-11.md`.
     `generate`, `convert`), Develop (`dev`, `start`, `build`, `extract`, `fill`, `proto`, `run`,
     `migrate`, `seed`), Inspect (`doctor`, `explain`, `list`), Packages (`add`, `update`, `info`,
     `search`, `codemod`), Commit and publish (`status`, `stage`, `unstage`, `commit`, `version`,
-    `bump`, `reset`, `publish`, `guard`, `clean-check`), Tools (the rest). The flags and the details
+    `bump`, `reset`, `publish`), Tools (the rest that is not internal). The flags and the details
     go to `leyyo <command> --help`; `--json` gives the list to tools.
   - `id` and `banner` are no business of a developer who uses leyyo (the user, 2026-12-28): they
     become internal commands. An internal command works as before, but `leyyo help`, the docs, the
@@ -351,7 +351,12 @@ See `common-mono/docs/security-review-2026-11.md`.
     `leyyo new` and `leyyo doctor` stop asking an application for a banner. A project
     outside has no test numbers then, so the templates and `leyyo generate` write
     plain test names there, and the docs of `new --mono` no longer name the command.
-  - To weigh in the proposal: `assets` and `minify` as steps of `build` only.
+  - The rule (the user, 2026-12-28): a command a developer does not type by hand is internal. So are
+    `guard` (git runs it before a commit), `clean-check` (a step of publishing) and `hub` (signs a
+    message by hand, rarely; the docs of the hub still name it). What they print says what to do
+    without the name of the command.
+  - To weigh in the proposal: `assets` and `minify` as steps of `build` only, internal by the same
+    rule.
 
 #### Definitions sent to a server (user, 2026-12-28)
 
