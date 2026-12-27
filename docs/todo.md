@@ -312,7 +312,12 @@ See `common-mono/docs/security-review-2026-11.md`.
     step has the same name in the code. The old name goes without an alias, in the scripts, the
     templates, the messages of core and cli, the docs and the site. Its help says first that it also
     writes code: `types.json` and the modules of `src/leyyo/gen/`, a folder that keeps its name.
-    Proposed, not decided: `leyyo g` is short for `generate`.
+  - Short forms (the user, 2026-12-28): `g` generate (the only one today), `x` extract, `e` explain,
+    `v` version, `b` build, `d` dev, and no others. The rule: only a command that is typed often and
+    does nothing that would have to be undone gets one; what touches git, the registry, a database or
+    the whole project (`commit`, `publish`, `unstage`, `migrate`, `convert`, `codemod`) is typed in
+    full. The help, the errors and the docs write the long name, the short one in parentheses beside
+    it; today `leyyo g --help` prints `g`, and some docs say `leyyo g remote`.
   - A build in CI changes no committed file: there it fails on an old one, as `leyyo gen --check`;
     so does `npm run check`.
   - First the 9 packages and the templates; the other workspaces with their move to `src/leyyo/`.
@@ -327,7 +332,8 @@ See `common-mono/docs/security-review-2026-11.md`.
     files and the other writes a new file; `--dry-run` is missing in `new` and `proto`, `--check` in
     `proto` and `codemod`; the target is `-w <workspace>`, but a folder in `convert` and the current
     workspace in `proto`; what there is is listed by `codemod` without a name, but by
-    `generate help`; `--json` is only in `convert`.
+    `generate help`; `--json` is only in `convert`. Outside these commands: `clean-check` checks and
+    `clear-dist` deletes, under nearly the same name, and `nm` in `clear-nm` says little.
 
 #### Type reflection (user, 2026-11-15)
 
