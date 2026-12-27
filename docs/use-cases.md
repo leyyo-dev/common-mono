@@ -3339,3 +3339,34 @@ https://stock.internal/7 did not answer within 400 ms`; the answer says `GET did
 
 **Why this shape.** Two templates would drift apart, and a placeholder left in an answer tells the
 caller that something was hidden. The rule was given with the task of the session.
+
+## The names of a filter are written once (2026-12-27)
+
+**Situation.** A list of customers is filtered by `givenName`, `address.city` and `points`. The
+contract, shared with the client, names these fields with their types so the API document lists
+them as enums; the controller then gave the same names again, each with a reader, to the helper
+that filters. A field added to one and not the other was refused or never filtered.
+
+**What Leyyo offers.** `httpListFilter.apply(records, input)` without fields reads the fields of
+the request that `httpListFilter.requestOf` made, each from a record by its dotted name
+(common-t2285). Only the names the request lists are read, so a field the contract leaves out
+stays refused. A name that is not the path of its value still takes `fields`.
+
+**Why this shape.** The contract is the one place both sides read; a second list in the controller
+is the duplication NestJS has (constants and a service, nvl-t401), and the readers of the common
+case are the paths themselves.
+
+## `leyyo gen --watch` parses only what changed (2026-12-27)
+
+**Situation.** In the dev loop every save ran the generator from scratch: it parsed every source
+of the package again, 270 ms of a save on a project of interfaces, the largest part of what the
+Leyyo loop took more than NestJS's (nvl-1057).
+
+**What Leyyo offers.** The watch keeps its parsed files from one save to the next
+(`packageReading.lasting`): a file whose text changed is parsed again, a new one added, a removed
+one dropped, and nothing else is kept between saves. A save takes the generator 61 ms there, with
+the same output as a run from scratch (cli-t1078).
+
+**Why this shape.** The text on disk decides what is parsed again, so the files the generator
+writes itself and changes the watcher does not report are read again too; a watcher event alone
+could miss them.
