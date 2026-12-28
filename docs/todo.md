@@ -1356,16 +1356,6 @@ Tests and measurements over 10 minutes, and every timing measurement of nest-vs-
 
 ### cli
 
-- [cli-789][low] Report in `leyyo doctor` the value imports of types (an `import` where `import type`
-  would do) and the class imports where an interface exists (`docs/products.md`, "Literals over enums, interfaces over classes").
-- [cli-790][low] Report enums as such in `leyyo doctor` (today it reports only enums and literals without
-  a registration) (`docs/products.md`, "Literals over enums, interfaces over classes").
-- [cli-791][low] Let `leyyo generate` write only literals and interfaces: `leyyo generate enum` still
-  exists (its help already prefers a literal); studio (common-55) writes the same (`docs/products.md`, "Literals over enums, interfaces over classes").
-- [cli-792][low] Mark each object of the catalog `type-only` or `runtime` in the manifest
-  (`docs/products.md`, "Literals over enums, interfaces over classes").
-- [cli-793][low] Ban enums in the ESLint config of `leyyo new` (`consistent-type-imports` is there
-  already) (`docs/products.md`, "Literals over enums, interfaces over classes").
 - [cli-32][low] Grow `leyyo convert nest` (user, 2026-11-08; the first version built 2026-11-20 in
   leyyo/cli-mono, named `convert` by the user since `migrate` is for data; the constructs of its
   list converted 2026-11-22) while the NestJS projects move to impala-rd: run it on them and turn
