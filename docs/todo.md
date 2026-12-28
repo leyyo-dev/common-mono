@@ -1309,7 +1309,6 @@ regions stands under the first and names the others. Left out: the providers tha
 ##### Arabic
 
 - [sms-422][driver] Add the Kwtsms driver (kwtsms.com).
-- [sms-423][driver] Add the Taqnyat driver (taqnyat.sa).
 - [sms-424][driver] Add the Mobishastra driver (mobishastra.com).
 - [sms-425][driver] Add the Brqsms driver (brqsms.com).
 - [sms-426][driver] Add the Msegat driver (msegat.com).
@@ -1355,10 +1354,6 @@ regions stands under the first and names the others. Left out: the providers tha
 
 - [sms-452][driver] Add the Sonoratecnologia driver (sonoratecnologia.com.br).
 
-##### Chile
-
-- [sms-453][driver] Add the Altiria driver (altiria.com). Also listed under Colombia, Mexico, Peru, Spain.
-
 ##### Cyprus
 
 - [sms-454][driver] Add the Websms driver (websms.com.cy).
@@ -1366,7 +1361,6 @@ regions stands under the first and names the others. Left out: the providers tha
 
 ##### Denmark
 
-- [sms-456][driver] Add the Cpsms driver (cpsms.dk).
 - [sms-457][driver] Add the Suresms driver (suresms.com).
 
 ##### France
@@ -1522,7 +1516,6 @@ regions stands under the first and names the others. Left out: the providers tha
 - [sms-585][driver] Add the Smsservice driver (smsservice.ir).
 - [sms-586][driver] Add the Api driver (api.ir).
 - [sms-587][driver] Add the Firstpayamak driver (firstpayamak.ir).
-- [sms-588][driver] Add the Kavenegar driver (kavenegar.com).
 - [sms-589][driver] Add the 18sms driver (18sms.ir).
 - [sms-590][driver] Add the Eshare driver (eshare.com).
 - [sms-591][driver] Add the Abrestan driver (abrestan.com).
@@ -1582,7 +1575,6 @@ regions stands under the first and names the others. Left out: the providers tha
 ##### Russia
 
 - [sms-614][driver] Add the Sigmasms driver (sigmasms.ru).
-- [sms-615][driver] Add the TurboSMS driver (turbosms.ua).
 
 ##### Slovakia
 
@@ -1591,16 +1583,11 @@ regions stands under the first and names the others. Left out: the providers tha
 ##### Spain
 
 - [sms-617][driver] Add the Afilnet driver (afilnet.com).
-- [sms-618][driver] Add the LabsMobile driver (labsmobile.com).
 - [sms-619][driver] Add the Mensatek driver (mensatek.com).
 
 ##### Sri Lanka
 
 - [sms-620][driver] Add the Notify.lk driver (notify.lk).
-
-##### Switzerland
-
-- [sms-621][driver] Add the ASPSMS driver (aspsms.com).
 
 ##### Turkey
 
@@ -1612,7 +1599,6 @@ regions stands under the first and names the others. Left out: the providers tha
 
 ##### United Kingdom
 
-- [sms-624][driver] Add the FireText driver (firetext.co.uk).
 - [sms-625][driver] Add the Textplode driver (textplode.com).
 - [sms-626][driver] Add the Textanywhere driver (textanywhere.net).
 
