@@ -178,15 +178,6 @@ See `docs/security-review-2026-11.md`.
 
 #### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
-#### From an outside review (the user, 2026-12-28)
-
-- [common-2287][mid] Use the call an error was created in (`errorOrigin` of the core, built 2026-12-28)
-  in the packages that report errors, once the core with it is published:
-  - `ErrorReport` of `@leyyo/error` reads the correlation id, the trace and the context kind of the
-    moment it is reported: take those of the origin when it is another flow, and leave out the
-    attributes of the reporting call then.
-  - The ECS and OpenTelemetry schemas of leyyo/log-mono write `error.origin` under names of their own.
-
 ### app
 
 #### From the SDK list (user, 2026-11-18)
@@ -221,15 +212,9 @@ See `docs/security-review-2026-11.md`.
 
 #### From an outside review (the user, 2026-12-28)
 
-- [broker-642][mid] Let a caller replay one dead letter by its ID within a broker and topic.
-  Use the existing replay task and target only the consumer group that failed. Distinguish
-  failures of the same event in different groups. Leave other letters untouched and keep
-  bulk replay unchanged. Report missing, ambiguous or unsupported selections explicitly,
-  without falling back to the oldest letter. Test selecting a non-first letter, duplicate
-  requests and a failed publish that must leave the selected letter available for retry.
-- [broker-643][mid] Define adapter capabilities for listing, inspecting and discarding a selected
-  dead letter alongside broker-642. Listing must not consume or hide messages. Return unsupported
-  where safe inspection is unavailable. Test group isolation and sensitive payload suppression.
+- [broker-655][low] List dead letters on Kafka (`WireDeadLetters.read` without `remove`), read with
+  an own consumer from the committed offset of `<service>.dlq-replay` and without committing. Selecting
+  one stays unsupported: nothing can be taken out of a log.
 
 ### bucket
 
