@@ -190,10 +190,6 @@ See `docs/security-review-2026-11.md`.
 
 ### broker
 
-- [broker-644][low] Map a failed open of broker and queue to the errors of the area, as cache, pubsub, mqtt and
-  the data areas do: `connect` of broker, and of queue for an error of the library itself, passes
-  what the driver's library threw, so an application sees another class with each driver. Queue says
-  so on purpose in `_queueOpen`; look at why first.
 - [broker-3][acc] **AWS and Azure against real servers** (2026-11-08): `@leyyo/broker-aws` was last run
   against LocalStack before the `dsr` migration; `localstack/localstack:latest` now asks for an
   account token (`LOCALSTACK_AUTH_TOKEN`), so `ly-localstack` does not start without `LOCALSTACK_AUTH_TOKEN` in `test-containers/.env` of leyyo/docker-compose. Run its suite with

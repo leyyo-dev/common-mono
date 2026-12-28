@@ -1,6 +1,6 @@
 {
   "app": 299,
-  "broker": 644,
+  "broker": 645,
   "bucket": 392,
   "cache": 243,
   "caller": 496,
@@ -37,7 +37,7 @@
   "playbook": 185,
   "protect": 148,
   "pubsub": 300,
-  "queue": 382,
+  "queue": 386,
   "record": 148,
   "rule": 300,
   "saga": 61,
