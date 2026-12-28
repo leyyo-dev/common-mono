@@ -265,19 +265,6 @@ See `common-mono/docs/security-review-2026-11.md`.
 - [cli-2][nth] Port what is left of the legacy `@leyyo/leyyo-cli`: the package.json rule engine
   (`apply`; the rules and their sessions do it now), `init`, `assets` (`copy-assets.cjs`), `minify`
   (terser, javascript-obfuscator) and the changelog writer.
-- [cli-1143][mid] Let the packages of a project bring parts to the commands of the CLI (user,
-  2026-12-28; the leyyo rule `cli.4`): a package installed later binds a command of its own (as today) or
-  a part under an existing command, wherever it is needed; the core of the CLI stays thin.
-  - A written contract per command that takes parts, a TypeScript interface on one common base (name,
-    summary, own options, the shared options it supports, the version of the contract), declared in the
-    package.json so nothing is loaded before it runs. An older CLI that meets a newer contract says to
-    update the CLI.
-  - The CLI parses the options and refuses an unknown one, and a shared one (`--dry-run`) the part
-    does not support.
-  - The help of the CLI and of each command, also with `--json`, shows what the project's packages bring.
-  - First `leyyo sync`: `leyyo sync schemas [--out <file>]` comes from `@leyyo/doc`, and its command
-    `leyyo schemas` is removed. Other commands open when a package needs it.
-
 #### The `src/leyyo/` folder (user, 2026-12-27)
 
 - [cli-1085][low] Delete the code that knows the old layout (`src/namespace.ts`, `src/guard.ts`,
@@ -2156,12 +2143,12 @@ Tests and measurements over 10 minutes, and every timing measurement of nest-vs-
 
 - [cli-1142][mid] Let a developer write their own CLI command (user, 2026-12-28): the project itself or
   a package of theirs binds a command of its own or a part under an existing command, on the same contract
-  the packages of Leyyo use (cli-1143). It needs the contract public, versioned and documented (options,
+  the packages of Leyyo use (`CliDeclaration` of `@leyyo/cli-manifest`). It needs the contract public, versioned and documented (options,
   output lines, `--json`, exit codes), a way to bind from the project without publishing a package, a
   test helper for a command, and the command in the help like any other.
 - [cli-1089][low] Let `leyyo new <name> --template <key>` take a template from the online list at
   `playbooks.leyyo.dev` (the user, 2026-12-28): a page that lists the templates with their keys, what
-  each starts with and what it needs, and the same list as JSON for the CLI (`leyyo list templates`).
+  each starts with and what it needs, and the same list as JSON for the CLI (`leyyo list template`).
   - The templates inside the CLI (`crud`, `scheduler`, `serverless`, `events`) stay and work without
     a network; the online ones come on top. A key of the CLI wins over an online one of that name.
   - A template is code the developer runs: only the ones published by leyyo, each a versioned package
