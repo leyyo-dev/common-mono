@@ -1260,24 +1260,20 @@ regions stands under the first and names the others. Left out: the providers tha
 ##### Global
 
 - [sms-333][driver] Add the WhatsApp Business driver (business.whatsapp.com). WhatsApp, not SMS: decide whether it belongs here.
-- [sms-336][driver] Add the Isms driver (isms.com.my).
 - [sms-348][driver] Add the Textmarketer driver (textmarketer.co.uk).
 - [sms-349][driver] Add the Smslive247 driver (smslive247.com).
 - [sms-351][driver] Add the Ssdindia driver (ssdindia.com).
   - Note: did not answer on 2026-12-18; check again.
 - [sms-360][driver] Add the Ismartsms driver (ismartsms.net).
-- [sms-366][driver] Add the SMS Misr driver (smsmisr.com).
 - [sms-369][driver] Add the 4jawaly driver (4jawaly.net).
 - [sms-371][driver] Add the SMSCountry driver (smscountry.com).
   - Note: its docs need a real browser (2026-12-18).
 - [sms-372][driver] Add the RouteSMS driver (routesms.com).
-- [sms-374][driver] Add the Sendhub driver (sendhub.com).
 - [sms-376][driver] Add the Orange driver (orange.com).
 - [sms-379][driver] Add the Springedge driver (springedge.com).
 - [sms-385][driver] Add the Tiniyo driver (tiniyo.com).
   - Note: did not answer on 2026-12-18; check again.
 - [sms-386][driver] Add the Vatansms driver (vatansms.com).
-- [sms-387][driver] Add the Smsmessenger driver (smsmessenger.co.za).
 - [sms-389][driver] Add the Teletopiasms driver (teletopiasms.no).
 - [sms-390][driver] Add the LINK Mobility (Norway) driver (linkmobility.no).
   - Note: its docs render only with JavaScript and ids come from its support (2026-12-18).
@@ -1285,7 +1281,6 @@ regions stands under the first and names the others. Left out: the providers tha
 - [sms-392][driver] Add the Reach Interactive driver (reach-interactive.com). Also listed under United Kingdom.
 - [sms-394][driver] Add the EXPERTTEXTING driver (experttexting.com).
 - [sms-395][driver] Add the Fortytwo driver (fortytwo.com).
-- [sms-405][driver] Add the Cheapglobalsms driver (cheapglobalsms.com).
 - [sms-407][driver] Add the Mobtexting driver (mobtexting.com).
 - [sms-409][driver] Add the Unisender driver (unisender.com).
 - [sms-410][driver] Add the Uwaziimobile driver (uwaziimobile.com).
@@ -1295,7 +1290,6 @@ regions stands under the first and names the others. Left out: the providers tha
 
 ##### Africa
 
-- [sms-416][driver] Add the Jusibe driver (jusibe.com).
 - [sms-417][driver] Add the Montymobile driver (montymobile.com).
 - [sms-418][driver] Add the Ebulksms driver (ebulksms.com).
 - [sms-419][driver] Add the Africa's Talking driver (africastalking.com).
@@ -1553,7 +1547,6 @@ regions stands under the first and names the others. Left out: the providers tha
 
 ##### Poland
 
-- [sms-609][driver] Add the SMSEagle driver (smseagle.eu).
 
 ##### Polish
 
