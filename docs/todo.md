@@ -1561,13 +1561,6 @@ Tests and measurements over 10 minutes, and every timing measurement of nest-vs-
 
 - [entity-79][low] Set the edge defaults: a short time to live of the local cache with the shared cache authoritative, as the hub cannot reach every isolate (`entity-cache-clear.ts`) (`docs/edge.md`, "After 1.0").
 
-### flow
-
-#### From an outside review (the user, 2026-12-28)
-
-- [flow-412][low] Expose matched decision-table row IDs and table version as optional evaluation
-  metadata. Cover first, all, unique and no-match without changing existing result values.
-
 ### graphdb
 
 #### Edge readiness (user, 2026-11-22)
