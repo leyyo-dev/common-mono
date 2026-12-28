@@ -178,7 +178,7 @@ first use, after both exist. Measured on built ESM processes (nest-vs-leyyo-mono
 - **`inject()` at construction** (a field initializer or the constructor) needs the other
   instance before its own exists. A cycle of them is `leyyo.core.di.cycle`, with the chain
   (`OrdersService → PaymentsService → OrdersService`) and the fix, and it fails the start before
-  anything is made, also for services made on first use (common-1714): `leyyo gen` records the
+  anything is made, also for services made on first use (common-1714): `leyyo extract` records the
   classes each class takes with `inject(Class)` or `inject(lazyRef(() => Class))`, and the tokens
   of `inject(TOKEN)` by their FQN (the factory that provides a token carries the cycle on,
   common-1776), in a field
@@ -186,7 +186,7 @@ first use, after both exist. Measured on built ESM processes (nest-vs-leyyo-mono
   its packages), and the container checks them with the factories and aliases it knows before the
   bootstrap hooks. An `@Injectable()` without `@Fqn` is recorded by its class name (`#OrdersService`)
   and found by it when no other such class has that name; a name two such classes share in a
-  package (`OrdersService` in two folders) is not recorded at all, and `leyyo gen` warns to give
+  package (`OrdersService` in two folders) is not recorded at all, and `leyyo extract` warns to give
   each an `@Fqn` (cli-t738), as does the start on a developer machine
   (`leyyo.core.di.records.shared`, common-t1878), so the start never applies the reads of one to the other; the error names the cycle from the class
   the rest of the application reaches it through (a controller or a policy that takes it with an
@@ -194,12 +194,12 @@ first use, after both exist. Measured on built ESM processes (nest-vs-leyyo-mono
   and its `where` is the line of the `inject()` (`injectSites`). An application without a
   `types.json` on a developer machine is the warning `leyyo.core.di.records.missing` at the start
   (common-1778); outside `development` and `test` it fails the start (common-t2134, nvl-1014),
-  since a build without `leyyo gen` would otherwise start and fail at the first call of a cycle,
+  since a build without `leyyo extract` would otherwise start and fail at the first call of a cycle,
   an `@Infer` class or a handler without `@Input`. The records come through the asset source, so
   a bundle for an edge runtime has them from `leyyo-build assets` as a server has them from its
   disk. `DI_RECORDS_MISSING_REASON='no inject() cycles'` lets such a start go on, logged once with
   the reason (`prd.12`); a test runner's process (`NODE_ENV=test`) needs none, also when a test
-  loads `production`. A call inside a method is not read, and neither is a token `leyyo gen` cannot
+  loads `production`. A call inside a method is not read, and neither is a token `leyyo extract` cannot
   trace to its `token(...)` with a literal FQN; those still come at the first resolution, answered as an internal error (nvl-t100). Use
   accessors there.
 - A cycle is often a third class waiting to be written: move what both use into it, and both
@@ -266,7 +266,7 @@ an include and an exclude list, an exclusion winning a tie.
 ## Handler types
 
 A handler never runs with an input or an output nothing checks (common-t658, common-t659). Its input type is its `@Input`,
-else the first parameter of its signature in `assets/leyyo/types.json` (`leyyo gen`); its output
+else the first parameter of its signature in `assets/leyyo/types.json` (`leyyo extract`); its output
 type is its `@Output`, else its recorded return type. At startup `compileHandler` refuses:
 
 - a handler that takes a parameter whose type is unknown: `leyyo.core.handler.untyped-input`
@@ -279,7 +279,7 @@ The fields the server sets (`@ServerSet`, `ServerSet<T>`: an id, a `createdAt`) 
 the input, also in the DTOs inside it; the answer is the server's own value, so it keeps them
 (the output is cast with `side: 'output'`; common-t1655).
 
-A recorded `void` or `undefined` input (`(_input: undefined, ctx)` after `leyyo gen`) is no input:
+A recorded `void` or `undefined` input (`(_input: undefined, ctx)` after `leyyo extract`) is no input:
 the handler is not refused and gets `undefined`. The type is erased at run time, so without
 types.json such a parameter is still one of unknown type: a handler that takes no input (a probe,
 one that only reads `ctx`) is marked `@NoInput()`, which needs no types.json; it gets `undefined`
@@ -446,6 +446,10 @@ class ReportController {
 }
 ```
 
+- On an outgoing client (`@Remote` of `@leyyo/http`) `@Timeout` and `@Duration` set the time limit
+  and the duration limits of its calls, over those of the client. The interceptor of `@Timeout`
+  doesn't run there, the application's neither, so a slow call throws the client's own error
+  (common-t2290).
 - With `scope: 'nearest'` a subclass's use replaces its parent's (`inherit: 'override'` unless the
   definition gives another).
 - Security keeps adding up: only `@Public` drops it (the rules that ask for a caller, never one
@@ -921,9 +925,22 @@ then carry `pt-BR`, `zh-Hant` or `en-x-foo-bar` in `locale` and `pt`, `zh`, `en`
 Texts, error texts, formats and `Content-Language` read `callLanguage.locale`; code that knows
 only languages keeps reading `value`.
 
-`errorTexts` is the process's error text source: set it once (`errorTexts.use(source)`, e.g. a
-`MapErrorTextSource`), and `errorTexts.localize(error)` answers the error's message in the call's
-locale, or its own message when there is no text.
+`errorI18n` holds the process's source of translated error texts, and `errorI18n.localize(error)`
+answers the error's message in the call's locale, or its own message when there is no text. An
+application imports `@leyyo/common-i18n`, which makes itself that source, and writes its texts into
+`src/assets/i18n/{language}.json`, a key per error class below `<package FQN>.error`:
+
+```json
+{ "velo.sales.error": { "OrderLockedError": "Sipariş {{orderId}} kilitli" } }
+```
+
+For a source of one's own, implement `ErrorI18nSource` and set it once at startup. It is asked with
+the FQN of the error's class and then its name; a fallback (`tr-TR` to `tr`) is the source's own:
+
+```ts
+const source: ErrorI18nSource = { text: (key, locale) => store.find(locale, key) };
+errorI18n.use(source);
+```
 
 ## Developer errors that guide
 
@@ -2158,8 +2175,8 @@ const job = await host.load(); // on the first run, message or call
 ### Lazy classes from records: `@Lazy()`
 
 A class marked `@Lazy()` keeps its declaration where it is, on its own decorators, and its file
-is not imported at start. `leyyo gen` reads the declaration from the source and writes it into
-`src/leyyo.lazy.gen.ts`, one record per class; the entry imports that module first, and the area
+is not imported at start. `leyyo extract` reads the declaration from the source and writes it into
+`src/leyyo/gen/lazy.ts`, one record per class; the entry imports that module first, and the area
 of the class (the scheduler, the broker's listeners, the queue's workers, the pub/sub and MQTT
 subscribers, the server's controllers) starts the class from its record: a job is timed, a
 listener subscribed, a worker's queues started, a controller's routes mounted. The file of the
@@ -2175,9 +2192,9 @@ by hand.
 export class ReportScheduler extends BaseScheduler { ... }
 
 // src/main.ts: the records first, never the files of the lazy classes
-import './leyyo.lazy.gen.ts';
+import './leyyo/gen/lazy.ts';
 
-// src/leyyo.lazy.gen.ts, written by leyyo gen; never edited by hand
+// src/leyyo/gen/lazy.ts, written by leyyo extract; never edited by hand
 import { lazyRecords, type LazyEntry } from '@leyyo/core';
 import type { ReportScheduler } from './jobs/report.scheduler.ts';
 
@@ -2205,7 +2222,7 @@ export const reportSchedulerEntry: LazyEntry<ReportScheduler> = lazyRecords.regi
   (as for `isolated.entry`). `isolated: true` says the class carries `@Isolated()`: its area runs
   it in a worker of its own (`isolated.entry(fqn, url)`, "Isolated workers" below), and the main
   thread never imports it (common-t1697). An isolated record without `url` is refused
-  (`leyyo.core.lazy.isolated-without-url`: run `leyyo gen` again); a record of a module generated
+  (`leyyo.core.lazy.isolated-without-url`: run `leyyo extract` again); a record of a module generated
   before `url` was written registers without it, as a lazy class that is not isolated.
 - `lazyRecords.register(record)` makes a unit of its own for the record (`<fqn>.lazy`) and returns
   the `lazyEntry` of the class. The same record registered again (the module loaded twice) gives
@@ -2214,7 +2231,7 @@ export const reportSchedulerEntry: LazyEntry<ReportScheduler> = lazyRecords.regi
   `leyyo.core.lazy.isolated-without-url`. A record with `unit` takes the shared unit of that FQN
   instead (below).
 - **A unit shared by several classes.** `@Lazy({ unit: 'RentalsUnit' })` on each class of a group
-  (a feature's jobs, listeners and controllers, which always work together) makes `leyyo gen`
+  (a feature's jobs, listeners and controllers, which always work together) makes `leyyo extract`
   write one `defineUnit` with the files of all of them before their records, and each record
   names it (`unit`), so the first use of one class loads them all in one go, with their providers
   and hooks, instead of a unit and a load per class. A plain name goes under the namespace of the
@@ -2222,7 +2239,7 @@ export const reportSchedulerEntry: LazyEntry<ReportScheduler> = lazyRecords.regi
   nothing changes (common-t2035).
 
   ```ts
-  // src/leyyo.lazy.gen.ts
+  // src/leyyo/gen/lazy.ts
   export const rentalsUnit = defineUnit('velo.shop.RentalsUnit', {
     entries: {
       'velo.shop.RentalController': () => import('./rentals/rental.controller.ts'),
@@ -2239,14 +2256,14 @@ export const reportSchedulerEntry: LazyEntry<ReportScheduler> = lazyRecords.regi
 
   A unit that is no name is `leyyo.core.lazy.invalid-unit` where the class is defined. A class of
   `@Isolated()` takes no unit: a shared unit imports its classes on the main thread, where an
-  isolated class never loads (`leyyo.core.lazy.isolated-in-unit`; `leyyo gen` reports it before).
+  isolated class never loads (`leyyo.core.lazy.isolated-in-unit`; `leyyo extract` reports it before).
   A record whose unit does not list its class (the module edited by hand, or a hand-written unit
   that lists the class too) is `leyyo.core.lazy.unit-missing` (common-t2036). A loaded class that
   names another unit than its record makes the record stale (common-t2037).
 
 - The options of a lazy class are literal values only (strings, numbers, booleans, `null`,
   arrays and objects of them): the start reads them from the record, without the class, so a
-  constant or a policy imported from elsewhere cannot be read there. `leyyo gen` reports a lazy
+  constant or a policy imported from elsewhere cannot be read there. `leyyo extract` reports a lazy
   class whose options are not literal, and one without an FQN, not exported or of no lazy area,
   and leaves it out.
 - The hash is of the declaration (`lazyRecords.hashOf(kind, data)`: SHA-256 of the canonical JSON,
@@ -2254,7 +2271,7 @@ export const reportSchedulerEntry: LazyEntry<ReportScheduler> = lazyRecords.regi
   a comment or the formatting keeps the record fresh, and only a change to what the area reads at
   start makes it stale.
 - `scheduler.lazy(...)`, `listeners.lazy(...)`, `workers.lazy(...)`, `subscribers.lazy(...)` and
-  `mqttSubscribers.lazy(...)` stay: they declare a lazy class without `leyyo gen`, the
+  `mqttSubscribers.lazy(...)` stay: they declare a lazy class without `leyyo extract`, the
   declaration kept outside the class. A class is declared one way; a record and a `lazy(...)`
   call for the same FQN fail the start (the area's `duplicate-job`, `duplicate-listener`,
   `duplicate-worker`, `duplicate-subscriber`).
@@ -2263,7 +2280,7 @@ For the authors of an area: `lazyRecords.of(kind)` gives the records of the area
 they were registered, read at its start instead of importing the classes; `find(fqn)` one record.
 Once a lazy class is loaded (on its first use, or at start when it was imported early) the area
 calls `lazyRecords.verify(fqn, data)` with the declaration of the loaded class. The area adds its
-decorator to `LAZY_KINDS` of `@leyyo/cli-manifest`, so `leyyo gen` records its classes.
+decorator to `LAZY_KINDS` of `@leyyo/cli-manifest`, so `leyyo extract` records its classes.
 
 **Host classes.** An area whose classes have a class decorator and a method decorator
 (`@Listener` / `@OnEvent`, `@Worker` / `@OnJob`, `@Subscriber` / `@OnChannel`, `@MqttSubscriber` /
@@ -2283,10 +2300,10 @@ const data: LazyHostData = {
 ```
 
 - The methods are sorted by member, then by the JSON of their arguments; a method with the
-  decorator twice gives two. Static methods are not read, by `leyyo gen` or by the core.
+  decorator twice gives two. Static methods are not read, by `leyyo extract` or by the core.
 - `lazyRecords.hostDataOf(cls, { host, method })` builds the same data from a loaded class
   (`LazyHostDecorators`: each the decorator, its definition or its factory), in the order of
-  `leyyo gen`, so the area compares the two:
+  `leyyo extract`, so the area compares the two:
   `lazyRecords.verify(fqn, lazyRecords.hostDataOf(cls, { host: workerDef, method: onJobDef }))`.
 - The arguments of a method are read back from what its decorator stored: the arguments `keepArgs`
   kept with its options; without them the options themselves when they are an array (a decorator
@@ -2318,14 +2335,14 @@ classes; tests want it, and the `vitest.config.ts` of `leyyo new` sets it (`test
 **Two developer warnings.**
 
 - `leyyo.core.lazy.loaded.at.start`: the start found a class marked `@Lazy()` already loaded. It
-  works as an eager class, its file in memory from the start. Without a record (`leyyo gen` was
+  works as an eager class, its file in memory from the start. Without a record (`leyyo extract` was
   not run, or the class has no FQN) it always warns; with one only while `LEYYO_LAZY` is on, since
-  `off` loads them on purpose (common-t1509). The fix: run `leyyo gen`, import `./leyyo.lazy.gen.ts` in
+  `off` loads them on purpose (common-t1509). The fix: run `leyyo extract`, import `./leyyo/gen/lazy.ts` in
   `main.ts`, and remove the value imports of the class's file (`import type` keeps it lazy).
 - `leyyo.core.lazy.stale.record`: the declaration of a loaded class differs from its record;
-  `leyyo gen` was not run after it changed. The area started the class by the record and keeps
+  `leyyo extract` was not run after it changed. The area started the class by the record and keeps
   it until the next start (a job keeps the recorded pattern); nothing is thrown, and `verify`
-  returns `false`. `npm run dev` runs `leyyo gen --watch`; `leyyo gen --check` in the commit hook
+  returns `false`. `npm run dev` runs `leyyo extract --watch`; `leyyo extract --check` in the commit hook
   or CI catches it before.
 
 Both keys are dot case, as every developer warning's, so they can be silenced with
@@ -2476,8 +2493,8 @@ The messaging areas use it for their producers, so a class in a worker publishes
 the main thread. The classes an area runs in a worker by itself are the `@Lazy() @Isolated()`
 jobs of the scheduler, queue workers (each job), controllers (each call), broker listeners,
 pub/sub subscribers and MQTT subscribers (each message, common-1682); any other class calls an
-isolated class through its handle (`leyyo gen` writes one per plain `@Isolated()` class in
-`src/leyyo.isolated.gen.ts`).
+isolated class through its handle (`leyyo extract` writes one per plain `@Isolated()` class in
+`src/leyyo/gen/isolated.ts`).
 
 ```ts
 @Isolated()
@@ -2569,7 +2586,7 @@ const id = await isolated.relay.call('velo.shop.audit', entry, { signal });
   rejects the call with the signal's leyyo error as its reason, else `IsolatedAbortedError`.
 
 **A lazy class that is isolated.** A class of an area marked `@Lazy() @Isolated()` is run from
-its record: `leyyo gen` writes `url` and `isolated: true` on it ("Lazy classes from records"
+its record: `leyyo extract` writes `url` and `isolated: true` on it ("Lazy classes from records"
 above), the area starts the class from the record at start and runs each use in a worker through
 `isolated.entry(record.fqn, record.url)`, so the main thread never imports it (common-t1697). The scheduler does
 so for its jobs (the README of `@leyyo/scheduler`, "An isolated job"), the queue for its workers,
@@ -3320,9 +3337,9 @@ valueDisplays.find('com.acme.Country', 'TR'); // { icon: 'flag-tr', bgColor: '#e
 ```
 
 - A literal or an enum that gives display fields is shown with a `DisplayLookup` (its views fill
-  an enum field with them, `leyyo gen` writes `type CountryLookup = DisplayLookup<Country>`); one
+  an enum field with them, `leyyo extract` writes `type CountryLookup = DisplayLookup<Country>`); one
   without them, or with `display: {}`, with a `BaseLookup`. Write `display` in place in the call:
-  `leyyo gen` reads it from the source and cannot see an object built elsewhere.
+  `leyyo extract` reads it from the source and cannot see an object built elsewhere.
 - Values without an entry have no display fields; `valueDisplays.of` is `undefined` for a
   definition that gives none.
 - The definition is checked before anything is registered: `leyyo.core.display.unknown-value` for
@@ -3422,7 +3439,7 @@ registry.classesBy(Field).includes(OrderInput); // true
   read; give a class a class decorator (`@Fqn`) to have it known from its definition.
 - `memberOnlyReport.log()` names the classes that stayed unknown: one `info` line of the logger
   `leyyo.core.MemberOnlyReport`, `member-only classes not linked` with `count` and `classes`, for
-  the classes the manifests of `leyyo gen` (`dist/leyyo.manifest.json` of the application and of
+  the classes the manifests of `leyyo extract` (`dist/leyyo.manifest.json` of the application and of
   its packages) name with a member `@Deprecated()` that were never linked (common-t1958);
   `memberOnlyReport.unlinked()` gives the same names as a list. Without manifests or with every
   class linked, nothing is written (common-t1959).
@@ -3453,7 +3470,7 @@ registry.classesBy(Field).includes(OrderInput); // true
 
 ## Mapped types: `ReplaceFields`
 
-A TypeScript mapped type alias has no class and no record of its own; `leyyo gen` writes each use
+A TypeScript mapped type alias has no class and no record of its own; `leyyo extract` writes each use
 of it as its form in the type expression, over the DTO or shape it maps:
 
 | TypeScript alias                                         | Written as                       |
@@ -3504,7 +3521,7 @@ class RentalReturnDto {
 - The options of a format are an object argument of the field's whole type, as in an interface:
   `@Field('leyyo.core.Integer<{ min: 1, max: 100, default: 2 }>')` gives the field the type
   `leyyo.core.Integer` and the options `{ min: 1, max: 100, default: 2 }`, the same as the record
-  `leyyo gen` writes for `limit: Integer<{ min: 1, max: 100, default: 2 }>` (common-t1652). The
+  `leyyo extract` writes for `limit: Integer<{ min: 1, max: 100, default: 2 }>` (common-t1652). The
   values are JSON's: numbers, strings in `'` or `"`, `true`, `false`, `null`, objects and arrays,
   nested; a key is a name or a string, written once (common-t1653). An object argument anywhere
   else (`List<leyyo.core.Integer<{ min: 1 }>>`, `leyyo.core.Integer<{ min: 1 }> | undefined`), a
@@ -3537,7 +3554,7 @@ in UTC between services, and one text gives one instant on every server (`2026-0
 
 ## Rules said twice
 
-`leyyo gen` and `leyyo fill` warn on what a field says twice: a validator its format implies, a
+`leyyo extract` and `leyyo fill` warn on what a field says twice: a validator its format implies, a
 rule its format covers (`@Trim()` on a `PlainText` field), a limit given by a format option and by
 a rule (`PlainText<{ max: 200 }>` with `@MaxLength(200)`), two rules that are the same. Whoever
 writes a rule or a format tells how it relates to others; nothing of it changes what runs:
@@ -3769,7 +3786,7 @@ A test that lists its classes (`testTool.lifecycle([OrderService])`, `new Contai
 still reads an `@Inject` accessor only when it is used, so a dependency the test forgot shows at
 that read, and code that catches errors around it can hide it. With `strict` the start checks
 every `@Injectable` class the container sees: each `@Inject` accessor, and each `inject()` read
-that `leyyo gen` recorded, must have a provider, or the start fails with the `DeveloperError`
+that `leyyo extract` recorded, must have a provider, or the start fails with the `DeveloperError`
 `leyyo.core.di.no-provider`, naming the missing class and the class that needs it (nvl-1036).
 
 ```ts

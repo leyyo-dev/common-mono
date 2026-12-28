@@ -364,7 +364,7 @@ export function compileHandler(
       }
       const node = toNode(NO_VALUE.has(expression) ? 'undefined' : expression);
       // A streamed input is checked item by item: a record of the whole stream (`AsyncIterable<T>`,
-      // as an older `leyyo gen` wrote it) is read as its item `T`.
+      // as an older `leyyo extract` wrote it) is read as its item `T`.
       return part === 'input' && options.streamInput === true ? streamItemOf(node) : node;
     },
     inputNodeOf(): TypeNode | undefined {
@@ -1346,15 +1346,15 @@ interface IoFacts {
 }
 
 /**
- * How the fix of a handler without a recorded signature begins: `Run leyyo gen`, and where the
+ * How the fix of a handler without a recorded signature begins: `Run leyyo extract`, and where the
  * records were looked for when the application has none (common-2236).
  */
 function recordsFix(): string {
   if (typeRecords.hasAppFile()) {
-    return 'Run leyyo gen';
+    return 'Run leyyo extract';
   }
   const file = packageAssets.source.join(packageAssets.appDir, 'leyyo', 'types.json');
-  return `The application has no ${file}: run leyyo gen and build (npm run build copies src/assets to dist/assets), or name the folder with packageAssets.useAppDir(...) before the start when it is elsewhere,`;
+  return `The application has no ${file}: run leyyo extract and build (npm run build copies src/assets to dist/assets), or name the folder with packageAssets.useAppDir(...) before the start when it is elsewhere,`;
 }
 
 /**
@@ -1421,7 +1421,7 @@ function checkIo(facts: IoFacts): { readonly isOutputOpen: boolean } {
  * Warns when a class takes another input than the contract it extends (common-225): TypeScript
  * checks method parameters bivariantly, so `override create(input: NarrowDto)` of an `@HttpApi`
  * contract taking `OrderDto` compiles, and the input pipeline would then check the narrower type
- * the contract's clients do not know. The record of the class (`leyyo gen` writes an override's
+ * the contract's clients do not know. The record of the class (`leyyo extract` writes an override's
  * own) is compared with the nearest parent's.
  */
 function checkNarrowedInput(cls: AnyClass, member: string, own: string, where: string): void {
@@ -1487,7 +1487,7 @@ function unexpectedOutput(where: string): DeveloperError {
     {
       target: where,
       hint: 'A handler with no output type may only return nothing; a value would be sent with every field it has (a passwordHash, an internal id).',
-      fix: `Run leyyo gen so types.json records the return type of ${where}, or add @Output(SomeDto), or @RawOutput() when the result is meant to be sent as it is (a proxy).`,
+      fix: `Run leyyo extract so types.json records the return type of ${where}, or add @Output(SomeDto), or @RawOutput() when the result is meant to be sent as it is (a proxy).`,
     },
   );
 }
@@ -1520,7 +1520,7 @@ function authorizeInput(input: unknown, write: InputWrite): void {
 
 /**
  * Where the output type of a handler came from, in the words of its errors: its `@Output`, or
- * the return type of its signature (types.json, from leyyo gen) when it has no `@Output`.
+ * the return type of its signature (types.json, from leyyo extract) when it has no `@Output`.
  */
 const OUTPUT_SOURCES = {
   decorator: { name: 'its @Output', type: 'its @Output type' },

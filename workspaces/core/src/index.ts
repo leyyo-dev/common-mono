@@ -139,9 +139,8 @@ export { errorPool, type ErrorPool } from './errors/error-pool.ts';
 export {
   formatErrorText,
   localizeError,
-  MapErrorTextSource,
-  type ErrorTextSource,
-} from './errors/error-text-source.ts';
+  type ErrorI18nSource,
+} from './errors/error-i18n-source.ts';
 export type { ErrorClass } from './errors/kind.ts';
 export { errorServices, type ErrorServices } from './errors/error-services.ts';
 export { errorHeaders, type ErrorHeaders } from './errors/error-headers.ts';
@@ -375,7 +374,7 @@ export {
   defineLiteral,
   defineType,
   resolveType,
-  type EnumOptions,
+  type DefineEnumOptions,
 } from './types/type-registry.ts';
 export { valueDisplays, type ValueDisplay, type ValueDisplays } from './types/value-displays.ts';
 export {
@@ -885,7 +884,7 @@ export { EnvironmentItems, type Environment } from './config/environment.ts';
 export { LogConfig } from './config/log.config.ts';
 export { InputConfig } from './config/input.config.ts';
 export { ExtraModeItems, type ExtraMode } from './pipeline/extra-mode.ts';
-export { callLanguage, errorTexts, type CallLanguage, type ErrorTexts } from './asl/language.ts';
+export { callLanguage, errorI18n, type CallLanguage, type ErrorI18n } from './asl/language.ts';
 export {
   languagePolicy,
   type LanguagePolicy,
@@ -949,8 +948,8 @@ export {
 export {
   LogSchemaProvider,
   LogSchemaSetup,
-  type ContextReader,
-  type ContextReadOptions,
+  type LogContextReader,
+  type LogContextReadOptions,
   type LogSchemaOptions,
   type LogSchemaSetupOptions,
 } from './log/schema.ts';

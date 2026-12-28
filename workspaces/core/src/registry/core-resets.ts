@@ -2,7 +2,7 @@ import { asl } from '../asl/asl.ts';
 import { fieldGuard, permissionCheck, securityNeeds } from '../auth/auth.ts';
 import { correlation } from '../asl/correlation.ts';
 import { headerAliases } from '../asl/header-aliases.ts';
-import { callLanguage, errorTexts } from '../asl/language.ts';
+import { callLanguage, errorI18n } from '../asl/language.ts';
 import { languagePolicy } from '../asl/language-policy.ts';
 import { tracing } from '../asl/tracing.ts';
 import { config } from '../config/engine.ts';
@@ -64,8 +64,8 @@ testResets.register('leyyo.core.call-language', () => {
 testResets.register('leyyo.core.language-policy', () => {
   languagePolicy.$testReset();
 });
-testResets.register('leyyo.core.error-texts', () => {
-  errorTexts.$testReset();
+testResets.register('leyyo.core.error-i18n', () => {
+  errorI18n.$testReset();
 });
 testResets.register('leyyo.core.known-pii', () => {
   knownPii.$testReset();

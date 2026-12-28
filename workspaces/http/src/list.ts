@@ -149,7 +149,7 @@ const OffsetRange = definePipe({
  * Paging of a list route: `limit` and `offset` in the query, corrected into range (never
  * refused). The ranges are also on the fields (`Integer`), so a schema shows them: `limit` 1 to
  * 100, `offset` 0 to 2³¹ − 1, both GraphQL `Int`s. Extend it with the filters:
- * `class OrderQuery extends PageQuery { ... }`. Its FQN lets `leyyo gen` record a handler typed
+ * `class OrderQuery extends PageQuery { ... }`. Its FQN lets `leyyo extract` record a handler typed
  * `list(input: PageQuery)` without `@Input(PageQuery)`.
  */
 @Fqn(FQN)

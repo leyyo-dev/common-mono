@@ -12,7 +12,7 @@ import { classSources } from './class-sources.ts';
 import { injectableDef } from './container.ts';
 import { Token, type InjectionKey } from './token.ts';
 
-/** The `inject()` reads `leyyo gen` recorded, resolved to the classes of the application. */
+/** The `inject()` reads `leyyo extract` recorded, resolved to the classes of the application. */
 interface InjectReads {
   /**
    * The keys `cls` reads with `inject()` while it is constructed: an FQN names its class or its
@@ -27,7 +27,7 @@ interface InjectReads {
 
 /**
  * The records of the `inject()` reads for the cycle check of the start (common-1714,
- * common-1778): `injects` and `injectSites` of `types.json`, which `leyyo gen` writes for every
+ * common-1778): `injects` and `injectSites` of `types.json`, which `leyyo extract` writes for every
  * class, with an FQN or with `@Injectable()` alone.
  */
 export interface InjectRecords {
@@ -56,12 +56,12 @@ class InjectRecordsImpl implements InjectRecords {
     if (injectables.length > 0 && this._isLocal() && !typeRecords.hasAppFile()) {
       developerWarnings.warn(
         'leyyo.core.di.records.missing',
-        'The application has no types.json of leyyo gen, so the start cannot find a cycle of inject() reads; the first call that creates its classes fails instead',
+        'The application has no types.json of leyyo extract, so the start cannot find a cycle of inject() reads; the first call that creates its classes fails instead',
         {
           file: 'assets/leyyo/types.json',
           lookedIn: packageAssets.appDir,
-          hint: 'The start reads which classes each class takes with inject() from the records of leyyo gen, without creating any; without the file it sees none of them.',
-          fix: 'Run leyyo gen in the application (npm run dev and npm run build run it) and keep src/assets/leyyo/types.json; the build copies it to dist/assets/leyyo.',
+          hint: 'The start reads which classes each class takes with inject() from the records of leyyo extract, without creating any; without the file it sees none of them.',
+          fix: 'Run leyyo extract in the application (npm run dev and npm run build run it) and keep src/assets/leyyo/types.json; the build copies it to dist/assets/leyyo.',
         },
       );
     }
@@ -104,7 +104,7 @@ class InjectRecordsImpl implements InjectRecords {
 
   /**
    * Says, on a developer machine, which names several `@Injectable` classes without an FQN share:
-   * their `inject()` reads are not recorded (`leyyo gen` warns too), so the start cannot check them
+   * their `inject()` reads are not recorded (`leyyo extract` warns too), so the start cannot check them
    * for a cycle, and a developer who never reads the output of gen would not know (vs-nestjs).
    */
   private _warnShared(byName: ReadonlyMap<string, readonly AnyClass[]>): void {
@@ -118,8 +118,8 @@ class InjectRecordsImpl implements InjectRecords {
         {
           name,
           count: classes.length,
-          hint: 'leyyo gen records the inject() reads of a class without an FQN by its class name; a name two classes share would apply the reads of one to the other, so none are recorded for it, and a cycle among them is found only by the first call that creates them.',
-          fix: `Give each ${name} an @Fqn (@Fqn(FQN) with defineNamespace of its folder), then run leyyo gen.`,
+          hint: 'leyyo extract records the inject() reads of a class without an FQN by its class name; a name two classes share would apply the reads of one to the other, so none are recorded for it, and a cycle among them is found only by the first call that creates them.',
+          fix: `Give each ${name} an @Fqn (@Fqn(FQN) with defineNamespace of its folder), then run leyyo extract.`,
         },
       );
     }
@@ -128,7 +128,7 @@ class InjectRecordsImpl implements InjectRecords {
   /** Whether the application runs on a developer machine (`IS_LOCAL`). */
   /**
    * Outside `development` and `test` a missing `types.json` fails the start (nvl-1014): a build
-   * without `leyyo gen` would start, and a cycle of `inject()` reads, an `@Infer` class or a
+   * without `leyyo extract` would start, and a cycle of `inject()` reads, an `@Infer` class or a
    * handler without `@Input` would fail at its first call instead. The records come through the
    * asset source, so a bundle for an edge runtime has them as a server has (`BundledAssetSource`).
    * Not preferred, not forbidden (`prd.12`): `DI_RECORDS_MISSING_REASON` lets it start, logged once.
@@ -147,19 +147,19 @@ class InjectRecordsImpl implements InjectRecords {
     if (reason === undefined || reason === '') {
       throw new DeveloperError(
         'leyyo.core.di.records.missing',
-        `The application has no types.json of leyyo gen and runs in ${environment}`,
+        `The application has no types.json of leyyo extract and runs in ${environment}`,
         {
           file: 'assets/leyyo/types.json',
           lookedIn: packageAssets.appDir,
           environment,
-          hint: 'The start reads which classes each class takes with inject(), the fields of @Infer classes and the signatures of handlers without @Input from the records of leyyo gen; without them a cycle or a missing type fails at the first call instead of the start.',
-          fix: "DI_RECORDS_MISSING_REASON='no inject() cycles, every DTO declares its fields' lets it start without the file. Else build with leyyo gen (npm run build runs it) and ship dist/assets/leyyo/types.json with the application.",
+          hint: 'The start reads which classes each class takes with inject(), the fields of @Infer classes and the signatures of handlers without @Input from the records of leyyo extract; without them a cycle or a missing type fails at the first call instead of the start.',
+          fix: "DI_RECORDS_MISSING_REASON='no inject() cycles, every DTO declares its fields' lets it start without the file. Else build with leyyo extract (npm run build runs it) and ship dist/assets/leyyo/types.json with the application.",
         },
       );
     }
     if (!this._isMissingLogged) {
       this._isMissingLogged = true;
-      log.warn('the application runs without types.json of leyyo gen', {
+      log.warn('the application runs without types.json of leyyo extract', {
         file: 'assets/leyyo/types.json',
         lookedIn: packageAssets.appDir,
         environment,

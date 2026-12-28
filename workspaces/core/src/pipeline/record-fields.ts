@@ -164,7 +164,7 @@ class RecordFieldsImpl implements RecordFields {
           type,
           fields: shared,
           hint: 'An intersection merges the fields of its members; one field name with two definitions would be ambiguous.',
-          fix: `Drop the shared fields from one member: A & Omit<B, ${shared.map((n) => `'${n}'`).join(' | ')}>, then run leyyo gen again.`,
+          fix: `Drop the shared fields from one member: A & Omit<B, ${shared.map((n) => `'${n}'`).join(' | ')}>, then run leyyo extract again.`,
         },
       );
     }
@@ -276,7 +276,7 @@ function withoutFields(node: TypeNode): DeveloperError {
     {
       type,
       hint: 'A parent of a recorded type gives its fields: a type with fields, or Omit, Pick, Partial, Required, Readonly or ReplaceFields of one. Taking the type without them would drop the fields of the input.',
-      fix: 'Write the fields in the type itself, or extend a type with fields (interface CreateOrder extends Omit<Order, "id"> { ... }), then run leyyo gen again.',
+      fix: 'Write the fields in the type itself, or extend a type with fields (interface CreateOrder extends Omit<Order, "id"> { ... }), then run leyyo extract again.',
     },
   );
 }

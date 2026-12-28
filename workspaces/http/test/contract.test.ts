@@ -825,7 +825,7 @@ describe('input shapes', () => {
     }
   }
 
-  /** Writes the types.json `leyyo gen` would write for `LineApi`, as the application's. */
+  /** Writes the types.json `leyyo extract` would write for `LineApi`, as the application's. */
   function recordTypes(): void {
     const dir = mkdtempSync(join(tmpdir(), 'leyyo-input-shape-'));
     onTestFinished(() => {

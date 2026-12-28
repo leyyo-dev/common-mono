@@ -25,7 +25,7 @@ generated `types.json` with no `@Field` at all.
   it.
 
 - Built 2026-11-17: `@leyyo/rule-types` (format types, rule tags, the options of the rules),
-  `leyyo gen` and the format types in `leyyo fill` (leyyo/cli-mono), and in the core `@Infer`,
+  `leyyo extract` and the format types in `leyyo fill` (leyyo/cli-mono), and in the core `@Infer`,
   `typeRecords` (every `assets/leyyo/types.json`, read once at the first lookup), a validator's FQN
   as a format type (cast to its `primitive`, the validator and its `canonical` pipe implied on the
   field; a validator of the same FQN on the field replaces the implied one) and `defineFormat`
@@ -48,7 +48,7 @@ generated `types.json` with no `@Field` at all.
   `INPUT_MAX_KEYS` 1,000, `INPUT_MAX_DEPTH` 64), applied by `parseInput` only; `@ServerSet` and
   `ServerSet<T>` (input value ignored), `Secret<T>` (the `Secret` pipe), the `default` of a
   format's options filling a missing value.
-- Built 2026-11-17 (leyyo/cli-mono step C): `leyyo gen` records the shapes of a package (exported
+- Built 2026-11-17 (leyyo/cli-mono step C): `leyyo extract` records the shapes of a package (exported
   interfaces with their parents, tags and markers; object, intersection and union aliases; the
   prefix of a types-only package from `"leyyo": { "fqn" }` of its package.json), the signatures
   of its routes and transport handlers (`handlers`, by `{class FQN}.{method}`), and `leyyo fill`
@@ -72,7 +72,7 @@ generated `types.json` with no `@Field` at all.
 - Built 2026-11-17 ([106]): without an application's merged file (a library's tests), a
   types-only package that never registers is found from the package that refers to it, through
   the `packages` map of its record and Node.js's `node_modules` lookup; its records never replace
-  those of the layers. `leyyo gen` writes the installed version of each referred package
+  those of the layers. `leyyo extract` writes the installed version of each referred package
   (`versions`), and another major version at runtime is a warning (not the exact version:
   `types.json` is not rewritten on every build, so its own `package.version` lags behind).
   `sampleOf(CreateOrderDto)` of `@leyyo/doc` gives test data over `SampleBuilder`; it takes the
@@ -120,7 +120,7 @@ class OrderDto {
 
 ### `types.json`
 
-- `leyyo gen` (grown from `fillTypes`) writes `src/assets/leyyo/types.json` for the `@Infer`
+- `leyyo extract` (grown from `fillTypes`) writes `src/assets/leyyo/types.json` for the `@Infer`
   classes and the shapes they refer to; it is committed and the build copies it to `dist/assets/`.
   It is data, not code: the package only registers its assets, as it does today
   (`packageGuard.register(name, import.meta.url)`).
@@ -140,12 +140,12 @@ class OrderDto {
   object argument of the whole type, `@Field('leyyo.core.Integer<{ min: 18 }>')`, which the core
   splits into the same type and options (JSON values: numbers, strings, `true`, `false`, `null`,
   objects and arrays). An object argument anywhere else in the expression is a developer error
-  (`leyyo.core.dto.invalid-type`), as `leyyo gen` reads the options of a format only on the whole
+  (`leyyo.core.dto.invalid-type`), as `leyyo extract` reads the options of a format only on the whole
   type of a field (common-1648, 2026-12-02).
 - Keyed by FQN and referring by FQN, never by a class: no import, no import cycle, no load order;
   an interface with no class (a nested `Address`) is a shape under its own FQN.
-- Kept fresh: `npm run check` runs `leyyo gen --check`, which fails on an out-of-date file (the
-  pattern of the gRPC contract); `leyyo gen --watch` while developing; the tests generate it
+- Kept fresh: `npm run check` runs `leyyo extract --check`, which fails on an out-of-date file (the
+  pattern of the gRPC contract); `leyyo extract --watch` while developing; the tests generate it
   first, so they never run on stale records.
 
 ### Lazy
@@ -185,7 +185,7 @@ export interface CreateOrderDto {
   with no class and interface pair. Values stay plain objects, as they come from JSON (no `new`, no
   conversion into an instance). It is the far end of todo [61].
 - The runtime finds an interface through what uses it, since an interface leaves no trace:
-  `leyyo gen` records the signature of every handler (input, output) by FQN, and a handler reads
+  `leyyo extract` records the signature of every handler (input, output) by FQN, and a handler reads
   its record lazily at its first call.
   ```ts
   class OrderController {
@@ -220,7 +220,7 @@ export interface CreateOrderDto {
     ```
   - The FQN cannot be read from `T` at runtime, and a wrong one would tie the rules to nothing
     without a word (fixed 2026-11-15). So it is written by the CLI like `@Field()`:
-    `defineShape<CreateOrderDto>({ ... })` gets its FQN from `leyyo fill`, and `leyyo gen` warns
+    `defineShape<CreateOrderDto>({ ... })` gets its FQN from `leyyo fill`, and `leyyo extract` warns
     when a written FQN is not the one derived from `T`.
 - Extended interfaces are known (user, 2026-11-15). TypeScript's checker gives the inherited
   members; the record keeps the parents as references, never a flattened copy, so a parent's
@@ -275,7 +275,7 @@ types-only `-types` package. A library never copies the records of its dependenc
   `leyyo fill` does today (`dependencyManifests`), and referred to by its FQN
   (`velo.orders.Order`). The record also writes which package each foreign scope comes from:
   `"packages": { "velo.orders": "@velo/orders-types" }`.
-- An application merges (fixed 2026-11-15): `leyyo gen` of an application (`x-bare-app`,
+- An application merges (fixed 2026-11-15): `leyyo extract` of an application (`x-bare-app`,
   `x-nest-app`) starts from its handlers, settings and events, follows every FQN they refer to
   through its dependencies' records, and writes only those reachable records into one
   `leyyo.types.json`. Never everything: a big dependency tree would make the first read parse
@@ -284,7 +284,7 @@ types-only `-types` package. A library never copies the records of its dependenc
     special case for bundles, where `import.meta.url` and package resolution no longer find a
     package's assets.
   - FQNs are unique (namespaces), so merging only puts keys side by side.
-  - `leyyo gen --check` fails when a dependency changed and the file was not generated again.
+  - `leyyo extract --check` fails when a dependency changed and the file was not generated again.
 - Elsewhere (a library's own tests, a script run from its sources), each package's file is read:
   - a package whose code is loaded registers itself as today
     (`packageGuard.register(name, import.meta.url)`); an FQN goes to the longest matching scope,
@@ -302,8 +302,8 @@ types-only `-types` package. A library never copies the records of its dependenc
 
 ## Errors and warnings (user, 2026-11-15)
 
-- `leyyo fill` and `leyyo gen` never fail. What they cannot fill or find wrong is a warning, never
-  an error (`leyyo gen --check` fails only on an out-of-date file).
+- `leyyo fill` and `leyyo extract` never fail. What they cannot fill or find wrong is a warning, never
+  an error (`leyyo extract --check` fails only on an out-of-date file).
 - A type given by hand that the type registry does not know is an error, as it is today: an empty
   `@Field()` as the class is defined (`leyyo.core.dto.no-type`), an unknown name
   (`leyyo.core.type.unknown`), a short name that fits several types
@@ -338,7 +338,7 @@ types-only `-types` package. A library never copies the records of its dependenc
   ```
   - The compiler catches an unchecked `string` or a value of another format put into the field;
     an `Iban` is usable as a `string` everywhere.
-  - `leyyo fill` and `leyyo gen` read the brand and write its FQN: `iban: Iban` gets
+  - `leyyo fill` and `leyyo extract` read the brand and write its FQN: `iban: Iban` gets
     `@Field('leyyo.rule.IsIban')`, or that expression in `types.json` for an `@Infer` class.
     The type registry resolves a validator's FQN as a format type: a value of the validator's
     `primitive`, with that validator and its canonical pipe implied.
@@ -380,7 +380,7 @@ types-only `-types` package. A library never copies the records of its dependenc
   | `Locale`    | `Intl.Locale`                           | `LocaleTag`            |
 - A test of `@leyyo/rule-types` reads every global name of TypeScript's `lib.es*.d.ts` and
   `lib.dom.d.ts` and fails when an export of the package equals one, ignoring case (`Url` /
-  `URL`); `leyyo gen` gives the same check, as a warning, to a project's own format types.
+  `URL`); `leyyo extract` gives the same check, as a warning, to a project's own format types.
 - Case formats are one type with a parameter, never one type per case: `Cased<'camel'>`,
   `Cased<'kebab'>`, `Cased<'const'>`, on `IsCase` of `@leyyo/text-case`. Not `CamelCase`: a
   PascalCase type over a string reads as a transformer, like `Uppercase<S>` and type-fest's
@@ -483,7 +483,7 @@ except for Redis keys:
   | answers           | `serialize` of the core: a `Date` as `toISOString()`, a `bigint` as `toString()`                                                 | yes                                                                    |
   | OpenAPI, AsyncAPI | `SchemaBuilder` of `@leyyo/doc` reads the `json-schema` part of the type; `bigint` had none (`{}`), fixed in the core            | fixed                                                                  |
   | GraphQL           | `@leyyo/graphql` (leyyo/graphql-mono [8]): the scalar from the format's primitive; `date` → `DateTime`, `bigint` → `Long` (text) | fixed                                                                  |
-  | `leyyo gen`       | leyyo/cli-mono writes the format's FQN, not a JavaScript type; the primitive is read through `formatPrimitiveOf`                 | yes (a TS `bigint` field type is not mapped by `leyyo fill`; reported) |
+  | `leyyo extract`   | leyyo/cli-mono writes the format's FQN, not a JavaScript type; the primitive is read through `formatPrimitiveOf`                 | yes (a TS `bigint` field type is not mapped by `leyyo fill`; reported) |
   | the remote client | leyyo/http-mono: answers are cast as above; a request body with a `bigint` threw in `JSON.stringify`, now written as its text    | fixed                                                                  |
 - A format may name its own GraphQL scalar, `scalar: { name, specifiedBy?, description? }` on its
   validator (`leyyo.core.Email` is `scalar Email @specifiedBy(url: ...)`, the mailbox of RFC
@@ -577,7 +577,7 @@ looks at the whole input to decide whether a field's rules run.
 A project writes its own rules as tags in its own namespace, as Leyyo's are: `RuleTag<F, O>` of
 `@leyyo/rule-types` carries the FQN `F` and the options `O`, and the options type is the one its
 `defineValidator<O>` (or `definePipe<O>`) takes, so the IDE completes and checks the options of a
-tag and `leyyo gen` reads them from the literal written in `O`. The sample uses the namespace
+tag and `leyyo extract` reads them from the literal written in `O`. The sample uses the namespace
 `foobar`:
 
 ```ts
@@ -622,10 +622,10 @@ export interface InvoiceDto extends foobar.SameCurrency {
 
 - A tag is a type alias of `RuleTag` or an interface that extends it
   (`interface TaxRule<O extends TaxRuleOpt> extends RuleTag<'foobar.TaxRule', O> {}`): the two
-  are the same tag to TypeScript and to `leyyo gen`, but typescript-eslint's
+  are the same tag to TypeScript and to `leyyo extract`, but typescript-eslint's
   `no-empty-object-type` (in its `recommended` config) refuses the empty interface, so the samples
   use the alias.
-- `leyyo gen` finds the tag through the project's imports: a namespace (`foobar.TaxRule`, from
+- `leyyo extract` finds the tag through the project's imports: a namespace (`foobar.TaxRule`, from
   `export type * as foobar` or `import type * as foobar`), a named import or a tag of the same
   file. A tag is a rule, never a record of its own. A tag of another package is read from its
   declaration files the same way, under its namespace export.
@@ -701,7 +701,7 @@ The type expression is recursive, so nested forms keep their rules at every leve
 
 The form is the smallest one that says the mapped types data uses: one more utility type of the
 expression, `ReplaceFields<T, From, To>`, beside `Partial` and `Required`. It is no generic record
-and no conditional in the expression: `leyyo gen` writes each use of a mapped type alias out, so
+and no conditional in the expression: `leyyo extract` writes each use of a mapped type alias out, so
 the alias (`StoredValue<T>`) gets no record and the core needs neither type parameters of aliases
 nor an `extends` relation of types.
 
@@ -718,14 +718,14 @@ nor an `extends` relation of types.
   the validators and pipes of its old type; the others are `T`'s. Its contract name is
   `{scope}.ReplaceFields{Name}`.
 - Any other mapped type (an `as` clause, a value other than `T[K]` or that conditional, keys of
-  something else, `From` or `To` naming a type parameter) is a problem of `leyyo gen`: the type is
+  something else, `From` or `To` naming a type parameter) is a problem of `leyyo extract`: the type is
   written by hand.
 
 ## Records of a framework's shapes (cli-421, 2026-11-29)
 
 A library whose exported interfaces are mostly options, providers and hosts records only the shapes
 that are data: `"leyyo": { "gen": { "shapes": [...] } }` in its package.json lists them, and
-`leyyo gen` keeps them, its `@Infer` classes and handler signatures, and what they reach.
+`leyyo extract` keeps them, its `@Infer` classes and handler signatures, and what they reach.
 `@leyyo/core` records `PublicError` and `ErrorResponse` this way (with `ErrorItem` and
 `ErrorParams`, `Record<string, unknown>`: a `PropertyKey` key is a text), so a type of another
 package can name `leyyo.core.PublicError` (`IsolatedRunNotice.error` of leyyo/scheduler-mono);
@@ -745,7 +745,7 @@ a caller sends.
 
 ## Wrappers and built-in types (user, 2026-11-15)
 
-- Wrappers that change nothing at runtime are unwrapped by `leyyo fill` and `leyyo gen`, which write what they
+- Wrappers that change nothing at runtime are unwrapped by `leyyo fill` and `leyyo extract`, which write what they
   wrap: `Readonly<T>` and `readonly`, `ReadonlyArray`, `readonly T[]`, `ReadonlySet`, `ReadonlyMap`,
   `NoInfer<T>`; `Promise<T>`, `PromiseLike<T>` and `Awaited<T>` in signatures.
 - Built-in types of JavaScript, the DOM and Node.js have no FQN and no catalog entry; they map to a
@@ -754,7 +754,7 @@ a caller sends.
 
 ## The project's settings (user, 2026-11-15)
 
-A developer tells `leyyo fill` and `leyyo gen` about types Leyyo does not know: their own, or a library's. Leyyo
+A developer tells `leyyo fill` and `leyyo extract` about types Leyyo does not know: their own, or a library's. Leyyo
 keeps its own lists (above); a project's lists add to them and never need a change in Leyyo. They
 are build-time settings, so they live in `package.json`:
 
@@ -788,7 +788,7 @@ are build-time settings, so they live in `package.json`:
 - In Leyyo a mixin is a rule: `defineRule(fqn, (params, Base) => class extends Base { ... })`,
   combined with `rules(A(), B())`. The classes that extend it inherit its decorators, its `@Field`s
   among them, so the runtime needs nothing new.
-- `leyyo fill` fills the `@Field()`s of a rule's class expression too (`leyyo gen` its record when it is `@Infer`), with its type parameters as
+- `leyyo fill` fills the `@Field()`s of a rule's class expression too (`leyyo extract` its record when it is `@Infer`), with its type parameters as
   the class's; a class extending `Crud({ entity: Order })` resolves the rule's `T` to `Order`.
 - Mixin interfaces, an interface merged with a class of the same name to type what a mixin adds
   (`interface OrderController extends CrudApi<Order> {}`), carry no decorators; their fields come
@@ -856,7 +856,7 @@ are build-time settings, so they live in `package.json`:
 - Compiled checks (todo [65]): a class's rules compiled into one function at first use (as ajv and
   typia do), faster than walking field by field; fits the lazy design.
 
-## Warnings of `leyyo fill` and `leyyo gen`
+## Warnings of `leyyo fill` and `leyyo extract`
 
 - Redundant validator: an explicit validator without options (or with only default options) that
   the type already implies (`email: Email` with `@Email()`, `color: RgbColor` with
@@ -888,7 +888,7 @@ weighed and dropped: more machinery for a case written by hand in one line.
 
 Today a union takes the first member the value already matches, in the written order, then (lenient)
 the first member it converts to (`walk.ts`, `_visitUnion`); a union alias of `@Infer` types is
-picked by a discriminant `leyyo gen` guesses from the members' literal fields (`discriminantOf`,
+picked by a discriminant `leyyo extract` guesses from the members' literal fields (`discriminantOf`,
 the same file only, the first candidate). Both are fragile; this section replaces them.
 
 ### Discriminators
@@ -898,13 +898,13 @@ exactly one member (`type: 'car'`). The value of each member is declared once, o
 one central place, so a union needs no annotation wherever it is used:
 
 - The member's own literal field, TypeScript's discriminated union: `interface Car { type: 'car' }`,
-  `type: VehicleKind.Car`, or in a class `@Field("'car'") type = 'car' as const`. `leyyo gen` reads
+  `type: VehicleKind.Car`, or in a class `@Field("'car'") type = 'car' as const`. `leyyo extract` reads
   it with the type checker: members of other files and packages, fields of parent types, enum
   members, literals compared by value.
 - A central file, for members whose type has no such field or cannot be changed (another
   package's type, a field only on the wire):
   `variants.define('type', VehicleKind, { car: Car, truck: 'com.other.Truck' })`. A member is a class
-  or an FQN (interfaces have no runtime value). The arguments are literals, so `leyyo gen` reads
+  or an FQN (interfaces have no runtime value). The arguments are literals, so `leyyo extract` reads
   the call from the source and the core registers it at runtime: one source, two readers. With an
   enum or a literal list as the second argument, the mapping is checked to be complete (a value
   without a type, or a key outside the list, is a developer error).
@@ -912,7 +912,7 @@ one central place, so a union needs no annotation wherever it is used:
   next to `@Field` (classes or FQNs as the values), and in TypeScript
   `Discriminated<'type', { cr: Car; tr: Truck }>` (top-level, a type, not a `leyyo.*` rule). It
   expands to `(Car & { type: 'cr' }) | (Truck & { type: 'tr' })`, so TypeScript narrows on it;
-  `leyyo gen` reads the map from the type argument, so it works for interfaces and type aliases,
+  `leyyo extract` reads the map from the type argument, so it works for interfaces and type aliases,
   and the members must be named, exported types (an inline object type has no FQN: a problem).
   The positional form (`Discriminator<Car | Truck, 'type', 'cr', 'tr'>`) was dropped: TypeScript
   does not keep the order of a union's members.
@@ -948,7 +948,7 @@ A rule against the member's own structure is a developer error too (user, 2026-1
 names a field the member has as optional; the value of the rule is not one the member's field allows (`type: 'cr'` against
 `type: 'car'`, or against `type: 'sedan' | 'cabriolet'`); a key of `defineKeys` is a required field
 of another member of the same union too (`passengers → Bus`, and `Truck` has `passengers`); the
-field's type cannot hold the value (an object where a literal is meant). `leyyo gen` checks them
+field's type cannot hold the value (an object where a literal is meant). `leyyo extract` checks them
 against the TypeScript types, the core against the records and the `@Field`s at the start.
 
 A field the member does not declare at all is no conflict: it is a field on the wire only
@@ -962,7 +962,7 @@ Two kinds of conflict (user, 2026-11-17): a conflict of declarations is always a
 `passengers` and `capacity`) is a validation error of the caller (422, at the field's path, such as
 `$.vehicle`), never a developer error: the code is right, the data is not.
 
-Where they are checked: `leyyo gen` reports them at build time (it sees every declaration
+Where they are checked: `leyyo extract` reports them at build time (it sees every declaration
 statically), and the core at the start (the decorators and `variants.define` register at runtime,
 and a published record may be stale), never at the first call. Registrations follow the registry:
 after the lifecycle locks, a late one is a `LateSetupError`.
@@ -977,7 +977,7 @@ type by it.
 `Car extends Vehicle { type: 'sedan' | ... }`, `Bus extends Vehicle { passengers: number }`,
 `Truck extends Vehicle { capacity: number }` share no field with a value per member.
 
-- By the key that is there, TypeScript's `'passengers' in v`: `leyyo gen` finds for each member a
+- By the key that is there, TypeScript's `'passengers' in v`: `leyyo extract` finds for each member a
   required field no other member has (`type` for `Car`, `passengers` for `Bus`, `capacity` for
   `Truck`; the fields of `Vehicle` are common, optional fields never count) and records
   `discriminant: { by: 'key', keys: { type: 'Car', passengers: 'Bus', capacity: 'Truck' } }`.
@@ -985,7 +985,7 @@ type by it.
   keys, two (`passengers` and `capacity`) a validation error naming both members, never a silent
   pick.
 - Used on its own for a union with no common field. A member without a required field of its own
-  (one whose fields are a subset of another's) is a problem of `leyyo gen` and a developer error
+  (one whose fields are a subset of another's) is a problem of `leyyo extract` and a developer error
   at the start: declare a field (`variants.define`) or the keys.
 - Declared by hand when the computed keys do not fit: `variants.defineKeys({ type: Car,
 passengers: Bus, capacity: Truck })`. Each entry is a rule of its member, not of one union:
@@ -1005,12 +1005,12 @@ passengers: Bus, capacity: Truck })`. Each entry is a rule of its member, not of
   computed keys, like `@Discriminator`.
 - In TypeScript, `vehicle: DiscriminatedKeys<{ type: Car; passengers: Bus; capacity: Truck }>`:
   the field `type` there means `Car`, `passengers` means `Bus`, `capacity` means `Truck`. It
-  expands to `Car | Bus | Truck` (adding no field: the keys are in the members), `leyyo gen` reads
+  expands to `Car | Bus | Truck` (adding no field: the keys are in the members), `leyyo extract` reads
   the map from the type argument, so it works for interfaces and type aliases. Made with [121]
   (user, 2026-11-17); it overrides the computed keys or writes them out, under the same conflict
   rules.
 - Its one risk is a later change: a field added to another member (`capacity` on `Bus`) makes two
-  members alike. `leyyo gen` reports it at build time and the core at the start, so it never breaks
+  members alike. `leyyo extract` reports it at build time and the core at the start, so it never breaks
   silently. A field on the wire (`variants.define('kind', ...)`) does not have this risk; it stays
   an option, with no note pressing for it.
 
@@ -1027,7 +1027,7 @@ it is, so a text `'true'` names no member.
   discriminators of fields and type aliases in the records, a field on the wire only kept in the
   input and written by `serialize`.
 - leyyo/rule-mono: `Discriminated`, `DiscriminatedKeys` in `@leyyo/rule-types`.
-- leyyo/cli-mono: `leyyo gen` records them on fields and type aliases, reads `variants.define` /
+- leyyo/cli-mono: `leyyo extract` records them on fields and type aliases, reads `variants.define` /
   `defineKeys` from the source and checks every union with `variantResolver` at build time; a
   member of an enum used as a type is its literal; the syntax-only `discriminantOf` is gone (the
   members' records tell it). `leyyo fill` writes `@Discriminator` for a `Discriminated<>` field of
@@ -1049,7 +1049,7 @@ A member whose values all fall inside another member never gets picked, or turns
 
 - A format with its own primitive (`Email` and `string`, `Integer` and `number`, `PlainText` and
   `string`) and two spellings of one type (`List<T>` and `T[]`) in one union are a developer
-  error: `leyyo gen` and `leyyo fill` report them, the core when it parses the type expression (at
+  error: `leyyo extract` and `leyyo fill` report them, the core when it parses the type expression (at
   the start). The message says what the union means and the fix: "`Email` is part of `string`, so
   this union is `string`; write `string`, or drop it: `Email | Phone`."
 - Different runtime types (`string[] | Set<string>`, `Record | Map`) stay; the document notes that
@@ -1058,5 +1058,5 @@ A member whose values all fall inside another member never gets picked, or turns
   (a `Slug` that is also a `Username`) takes the first. This is written in the docs of unions.
 - Built 2026-11-18 (todo [122]): `unionMembers.heldOf` of the core finds them, with the primitive
   of each format from `formatPrimitiveOf`; the core refuses them when it reads a field's type (at
-  the start), `leyyo gen` and `leyyo fill` report them (formats of the process only: core's, or a
+  the start), `leyyo extract` and `leyyo fill` report them (formats of the process only: core's, or a
   package the CLI imports). The notes are in the README of `@leyyo/core`, "Unions".

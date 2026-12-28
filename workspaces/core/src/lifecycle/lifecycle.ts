@@ -478,7 +478,7 @@ export class Lifecycle {
       }
       // A cycle of inject() reads fails the start, not the first call that creates its classes,
       // also for lazy classes nothing creates now (common-1714); found from the records of
-      // `leyyo gen`, without creating anything.
+      // `leyyo extract`, without creating anything.
       // A class without an FQN is recorded by its name; a missing records file is said
       // (common-1778).
       const reads = injectRecords.read();

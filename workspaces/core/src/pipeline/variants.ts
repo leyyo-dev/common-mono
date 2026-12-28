@@ -345,7 +345,7 @@ class VariantsImpl implements Variants {
     const entry = entries.find(
       (e) => e.def.isA(discriminatorDef) || e.def.isA(discriminatorKeysDef),
     );
-    // A decorator, or what `leyyo gen` read from `Discriminated<>` / `DiscriminatedKeys<>`.
+    // A decorator, or what `leyyo extract` read from `Discriminated<>` / `DiscriminatedKeys<>`.
     const declaration: FieldDeclaration | KeysDeclaration | undefined =
       (entry?.options as FieldDeclaration | KeysDeclaration | undefined) ??
       (recorded.discriminator === undefined

@@ -12,7 +12,7 @@ import {
   knownPii,
   localizeError,
   logger,
-  MapErrorTextSource,
+  type ErrorI18nSource,
   MultipleError,
   parseInput,
   Pii,
@@ -336,12 +336,13 @@ describe('casts and 422 messages', () => {
     const [item] = error.items;
     assert.ok(item instanceof TypeMismatchError);
     assert.equal(item.message, 'Expected Array<…> at $.extras, got number');
-    const texts = new MapErrorTextSource({
+    const translations: Readonly<Record<string, Readonly<Record<string, string>>>> = {
       tr: {
         'leyyo.core.TypeMismatchError': '{{path}} alanında {{expected}} bekleniyordu',
         'leyyo.core.TypeMismatchError#reason': '{{path}}: {{reason}}',
       },
-    });
+    };
+    const texts: ErrorI18nSource = { text: (key, locale) => translations[locale]?.[key] };
     const empty = testTool.errorOf(() => parseInput({ extras: [''] }, Extras));
     assert.ok(empty instanceof ValidationError);
     assert.equal(

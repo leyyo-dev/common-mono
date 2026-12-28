@@ -65,7 +65,7 @@ publish` pushes, tests, builds and publishes what the registry lacks (Verdaccio 
   Error classes may have their own constructor, but it only builds message/params; extra fields
   are getters over params (hydration skips the constructor). `@ErrorDef({ code, message, status,
 params, fqn })`, error pool, `reviveError`, `checkRevivable`, i18n (`{{param}}`,
-  `MapErrorTextSource`, `localizeError`), `DeveloperError(code, message, params)`; only a `DeveloperError` has a `code` getter (its key, kept in `$code`).
+  `ErrorI18nSource`, `localizeError`), `DeveloperError(code, message, params)`; only a `DeveloperError` has a `code` getter (its key, kept in `$code`).
 - **Phase 1.3, type system** (`workspaces/core/src/types`): `TypeNode` tree, `parseType` (Pratt
   parser, TypeScript precedence), built-ins (`string`, `text`, `number`, `integer`, `boolean`,
   `bigint`, `date`, `Array`/`T[]`, `List`, `Set`, `Map`, `Record`...), `defineEnum`,
@@ -132,13 +132,13 @@ entries, setup })`; entries are listed by FQN (`() => import(...)`), so `catalog
   `load()` on the first use, a failed load tried again on the next use, the errors keyed in the
   area (2026-11-27). `@Lazy()` (`lazyDef`) marks a class its area starts from a record:
   `lazyRecords` (`LazyRecords`: `register`, `of(kind)`, `find`, `hashOf`, `verify`, `isOff`) and
-  `LazyRecord`, registered by `src/leyyo.lazy.gen.ts` of `leyyo gen`, one unit per record;
+  `LazyRecord`, registered by `src/leyyo/gen/lazy.ts` of `leyyo extract`, one unit per record;
   `lazyMode` (`LazyMode`) reads `LEYYO_LAZY` (`off` loads every record before the start;
   `leyyo.core.lazy.invalid-mode`); the warnings `leyyo.core.lazy.loaded.at.start` and
   `leyyo.core.lazy.stale.record`; `leyyo.core.lazy.duplicate-record` (2026-11-27). For the host
   areas (listeners, workers, subscribers): `lazyRecords.hostDataOf(cls, { host, method })` builds
   the record data of a loaded class (`LazyHostData`: `options` and `methods`, each a
-  `LazyRecordMethod` `{ member, args }`, in the order of `leyyo gen`; `LazyHostDecorators`), and
+  `LazyRecordMethod` `{ member, args }`, in the order of `leyyo extract`; `LazyHostDecorators`), and
   `lazyRecords.keepArgs(options, args)` keeps the arguments of a method decorator that turns them
   into other options (2026-11-27).
 
@@ -712,8 +712,8 @@ AwsLambdaProvider.handler()`; the Lambda request id is the correlation id of a r
   `languagePolicy` (`asl/language-policy.ts`, 2026-11-14): `accept(tag)`, `negotiate(header)`,
   `languageOf(tag)`; the default takes ISO 639-1 languages only (`tr-TR` → `tr`), a locale package
   (`@leyyo/i18n-locale`) calls `use(policy)` once (`leyyo.core.language-policy.repeated` for a
-  second). `setLocale` is gone: `set` is the one entry point. `errorTexts.use(source)` sets the process's `ErrorTextSource`;
-  `errorTexts.localize(error, language?)` answers the message in the call's language, the error's
+  second). `setLocale` is gone: `set` is the one entry point. `errorI18n.use(source)` sets the process's `ErrorI18nSource`;
+  `errorI18n.localize(error, language?)` answers the message in the call's language, the error's
   own message without a text. `@leyyo/caller-language` (leyyo/caller-mono) writes the language,
   the error answers of leyyo/server-mono read it.
 - **Package assets** (`workspaces/core/src/registry/package-assets.ts`): `packageGuard.register(name,
@@ -734,11 +734,11 @@ import.meta.url)` adds the `assets` folder next to a package's guard file (next 
   to `@leyyo/app-config`; the core keeps `@Settings`, `settings.get`, the files,
   `settings.load({ values })`, `settings.onChange` (registration, like config) and
   `settings.$leyyo.useChanges()`.
-- **`@leyyo/common-i18n`** (`workspaces/i18n`): `texts.find(root, key, { language, params })` over
+- **`@leyyo/common-i18n`** (`workspaces/i18n`): `i18n.find(root, key, { language, params })` over
   the `assets/i18n/{language}.json` files (packages, then the application), text servers and OTA;
   the call's language, then its base; variations are keys of their own; objects below a root
-  group keys (`property.title`), `texts.entries(root)` lists a root. On import it becomes the
-  `errorTexts` source: an error class's FQN `a.b.Name` is the text `Name` of the root `a.b.error`.
+  group keys (`property.title`), `i18n.entries(root)` lists a root. On import it becomes the
+  `errorI18n` source: an error class's FQN `a.b.Name` is the text `Name` of the root `a.b.error`.
 - **Stereotypes** (`workspaces/core/src/registry/stereotype.ts`): the role a class or definition
   plays, given by its decorator or definer, never by the developer. `registry.define({ stereotype })`
   gives one to the classes a class decorator is put on (aliases keep it); `@Injectable` → `service`,

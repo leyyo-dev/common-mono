@@ -37,7 +37,7 @@ application: one of the two of Leyyo (HTTP, broker) or its own.
   `/leyyo/`, so the two never collide; `@leyyo/server` refuses such a route at startup (`reserved-path.ts` of leyyo/server-mono).
   An application that is the other side of a contract (a text server, an admin panel) serves the
   contract's routes from its own namespace, with a controller that extends it: `HookServerApi` of
-  `@leyyo/http` for `/leyyo/hooks`, `TextReadApi` of `@leyyo/i18n` for `/leyyo/i18n` (2026-12-26).
+  `@leyyo/http` for `/leyyo/hooks`, `I18nReadApi` of `@leyyo/i18n` for `/leyyo/i18n` (2026-12-26).
 - **No secret leaves in clear.** A field marked `@Secret()` in the driver's config goes out as a
   digest (section 4); objects only code gives (credentials, TLS objects, functions) are left out
   and named in `omitted`.

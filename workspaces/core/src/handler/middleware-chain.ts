@@ -1,8 +1,9 @@
 import { FIELD_ISSUES, FieldIssueList } from '../pipeline/field-issues.ts';
 import { keyLabel } from '../di/container.ts';
-import type { AnyClass } from '../registry/registry.ts';
+import { registry, type AnyClass } from '../registry/registry.ts';
 import { chain, planMiddleware, type PlannedMiddleware } from './compile.ts';
 import { HandlerContext } from './context.ts';
+import { Timeout } from './duration.ts';
 import type { MiddlewareKind } from './middleware.ts';
 import { pipeline as globalPipeline, type PipelineSettings } from './pipeline.ts';
 
@@ -32,7 +33,8 @@ export interface MiddlewareChain {
 export interface MiddlewareChains {
   /**
    * The chain of a method of a class in `context` (`http-client`); `pipeline.use` of the
-   * application by default.
+   * application by default. `@Timeout` is never in it, wherever it was put: the client of the call
+   * reads it from the class and the method as its own time limit, and answers with its own error.
    * @throws {DeveloperError} as `compileHandler` plans middleware:
    * `leyyo.core.middleware.wrong-context`, `leyyo.core.middleware.per-too-wide`,
    * `leyyo.core.middleware.skip-security`, `leyyo.core.middleware.invalid`,
@@ -118,11 +120,14 @@ class MiddlewareChainsImpl implements MiddlewareChains {
     settings: PipelineSettings = globalPipeline,
   ): MiddlewareChain {
     const where = `${keyLabel(cls)}.${member}`;
+    // The client ends a slow call itself, so a second timer around it would hide its error.
+    const timeoutDef: unknown = registry.get(Timeout);
+    const planned = planMiddleware(cls, member, context, settings, where);
     return new MiddlewareChainImpl(
       cls,
       member,
       context,
-      planMiddleware(cls, member, context, settings, where),
+      planned.filter((m) => m.def !== timeoutDef),
     );
   }
 }

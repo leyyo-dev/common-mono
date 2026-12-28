@@ -57,7 +57,7 @@ TC39 has no parameter decorators and no runtime types. Leyyo takes types from it
 (ts-morph). The developer writes a type once: `leyyo fill` fills an empty `@Field()` from the
 TypeScript type of its field (classes by their FQNs) and `@Dto()` of a generic DTO with its
 parameters, and `@Fqn(FQN)` adds the class name to the project's FQN scope. Where Nest relies on the
-compiler's metadata, Leyyo relies on its own build step: `leyyo fill` and `leyyo gen` are part of
+compiler's metadata, Leyyo relies on its own build step: `leyyo fill` and `leyyo extract` are part of
 the model, not an extra. What they give: a type is written once (the TypeScript type, not again
 in a decorator), and interfaces and type aliases are known at runtime (section 8), which no
 compiler setting gives Nest.
@@ -158,8 +158,8 @@ hardly anyone uses them to hide a provider on purpose.
   dropped). It is the counterpart of Nest's `LazyModuleLoader`, finer grained: the class of an error
   revived from another service can be found and loaded by its name.
 - **`@Lazy()` on a class** (2026-12-02): a controller, a scheduler job, a queue worker, a broker
-  listener or a subscriber marked `@Lazy()` is written by `leyyo gen` into
-  `src/leyyo.lazy.gen.ts` (its routes or its schedule as data), which the entry point imports
+  listener or a subscriber marked `@Lazy()` is written by `leyyo extract` into
+  `src/leyyo/gen/lazy.ts` (its routes or its schedule as data), which the entry point imports
   instead of the class; the class, its service and their packages are imported on the first
   call. The class is written as an eager one; `LEYYO_LAZY=off` loads everything at start. A
   service that is the entry of a unit is taken through `lazyEntry<T>(fqn)`, typed, with no string
@@ -261,7 +261,7 @@ decorators of a class; an interface shared with the front end is written again a
 Standard Schema path needs no class: the schema is the source, and the TypeScript type is inferred
 from it (`z.infer<typeof schema>`), so what a front end shares is the schema, written in the
 schema library's language. Leyyo goes the other way: the TypeScript type is the source. It reads interfaces
-and type aliases as shapes: `leyyo gen` records them in `types.json` with the signatures of the
+and type aliases as shapes: `leyyo extract` records them in `types.json` with the signatures of the
 handlers (by `{class FQN}.{method}`), and a handler takes its input and output from there at its
 first call; `routesOf` reads the same record, so the OpenAPI document and the `@Remote` client
 cast and document such a route like one with `@Input` / `@Output`. A shape is cast, validated and documented like a class with `@Field`s, and the value
@@ -329,7 +329,7 @@ but its own rules add what follows.
   same `ValidationError`, paths and texts.
 - One copy of zod per process (`@leyyo/rule-zod`), whose issues become the same errors;
   `@SanitizeHtml` and `@NoOperators` (`@leyyo/rule-sanitize`) against HTML and operator injection.
-- Rules said twice: `leyyo gen` and `leyyo fill` warn on a rule the field's format already covers
+- Rules said twice: `leyyo extract` and `leyyo fill` warn on a rule the field's format already covers
   (`@Trim()` on a `PlainText` field), a limit given by a format option and by a rule
   (`PlainText<{ max: 200 }>` with `@MaxLength(200)`) and two rules that are the same. Rules and
   formats declare the relations (`covers`, `coveredBy`, `sameAs` of `defineValidator`;
@@ -406,7 +406,7 @@ plain log line, and silencing it means raising the level of its logger, which hi
 warning of it too.
 
 On a developer machine (`IS_LOCAL`), `developerTodos` writes a problem only a developer can fix (a
-class without its type record because `leyyo gen` was not run) to `.TODO.md` in the application's
+class without its type record because `leyyo extract` was not run) to `.TODO.md` in the application's
 folder: the message, the params with their sensitive values, the stack and the causes. The file
 is deleted at every start, is in `.gitignore`, and is never written on a server.
 
@@ -427,8 +427,8 @@ broker hop are the application's own work.
   chain (`pt-BR-x-legal` → `pt-BR` → `pt` → default) with `@leyyo/i18n-locale`.
 - Errors are written in the caller's language by their class (the root `<package>.error`), with
   their params; enum and literal values have texts by FQN.
-- `texts.watch()` follows a Kubernetes ConfigMap, `texts.useRemote(...)` a text server,
-  `texts.ota.apply(...)` changes texts while running; a test checks that the packages' texts are
+- `i18n.watch()` follows a Kubernetes ConfigMap, `i18n.useRemote(...)` a text server,
+  `i18n.ota.apply(...)` changes texts while running; a test checks that the packages' texts are
   complete.
 
 ## 14. Calls between services
@@ -1041,7 +1041,7 @@ lists are not paired item by item.
 
 **Leyyo, open:**
 
-- `leyyo gen` does not record a parent interface with type arguments yet
+- `leyyo extract` does not record a parent interface with type arguments yet
   (`interface OrderPage extends RemoteResponse<Order>`): it reports the parent and asks to repeat
   its fields.
 
@@ -1237,7 +1237,7 @@ Counted without blank lines and comments.
 
 Leyyo's controllers are longer (more decorators per class: `@Fqn`, `@Public`, `@NoInput`,
 `@Output`), so NestJS is shorter where nothing but the controller is counted; what is added for
-lazy loading or a worker is shorter on Leyyo. Leyyo needs `leyyo gen` in its build, and
+lazy loading or a worker is shorter on Leyyo. Leyyo needs `leyyo extract` in its build, and
 `keepNames` in an esbuild bundle (a renamed class no longer matches its FQN).
 
 ### Not measured

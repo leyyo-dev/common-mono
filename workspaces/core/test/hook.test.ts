@@ -9,9 +9,8 @@ import {
   ConflictError,
   DeveloperError,
   ErrorDef,
-  errorTexts,
+  errorI18n,
   hookReplyTool,
-  MapErrorTextSource,
   ServiceUnavailableError,
   sourceHooks,
   systemInfo,
@@ -430,11 +429,12 @@ describe('hook replies made like HTTP answers (common-154)', () => {
   });
 
   test('[common-t690] the message is in the language of the call', () => {
-    errorTexts.use(
-      new MapErrorTextSource({ tr: { 'hook-test.JobLockedError': '{{job}} işi kilitli' } }),
-    );
+    const translations: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+      tr: { 'hook-test.JobLockedError': '{{job}} işi kilitli' },
+    };
+    errorI18n.use({ text: (key, locale) => translations[locale]?.[key] });
     onTestFinished(() => {
-      errorTexts.$testReset();
+      errorI18n.$testReset();
     });
     asl.$test({}, () => {
       callLanguage.set('tr');

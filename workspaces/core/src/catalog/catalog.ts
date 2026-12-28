@@ -258,7 +258,7 @@ export class Catalog {
 
   /**
    * Warns of every lazy class (`@Lazy`) already loaded at the start: it works as an eager one, so
-   * its file is in memory from the start. Without a record it always warns (`leyyo gen` was not
+   * its file is in memory from the start. Without a record it always warns (`leyyo extract` was not
    * run); with one only while `LEYYO_LAZY` is on (`off` loads them all on purpose).
    */
   private _checkLazy(): void {
@@ -277,8 +277,8 @@ export class Catalog {
           {
             class: cls.name,
             fqn,
-            hint: 'A lazy class is known at start from its record in src/leyyo.lazy.gen.ts, which leyyo gen writes; without one only an import loads it, and that import happened at start.',
-            fix: 'Run leyyo gen (npm run dev keeps it fresh), import ./leyyo.lazy.gen.ts in main.ts, give the class an FQN (@Fqn(FQN)), and remove the imports of its file.',
+            hint: 'A lazy class is known at start from its record in src/leyyo/gen/lazy.ts, which leyyo extract writes; without one only an import loads it, and that import happened at start.',
+            fix: 'Run leyyo extract (npm run dev keeps it fresh), import ./leyyo/gen/lazy.ts in main.ts, give the class an FQN (@Fqn(FQN)), and remove the imports of its file.',
           },
         );
       } else if (!isOff) {
@@ -290,7 +290,7 @@ export class Catalog {
             fqn: record.fqn,
             file: record.file,
             hint: 'A lazy class is imported on its first use, through its record; another module imported its file before the start, so it runs as an eager class and stays in memory.',
-            fix: `Remove the imports of ${record.file} (a value import of the class; import type keeps it lazy) and use the entry of src/leyyo.lazy.gen.ts, or remove @Lazy().`,
+            fix: `Remove the imports of ${record.file} (a value import of the class; import type keeps it lazy) and use the entry of src/leyyo/gen/lazy.ts, or remove @Lazy().`,
           },
         );
       }

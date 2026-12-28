@@ -106,7 +106,8 @@ const durationDef = builtin('leyyo.core.Duration', () =>
 
 /**
  * Time limits of the handlers of a class or of one method; they override the app's limits key
- * by key. Every call is measured from end to end, errors included.
+ * by key. Every call is measured from end to end, errors included. On an outgoing client
+ * (`@Remote` of `@leyyo/http`) they grade its calls, over the limits of the client.
  */
 export const Duration = durationDef.factory((limits: DurationLimits) =>
   durationDef.decorate(limits),
@@ -166,5 +167,8 @@ const timeoutDef = builtin('leyyo.core.Timeout', () =>
  * Only the nearest use runs (`scope: 'nearest'`, common-1752): `@Timeout` on a method replaces
  * the class's and the app's (`pipeline.use(registry.get(Timeout), 5_000)`), one on a class the
  * app's.
+ *
+ * On an outgoing client (`@Remote` of `@leyyo/http`) no interceptor runs: the value is the time
+ * limit of its calls, over the client's, and a call that is too slow throws the client's own error.
  */
 export const Timeout = timeoutDef.factory((ms: number) => timeoutDef.decorate(ms));

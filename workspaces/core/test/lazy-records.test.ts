@@ -34,7 +34,7 @@ interface Recorded {
 
 /**
  * A record of a lazy class under a new FQN, whose import defines the class (`@Lazy()`), counting
- * the imports, as `src/leyyo.lazy.gen.ts` would register it. Not registered yet.
+ * the imports, as `src/leyyo/gen/lazy.ts` would register it. Not registered yet.
  */
 const recorded = (data: Record<string, unknown> = { pattern: '0 3 * * *' }): Recorded => {
   sequence++;
@@ -197,7 +197,7 @@ describe('the records of lazy classes', () => {
     testMatch.like(lines.at(-1)?.error?.params, { file: report.record.file, kind: 'unit-test' });
   });
 
-  test('[common-t1513] hostDataOf builds the data of a record from a loaded host class, in the order leyyo gen writes it', () => {
+  test('[common-t1513] hostDataOf builds the data of a record from a loaded host class, in the order leyyo extract writes it', () => {
     const hostDef = defineHost<{ purpose?: string } | undefined>({
       fqn: 'unit-test.lazy-records.Host',
       context: 'event',
@@ -229,7 +229,7 @@ describe('the records of lazy classes', () => {
       }
     }
     const data = lazyRecords.hostDataOf(Reports, { host: Host, method: On });
-    // The literal leyyo gen writes: methods by member, the rest arguments as they were written.
+    // The literal leyyo extract writes: methods by member, the rest arguments as they were written.
     const written = {
       options: { purpose: 'reports' },
       methods: [
@@ -291,7 +291,7 @@ describe('the records of lazy classes', () => {
     testMatch.same(lazyRecords.hostDataOf(Jobs, { host: Host, method: OnJob }), {
       options: {},
       methods: [
-        // The arguments as written; a trailing undefined is left out, as leyyo gen leaves it out.
+        // The arguments as written; a trailing undefined is left out, as leyyo extract leaves it out.
         { member: 'digest', args: ['emails.send-digest', {}] },
         { member: 'remind', args: ['emails.send-reminder'] },
         { member: 'send', args: ['emails.send-welcome', { concurrency: 5 }] },
@@ -323,7 +323,7 @@ describe('the records of lazy classes', () => {
 });
 
 describe('lazy classes that share a unit', () => {
-  /** Two records of one shared unit, defined as `src/leyyo.lazy.gen.ts` defines it; not registered. */
+  /** Two records of one shared unit, defined as `src/leyyo/gen/lazy.ts` defines it; not registered. */
   const shared = (): { unit: string; first: Recorded; second: Recorded } => {
     const [first, second] = [recorded(), recorded()];
     const unit = `unit-test.lazy-records.Shared${String(sequence)}Unit`;

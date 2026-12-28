@@ -21,7 +21,7 @@ export interface LazyRecordMethod {
 /**
  * The `data` of the record of a lazy host class (a listener, a worker, a subscriber): the first
  * argument of its class decorator, `{}` without one, and its methods with the area's method
- * decorator, sorted by member, then by the JSON of their arguments. `leyyo gen` writes it from the
+ * decorator, sorted by member, then by the JSON of their arguments. `leyyo extract` writes it from the
  * source; `lazyRecords.hostDataOf` builds the same from a loaded class.
  */
 export interface LazyHostData {
@@ -38,7 +38,7 @@ export interface LazyHostDecorators {
 }
 
 /**
- * The records of the lazy classes (`@Lazy()`): `src/leyyo.lazy.gen.ts`, written by `leyyo gen`,
+ * The records of the lazy classes (`@Lazy()`): `src/leyyo/gen/lazy.ts`, written by `leyyo extract`,
  * registers one per class, and the areas read them at their start instead of importing the
  * classes. Each record is the entry of a unit of its own, so the class loads through the catalog
  * (`lazyEntry`, `lazyHost`) on its first use, with its providers and hooks.
@@ -63,12 +63,12 @@ export interface LazyRecords {
   of(kind: string): readonly LazyRecord[];
   /** The record of the class with the FQN; `undefined` without one. */
   find(fqn: string): LazyRecord | undefined;
-  /** The hash of a declaration, as `leyyo gen` writes it into a record. */
+  /** The hash of a declaration, as `leyyo extract` writes it into a record. */
   hashOf(kind: string, data: unknown): string;
   /**
    * Compares the declaration of a loaded class (for a job: the options of its `@Scheduler`) with
    * its record; the area calls it once the class is loaded (at start for a class loaded then, on
-   * the first use for a lazy one). A record that differs is stale: `leyyo gen` was not run after
+   * the first use for a lazy one). A record that differs is stale: `leyyo extract` was not run after
    * the declaration changed, and the area timed the class by the old one until the next start.
    * Logged as the developer warning `leyyo.core.lazy.stale.record`; nothing is thrown.
    * @returns `false` when the record is stale; `true` when it fits or there is none.
@@ -76,11 +76,11 @@ export interface LazyRecords {
   verify(fqn: string, data: unknown): boolean;
   /**
    * The declaration of a loaded host class in the shape of its record (`LazyHostData`), in the
-   * order `leyyo gen` writes it, so `verify(fqn, lazyRecords.hostDataOf(cls, ...))` compares the
+   * order `leyyo extract` writes it, so `verify(fqn, lazyRecords.hostDataOf(cls, ...))` compares the
    * two. The arguments of a method are those `keepArgs` kept with its options; without them the
    * options themselves when they are an array (a decorator of rest arguments, `@OnEvent('a', 'b')`),
    * else the options as the one argument. Trailing `undefined` arguments are left out, as
-   * `leyyo gen` leaves them out. Static methods are not read, as `leyyo gen` reads none.
+   * `leyyo extract` leaves them out. Static methods are not read, as `leyyo extract` reads none.
    */
   hostDataOf(cls: AnyClass, decorators: LazyHostDecorators): LazyHostData;
   /**
@@ -137,7 +137,7 @@ class LazyRecordsImpl implements LazyRecords {
           fqn: record.fqn,
           file: record.file,
           hint: 'A lazy class is known at start by its FQN, the entry of the unit that imports its file.',
-          fix: 'Give the class its FQN (@Fqn(FQN)) and run leyyo gen again; never edit src/leyyo.lazy.gen.ts by hand.',
+          fix: 'Give the class its FQN (@Fqn(FQN)) and run leyyo extract again; never edit src/leyyo/gen/lazy.ts by hand.',
         },
       );
     }
@@ -149,7 +149,7 @@ class LazyRecordsImpl implements LazyRecords {
           fqn: record.fqn,
           file: record.file,
           hint: 'An isolated class (@Isolated) runs in a worker, which imports its file by the URL of the record; the load thunk cannot cross into a worker.',
-          fix: 'Run leyyo gen again: it writes url beside load; never edit src/leyyo.lazy.gen.ts by hand.',
+          fix: 'Run leyyo extract again: it writes url beside load; never edit src/leyyo/gen/lazy.ts by hand.',
         },
       );
     }
@@ -162,7 +162,7 @@ class LazyRecordsImpl implements LazyRecords {
           unit: record.unit,
           file: record.file,
           hint: 'A shared unit imports the files of all its classes on the main thread at the first use of one; an isolated class (@Isolated) is never imported there, each of its calls runs in a worker that imports its file alone.',
-          fix: `Remove the unit from @Lazy on the class in ${record.file} (@Lazy() with @Isolated()), or remove @Isolated(); then run leyyo gen again.`,
+          fix: `Remove the unit from @Lazy on the class in ${record.file} (@Lazy() with @Isolated()), or remove @Isolated(); then run leyyo extract again.`,
         },
       );
     }
@@ -178,7 +178,7 @@ class LazyRecordsImpl implements LazyRecords {
           fqn: record.fqn,
           files: [known.file, record.file],
           hint: 'A lazy class is found by its FQN; two records with one FQN are two classes of one name, or two generated modules of one package.',
-          fix: `Give one of the classes in ${known.file} and ${record.file} its own FQN, and import one src/leyyo.lazy.gen.ts per package.`,
+          fix: `Give one of the classes in ${known.file} and ${record.file} its own FQN, and import one src/leyyo/gen/lazy.ts per package.`,
         },
       );
     }
@@ -223,8 +223,8 @@ class LazyRecordsImpl implements LazyRecords {
         kind: record.kind,
         file: record.file,
         recorded: record.data,
-        hint: 'The area read the record at start, so it runs the class by the recorded declaration until the next start; leyyo gen was not run after the declaration of the class changed.',
-        fix: 'Run leyyo gen (npm run dev runs it on every change) and commit src/leyyo.lazy.gen.ts; leyyo gen --check in the commit hook and the CI catches it before.',
+        hint: 'The area read the record at start, so it runs the class by the recorded declaration until the next start; leyyo extract was not run after the declaration of the class changed.',
+        fix: 'Run leyyo extract (npm run dev runs it on every change) and commit src/leyyo/gen/lazy.ts; leyyo extract --check in the commit hook and the CI catches it before.',
       },
     );
     return false;
@@ -300,8 +300,8 @@ class LazyRecordsImpl implements LazyRecords {
           file: record.file,
           recorded: record.unit,
           declared,
-          hint: 'The class loaded with the unit of its record, so it came alone or with other classes than @Lazy({ unit }) says now; leyyo gen was not run after the unit of the class changed.',
-          fix: 'Run leyyo gen (npm run dev runs it on every change) and commit src/leyyo.lazy.gen.ts; leyyo gen --check in the commit hook and the CI catches it before.',
+          hint: 'The class loaded with the unit of its record, so it came alone or with other classes than @Lazy({ unit }) says now; leyyo extract was not run after the unit of the class changed.',
+          fix: 'Run leyyo extract (npm run dev runs it on every change) and commit src/leyyo/gen/lazy.ts; leyyo extract --check in the commit hook and the CI catches it before.',
         },
       );
     }
@@ -324,11 +324,11 @@ class LazyRecordsImpl implements LazyRecords {
           unit: fqn,
           listedBy: unit?.fqn,
           file: record.file,
-          hint: 'A class of @Lazy({ unit }) loads through the unit of that name, which src/leyyo.lazy.gen.ts defines (defineUnit) with the files of all its classes before it registers their records; the record was registered without it, or another unit lists the class.',
+          hint: 'A class of @Lazy({ unit }) loads through the unit of that name, which src/leyyo/gen/lazy.ts defines (defineUnit) with the files of all its classes before it registers their records; the record was registered without it, or another unit lists the class.',
           fix:
             unit === undefined
-              ? 'Run leyyo gen again and import the whole src/leyyo.lazy.gen.ts; never edit it or copy records out of it by hand.'
-              : `Remove ${record.fqn} from the entries of ${unit.fqn}, or remove the unit from @Lazy on the class in ${record.file}; then run leyyo gen again.`,
+              ? 'Run leyyo extract again and import the whole src/leyyo/gen/lazy.ts; never edit it or copy records out of it by hand.'
+              : `Remove ${record.fqn} from the entries of ${unit.fqn}, or remove the unit from @Lazy on the class in ${record.file}; then run leyyo extract again.`,
         },
       );
     }

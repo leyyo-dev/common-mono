@@ -120,7 +120,7 @@ export class OrderService {
 
 **Why it is shaped this way.** TC39 decorators have no parameter decorators and no runtime types,
 so injection uses `accessor` fields and types are named (`@Field(...)`, FQNs) or filled by
-`leyyo fill` and `leyyo gen`. It is also why Leyyo targets new projects: an existing Nest code
+`leyyo fill` and `leyyo extract`. It is also why Leyyo targets new projects: an existing Nest code
 base cannot move to TC39 decorators piece by piece.
 
 **common-u160** common-t426, common-t436, common-t437
@@ -408,7 +408,7 @@ not a class on the server and an interface on the client that drift apart.
 class-transformer read decorators on classes). nestia's `@TypedBody` with typia accepts interfaces
 and is mature and fast; it ties the project to its transformer setup.
 
-**What Leyyo offers.** A plain interface or type alias is a shape. `leyyo gen` records the shapes
+**What Leyyo offers.** A plain interface or type alias is a shape. `leyyo extract` records the shapes
 of a package and the signature of every handler in `types.json` by FQN; a handler without
 `@Input` / `@Output` reads its types from there at its first call, and so do the routes of
 `routesOf` (`@leyyo/common-http`), so the OpenAPI document and the `@Remote` client see them too. A class can opt in with
@@ -461,7 +461,7 @@ warning: trying every member would cost a check per member on every call.
 
 **Types-only packages (2026-11-17).** A package that holds only types and never registers (a
 `-types` package) is found from the package that refers to it, through the `packages` map of its
-record. `leyyo gen` writes the installed version of each referred package, and another major
+record. `leyyo extract` writes the installed version of each referred package, and another major
 version at runtime is a warning.
 
 **common-u168** common-t653, common-t737, common-t747, common-t748, common-t756, common-t757, common-t1169
@@ -508,7 +508,7 @@ vehicle!: Car | Truck;
 
 Without a common field, each member's required field no other member has tells it.
 `Discriminated<>` and `DiscriminatedKeys<>` of `@leyyo/rule-types` write the same on the type;
-`leyyo gen` records it and checks every union at build time.
+`leyyo extract` records it and checks every union at build time.
 
 **What it brings.**
 
@@ -554,7 +554,7 @@ interface CreateUserDto {
 - One declaration feeds the cast, the pipe, the validator, OpenAPI (`format`, `maxLength`) and
   the catalog.
 - A branded format (`Iban`, `Email`) cannot receive an unchecked `string` at compile time.
-- `leyyo fill` and `leyyo gen` warn about a validator the type already implies.
+- `leyyo fill` and `leyyo extract` warn about a validator the type already implies.
 
 **Why it is shaped this way.** Only formats with a canonical form are branded; a constraint such as
 `PlainText` is not, so a plain value stays assignable. Names never clash with globals of
@@ -866,7 +866,7 @@ that does not match its @Output
 ## Problems only a developer can fix, in `.TODO.md` (2026-11-18)
 
 **Situation.** On a developer machine the service hits a problem the code cannot solve: a class has
-no type record because `leyyo gen` was not run, a permission is missing, a setup is wrong. The
+no type record because `leyyo extract` was not run, a permission is missing, a setup is wrong. The
 error scrolls by in the logs among hundreds of lines, with its sensitive values masked.
 
 **In NestJS.** The error is logged like any other; the developer searches the logs.
@@ -1217,8 +1217,8 @@ is never scheduled or subscribed.
 **What Leyyo offers.** `@Lazy()` on the class, with its declaration where it was
 (`@Scheduler({ pattern })`, `@Listener` and its `@OnEvent` methods, `@Worker` and its `@OnJob`
 methods, `@Subscriber` and `@MqttSubscriber` with their methods, `@Controller` and its routes).
-`leyyo gen` writes
-`src/leyyo.lazy.gen.ts`: per class a record with its FQN, its area, the literal declaration and its
+`leyyo extract` writes
+`src/leyyo/gen/lazy.ts`: per class a record with its FQN, its area, the literal declaration and its
 hash, registered with `lazyRecords.register`, which makes the unit. `main.ts` imports that module
 first; the area starts the class from the record, and the file loads on the first run, message
 or call.
@@ -1263,7 +1263,7 @@ to the same rules as an eager one.
 
 **Situation.** The declaration of a lazy class lives in two forms: on the class and in its
 generated record, which the start reads. A developer changes a job's pattern and forgets to run
-`leyyo gen`.
+`leyyo extract`.
 
 **In NestJS.** There is no generated record: the decorators are read from the loaded class, so
 the question does not arise, and neither does the lazy start.
@@ -1272,12 +1272,12 @@ the question does not arise, and neither does the lazy start.
 edit of the body or a comment keeps it fresh). When the class loads, its area compares the
 class's declaration with the record (`lazyRecords.verify`); a difference is the developer warning
 `leyyo.core.lazy.stale.record`, with the file, the recorded declaration and the fix. The area
-keeps the recorded declaration until the next start. `leyyo gen --check` fails while the module
+keeps the recorded declaration until the next start. `leyyo extract --check` fails while the module
 is out of date, for the commit hook and CI.
 
 **What it brings.**
 
-- A forgotten `leyyo gen` shows on the first load, with what to run.
+- A forgotten `leyyo extract` shows on the first load, with what to run.
 - Formatting and body changes never make a record stale.
 
 **common-u1521** common-t1511, common-t1513, common-t1514
@@ -1334,7 +1334,7 @@ the class, and the function that imports its file (`load`) cannot cross into a w
 **In NestJS.** Nothing to compare: a provider is loaded at bootstrap, and a worker is started by
 hand with the path of a compiled file, which differs between the sources and the build.
 
-**What Leyyo offers.** `@Lazy() @Isolated()` on the class. `leyyo gen` writes beside `load` the
+**What Leyyo offers.** `@Lazy() @Isolated()` on the class. `leyyo extract` writes beside `load` the
 absolute URL of the same file (`new URL('./jobs/report.scheduler.ts', import.meta.url).href`) and
 `isolated: true`; the area runs each use through `isolated.entry(record.fqn, record.url)`, and the
 main thread never imports the class. A build reads the `.js` beside the missing `.ts`. An isolated
@@ -2189,15 +2189,15 @@ can watch local files. Texts of the packages, a remote text server and changes w
 the team's own work.
 
 **What Leyyo offers.** `@leyyo/common-i18n` reads `assets/i18n/{language}.json` of every package,
-then of the application, then text servers (`texts.useRemote`), then changes while running
-(`texts.ota.apply`); a later layer wins. `texts.watch()` follows a Kubernetes ConfigMap. The files
+then of the application, then text servers (`i18n.useRemote`), then changes while running
+(`i18n.ota.apply`); a later layer wins. `i18n.watch()` follows a Kubernetes ConfigMap. The files
 are read at the bootstrap, so a broken one stops the start instead of the first call that looks a
 text up (2026-11-21).
 
 ```ts
-texts.find('leyyo.entity.OnDelete', 'mark'); // in the call's locale
-texts.find('leyyo.entity.error', 'RecordNotFoundError', { params: { entity: 'order', id: 7 } });
-texts.find('leyyo.entity.OnDelete', 'mark#hint', { language: 'tr' }); // a variation
+i18n.find('leyyo.entity.OnDelete', 'mark'); // in the call's locale
+i18n.find('leyyo.entity.error', 'RecordNotFoundError', { params: { entity: 'order', id: 7 } });
+i18n.find('leyyo.entity.OnDelete', 'mark#hint', { language: 'tr' }); // a variation
 ```
 
 **What it brings.**
@@ -2466,7 +2466,7 @@ translation.
 `"leyyo": { "editor" }`: `@leyyo/core/editor` completes the types of a `defineAslRules` schema and
 warns on one nobody defines (`leyyo.ctx.type`), completes the prefix of a `@Config` section and
 warns on a required key in neither `.env` nor `.env.example` (`leyyo.env.missing`, with a fix that
-adds it); `@leyyo/common-i18n/editor` completes the roots and keys of `texts.find` and warns on an
+adds it); `@leyyo/common-i18n/editor` completes the roots and keys of `i18n.find` and warns on an
 exported error class without its text in `en.json` (`leyyo.i18n.error-text`), with a fix that
 inserts it. They read the program, the env and text files and the manifests of the dependencies;
 nothing of the runtime is loaded into the editor.
@@ -2761,7 +2761,7 @@ defineLiteral(CountryItems, FQN.of('Country'), {
 ```
 
 `valueDisplays.of(list)` reads them; the views of leyyo/entity-mono fill an enum field with them
-next to its text, the GraphQL lookup type of the list implements `DisplayLookup`, and `leyyo gen`
+next to its text, the GraphQL lookup type of the list implements `DisplayLookup`, and `leyyo extract`
 writes `type CountryLookup = DisplayLookup<Country>`.
 
 **Why this shape.** Whether a list is on `DisplayLookup` follows from the definition, as an
@@ -3190,12 +3190,12 @@ controller, two jobs, two listeners) loads in five steps, each with its own impo
 hooks, though the first request to the feature needs most of them at once. Grouping them meant a
 hand-written `defineUnit` with `lazy(...)` calls, the declarations kept outside the classes.
 
-**What Leyyo offers.** `@Lazy({ unit: 'RentalsUnit' })` on each class: `leyyo gen` writes one
-`defineUnit` per unit name into `src/leyyo.lazy.gen.ts`, with the files of all its classes, and
+**What Leyyo offers.** `@Lazy({ unit: 'RentalsUnit' })` on each class: `leyyo extract` writes one
+`defineUnit` per unit name into `src/leyyo/gen/lazy.ts`, with the files of all its classes, and
 each record names it. The first use of one class loads the whole unit; without the option a class
 keeps a unit of its own.
 
-**Why this way.** The group is said where the class is, like everything else `leyyo gen` reads,
+**Why this way.** The group is said where the class is, like everything else `leyyo extract` reads,
 and the generated module stays the one place that imports lazy files. A class of `@Isolated()`
 takes no unit (`leyyo.core.lazy.isolated-in-unit`): a shared unit would import it on the main
 thread, which an isolated class must never reach.
@@ -3356,7 +3356,7 @@ stays refused. A name that is not the path of its value still takes `fields`.
 is the duplication NestJS has (constants and a service, nvl-t401), and the readers of the common
 case are the paths themselves.
 
-## `leyyo gen --watch` parses only what changed (2026-12-27)
+## `leyyo extract --watch` parses only what changed (2026-12-27)
 
 **Situation.** In the dev loop every save ran the generator from scratch: it parsed every source
 of the package again, 270 ms of a save on a project of interfaces, the largest part of what the

@@ -51,7 +51,7 @@ interface ErrorClass {
 
 /**
  * The text features of `@leyyo/common-i18n`:
- * - completions in `texts.find('<root>', '<key>')` and `texts.entries('<root>')` (`texts` of
+ * - completions in `i18n.find('<root>', '<key>')` and `i18n.entries('<root>')` (`i18n` of
  *   `@leyyo/common-i18n`): the roots, then the keys of a root, of the `en.json` of the package and
  *   of its dependencies (`dist/assets/i18n/en.json`);
  * - `leyyo.i18n.error-text`: an exported error class (a subclass of `BaseError` of `@leyyo/core`,
@@ -136,7 +136,7 @@ class I18nEditorImpl implements EditorEntry {
       });
   }
 
-  /** The `texts.find` / `texts.entries` call whose root (0) or key (1) is `literal`. */
+  /** The `i18n.find` / `i18n.entries` call whose root (0) or key (1) is `literal`. */
   private _lookupOf(
     ts: TypeScript,
     sourceFile: ts.SourceFile,
@@ -155,13 +155,13 @@ class I18nEditorImpl implements EditorEntry {
     const isLookup =
       (method === 'find' && (argument === 0 || argument === 1)) ||
       (method === 'entries' && argument === 0);
-    return isLookup && this._isTexts(ts, sourceFile, call.expression.expression.text)
+    return isLookup && this._isI18n(ts, sourceFile, call.expression.expression.text)
       ? { call, argument }
       : undefined;
   }
 
-  /** Whether `local` is `texts` imported from `@leyyo/common-i18n` (with any local name). */
-  private _isTexts(ts: TypeScript, sourceFile: ts.SourceFile, local: string): boolean {
+  /** Whether `local` is `i18n` imported from `@leyyo/common-i18n` (with any local name). */
+  private _isI18n(ts: TypeScript, sourceFile: ts.SourceFile, local: string): boolean {
     return sourceFile.statements.some(
       (s) =>
         ts.isImportDeclaration(s) &&
@@ -170,8 +170,7 @@ class I18nEditorImpl implements EditorEntry {
         s.importClause?.namedBindings !== undefined &&
         ts.isNamedImports(s.importClause.namedBindings) &&
         s.importClause.namedBindings.elements.some(
-          (e) =>
-            e.name.text === local && (e.propertyName?.getText(sourceFile) ?? local) === 'texts',
+          (e) => e.name.text === local && (e.propertyName?.getText(sourceFile) ?? local) === 'i18n',
         ),
     );
   }

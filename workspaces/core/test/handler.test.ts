@@ -1845,7 +1845,7 @@ describe('a void input (common-145)', () => {
   });
 
   test('[common-t665] without a record an undefined parameter is still a parameter of unknown type', () => {
-    // Don't do it: `_input: undefined` is erased at run time; only types.json (leyyo gen) tells it.
+    // Don't do it: `_input: undefined` is erased at run time; only types.json (leyyo extract) tells it.
     @Controller()
     class BareController {
       @Post('/bare')
@@ -2750,7 +2750,7 @@ describe('streamed inputs', () => {
           'handlertest.StreamLine': { fields: { quantity: { type: 'leyyo.core.Integer' } } },
         },
         handlers: {
-          // As an older leyyo gen records it: the whole stream, not its item.
+          // As an older leyyo extract records it: the whole stream, not its item.
           'handler-test.StreamController.count': {
             input: 'AsyncIterable<handlertest.StreamLine>',
             output: 'number',

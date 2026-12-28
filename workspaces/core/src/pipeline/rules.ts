@@ -437,7 +437,7 @@ const inferDef = builtin('leyyo.core.Infer', () =>
 );
 
 /**
- * Takes the types of the class's fields from their TypeScript types, with no `@Field`: `leyyo gen`
+ * Takes the types of the class's fields from their TypeScript types, with no `@Field`: `leyyo extract`
  * writes them into `assets/leyyo/types.json` of the package, read at the first use of the class.
  * The class is a DTO; its public instance fields are its fields, its TypeScript type parameters
  * its `params`. A `@Field(type)` on a field still wins over the record. The class needs an FQN
@@ -984,7 +984,7 @@ function inferredRecordOf(cls: AnyClass): TypeRecord | undefined {
     throw new DeveloperError('leyyo.core.types.no-fqn', `@Infer class ${cls.name} has no FQN`, {
       class: cls.name,
       hint: 'The record of an @Infer class in types.json is keyed by the FQN of the class.',
-      fix: `Give ${cls.name} an FQN (@Fqn(FQN.of('${cls.name}'))) and run leyyo gen.`,
+      fix: `Give ${cls.name} an FQN (@Fqn(FQN.of('${cls.name}'))) and run leyyo extract.`,
     });
   }
   return typeRecords.get(fqn, cls.name);
@@ -1215,7 +1215,7 @@ function classRuleSpecOf(where: string, rule: RecordRule): ValidatorSpec<unknown
         class: where,
         rule: rule.fqn,
         hint: "A tag a type extends (leyyo.RequiresAny<[...]>, a project's own RuleTag) names its validator by FQN; no loaded module defines it.",
-        fix: `Import the package or the module that defines ${rule.fqn} (defineValidator({ fqn: '${rule.fqn}', targets: ['class'], ... })) before the type is used, or run leyyo gen again.`,
+        fix: `Import the package or the module that defines ${rule.fqn} (defineValidator({ fqn: '${rule.fqn}', targets: ['class'], ... })) before the type is used, or run leyyo extract again.`,
       },
     );
   }
@@ -1265,7 +1265,7 @@ function unknownFieldRule(where: string, fqn: string): DeveloperError {
       field: where,
       rule: fqn,
       hint: "A tag of a type (leyyo.MaxLength<200>, a project's own RuleTag) names its validator or pipe by FQN; no loaded module defines it.",
-      fix: `Import the package or the module that defines ${fqn} (e.g. @leyyo/rule-validator, or the defineValidator / definePipe of a project) before the type is used, or run leyyo gen again.`,
+      fix: `Import the package or the module that defines ${fqn} (e.g. @leyyo/rule-validator, or the defineValidator / definePipe of a project) before the type is used, or run leyyo extract again.`,
     },
   );
 }

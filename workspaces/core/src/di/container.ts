@@ -97,7 +97,7 @@ export interface ContainerOptions {
   /**
    * Checks at the start that every dependency of every `@Injectable` class the container sees has
    * a provider, not only of the classes a call reaches (nvl-1036): an `@Inject` accessor, and an
-   * `inject()` read that `leyyo gen` recorded. Meant for a test with `classes`: a dependency the
+   * `inject()` read that `leyyo extract` recorded. Meant for a test with `classes`: a dependency the
    * test neither listed nor provided fails its start with `leyyo.core.di.no-provider`, naming the
    * class that needs it, instead of the real class running or the first read failing. Off by
    * default, so a test that relies on the real classes of the file keeps running.
@@ -265,7 +265,7 @@ export interface ContainerLeyyo {
   /**
    * Finds a cycle of what the keys need while they are created, without creating any (common-1714):
    * the deps of the factories and, for each class, the keys `injectsOf` gives (its `inject()`
-   * reads, as `leyyo gen` recorded them). Every `@Injectable` class this container sees counts,
+   * reads, as `leyyo extract` recorded them). Every `@Injectable` class this container sees counts,
    * also a lazy one nothing created yet. `@Inject` accessors are read on first use and form no
    * such cycle. The cycle is named from the class the rest of the application reaches it through,
    * as the first call that creates it would name it (common-1778).
@@ -861,7 +861,7 @@ export class Container {
   }
 
   /**
-   * In a strict container, the `inject()` reads `leyyo gen` recorded for the classes it sees that
+   * In a strict container, the `inject()` reads `leyyo extract` recorded for the classes it sees that
    * have no provider: the first fails the start, naming the class that reads it (nvl-1036).
    * @throws {DeveloperError} `leyyo.core.di.no-provider`
    */

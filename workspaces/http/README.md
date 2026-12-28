@@ -90,7 +90,7 @@ export class OrderApi {
 | `HTTP_RESPONSE`, `HttpResponseControl`, `CookieOptions`           | the status, headers and cookies of the running call's answer                                   |
 | `HTTP_REQUEST`, `HttpRequest`, `FaasRequest`                      | the request of the running call, as the server sees it                                         |
 
-A route without `@Input` / `@Output` takes its types from the handler's signature that `leyyo gen`
+A route without `@Input` / `@Output` takes its types from the handler's signature that `leyyo extract`
 recorded in `types.json`, read at the first access of its `input` or `output`.
 `inputShapes.of(route)` gives where each field of its input goes, for the server and the remote
 client alike: a field of an interface input marked `InHeader<T, 'Name'>` or `InCookie<T, 'name'>`

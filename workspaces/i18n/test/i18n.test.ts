@@ -9,7 +9,7 @@ import {
   ConflictError,
   defineNamespace,
   DeveloperError,
-  errorTexts,
+  errorI18n,
   ErrorDef,
   Fqn,
   languagePolicy,
@@ -23,7 +23,7 @@ import {
   testResets,
 } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
-import { texts } from '@leyyo/common-i18n';
+import { i18n } from '@leyyo/common-i18n';
 
 let root = '';
 
@@ -49,7 +49,7 @@ beforeEach(() => {
 
 afterEach(() => {
   languagePolicy.$testReset();
-  texts.$testReset();
+  i18n.$testReset();
   packageAssets.$testReset();
   packageGuard.$testReset('@test/shop');
   rmSync(root, { recursive: true, force: true });
@@ -74,7 +74,7 @@ describe('plurals', () => {
       },
     });
     const left = (language: string, count: number): string | undefined =>
-      texts.find('test.shop.Stock', 'left', { language, params: { count } });
+      i18n.find('test.shop.Stock', 'left', { language, params: { count } });
     assert.deepEqual(
       [left('en', 1), left('en', 5), left('en', 0)],
       ['1 bike left', '5 bikes left', '0 bikes left'],
@@ -86,17 +86,17 @@ describe('plurals', () => {
       ['Został 1 rower', 'Zostały 3 rowery', 'Zostało 5 rowerów', 'Zostało 1.5 roweru'],
     );
     assert.equal(
-      texts.show('test.shop.Stock', 'left', { language: 'en', params: { count: 2 } }),
+      i18n.show('test.shop.Stock', 'left', { language: 'en', params: { count: 2 } }),
       '2 bikes left',
     );
     // A text without forms takes count as any param; without count there is no form to pick.
     assert.equal(
-      texts.find('test.shop.Stock', 'title', { language: 'en', params: { count: 3 } }),
+      i18n.find('test.shop.Stock', 'title', { language: 'en', params: { count: 3 } }),
       'Stock of 3',
     );
-    assert.equal(texts.find('test.shop.Stock', 'left', { language: 'en' }), undefined);
+    assert.equal(i18n.find('test.shop.Stock', 'left', { language: 'en' }), undefined);
     assert.equal(
-      texts.find('test.shop.Stock', 'left#one', { language: 'en', params: { count: 7 } }),
+      i18n.find('test.shop.Stock', 'left#one', { language: 'en', params: { count: 7 } }),
       '7 bike left',
     );
   });
@@ -109,7 +109,7 @@ describe('the languages the application serves', () => {
     assert.equal(languagePolicy.negotiate('de-DE'), 'de');
     write('app', 'en', { 'test.shop.Note': { hello: 'Hello' } });
     write('app', 'tr', { 'test.shop.Note': { hello: 'Merhaba' } });
-    texts.load();
+    i18n.load();
     assert.equal(languagePolicy.negotiate('de-DE,de;q=0.9'), undefined);
     assert.equal(languagePolicy.negotiate('tr-TR'), 'tr');
     assert.equal(languagePolicy.negotiate('de-DE,tr;q=0.5'), 'tr');
@@ -129,12 +129,12 @@ describe('finding', () => {
     onTestFinished(() => {
       logger.$testReset();
     });
-    assert.equal(texts.show('test.shop.OrderStatus', 'open', { language: 'tr' }), 'Açık');
-    assert.equal(texts.show('test.shop.OrderStatus', 'gone', { language: 'tr' }), 'gone');
-    assert.equal(texts.show('test.shop.OrderStatus', 'gone', { language: 'tr-TR' }), 'gone');
-    texts.useFallback((language) => [language, 'en']);
-    assert.equal(texts.show('test.shop.OrderStatus', 'closed', { language: 'tr' }), 'Closed');
-    assert.equal(texts.show('test.shop.OrderStatus', 'closed', { language: 'en' }), 'Closed');
+    assert.equal(i18n.show('test.shop.OrderStatus', 'open', { language: 'tr' }), 'Açık');
+    assert.equal(i18n.show('test.shop.OrderStatus', 'gone', { language: 'tr' }), 'gone');
+    assert.equal(i18n.show('test.shop.OrderStatus', 'gone', { language: 'tr-TR' }), 'gone');
+    i18n.useFallback((language) => [language, 'en']);
+    assert.equal(i18n.show('test.shop.OrderStatus', 'closed', { language: 'tr' }), 'Closed');
+    assert.equal(i18n.show('test.shop.OrderStatus', 'closed', { language: 'en' }), 'Closed');
     testMatch.same(
       lines
         .filter((l) => l.message === 'a text is missing in the language of the call')
@@ -145,7 +145,7 @@ describe('finding', () => {
       ],
     );
     // find stays quiet: a text that may be missing.
-    assert.equal(texts.find('test.shop.OrderStatus', 'other', { language: 'tr' }), undefined);
+    assert.equal(i18n.find('test.shop.OrderStatus', 'other', { language: 'tr' }), undefined);
     assert.equal(lines.filter((l) => l.level === 'warn').length, 2);
   });
 
@@ -154,13 +154,13 @@ describe('finding', () => {
     onTestFinished(() => {
       logger.$testReset();
     });
-    texts.ota.apply(
+    i18n.ota.apply(
       'en',
       { 'test.shop.Mail': { shipped: 'Order {{orderNo}} of {{name}} is on its way' } },
       { actor: 'test' },
     );
     const find = (params?: Record<string, unknown>): string | undefined =>
-      texts.find('test.shop.Mail', 'shipped', { language: 'en', ...(params ? { params } : {}) });
+      i18n.find('test.shop.Mail', 'shipped', { language: 'en', ...(params ? { params } : {}) });
     assert.equal(find({ orderNo: 7, name: 'Ada' }), 'Order 7 of Ada is on its way');
     assert.equal(find({ name: 'Ada' }), 'Order of Ada is on its way');
     // Without params the text comes unfilled, for a later step (a template) to fill.
@@ -181,13 +181,13 @@ describe('finding', () => {
     onTestFinished(() => {
       logger.$testReset();
     });
-    texts.ota.apply('en', { 'test.shop.Mail': { footer: 'See you soon' } }, { actor: 'test' });
-    assert.equal(texts.show('test.shop.Mail', 'footer', { language: 'de' }), 'See you soon');
-    assert.equal(texts.show('test.shop.Mail', 'footer', { language: 'de-AT' }), 'See you soon');
+    i18n.ota.apply('en', { 'test.shop.Mail': { footer: 'See you soon' } }, { actor: 'test' });
+    assert.equal(i18n.show('test.shop.Mail', 'footer', { language: 'de' }), 'See you soon');
+    assert.equal(i18n.show('test.shop.Mail', 'footer', { language: 'de-AT' }), 'See you soon');
     // find stays as it was: a text that may be missing.
-    assert.equal(texts.find('test.shop.Mail', 'footer', { language: 'de' }), undefined);
+    assert.equal(i18n.find('test.shop.Mail', 'footer', { language: 'de' }), undefined);
     // In no language at all: the key.
-    assert.equal(texts.show('test.shop.Mail', 'header', { language: 'de' }), 'header');
+    assert.equal(i18n.show('test.shop.Mail', 'header', { language: 'de' }), 'header');
     testMatch.same(
       lines
         .filter((l) => l.message === 'a text is missing in the language of the call')
@@ -200,38 +200,35 @@ describe('finding', () => {
   });
 
   test('[common-t1181] finds a text by root and key in a language, then in its base language', () => {
-    testMatch.same(texts.languages, ['en', 'tr']);
-    assert.equal(texts.find('test.shop.OrderStatus', 'open', { language: 'en' }), 'Open');
-    assert.equal(texts.find('test.shop.OrderStatus', 'open', { language: 'tr-TR' }), 'Açık');
-    assert.equal(texts.find('test.shop.OrderStatus', 'closed', { language: 'tr' }), undefined);
-    assert.equal(texts.find('test.shop.OrderStatus', 'open', { language: 'de' }), undefined);
+    testMatch.same(i18n.languages, ['en', 'tr']);
+    assert.equal(i18n.find('test.shop.OrderStatus', 'open', { language: 'en' }), 'Open');
+    assert.equal(i18n.find('test.shop.OrderStatus', 'open', { language: 'tr-TR' }), 'Açık');
+    assert.equal(i18n.find('test.shop.OrderStatus', 'closed', { language: 'tr' }), undefined);
+    assert.equal(i18n.find('test.shop.OrderStatus', 'open', { language: 'de' }), undefined);
   });
 
   test('[common-t1797] languageOf names the language whose text find gives, through the fallback', () => {
-    assert.equal(texts.languageOf('test.shop.OrderStatus', 'open', { language: 'tr-TR' }), 'tr');
-    assert.equal(
-      texts.languageOf('test.shop.OrderStatus', 'closed', { language: 'tr' }),
-      undefined,
-    );
-    texts.useFallback((language) => [language, 'en']);
-    assert.equal(texts.find('test.shop.OrderStatus', 'closed', { language: 'tr' }), 'Closed');
-    assert.equal(texts.languageOf('test.shop.OrderStatus', 'closed', { language: 'tr' }), 'en');
-    texts.useFallback(undefined);
+    assert.equal(i18n.languageOf('test.shop.OrderStatus', 'open', { language: 'tr-TR' }), 'tr');
+    assert.equal(i18n.languageOf('test.shop.OrderStatus', 'closed', { language: 'tr' }), undefined);
+    i18n.useFallback((language) => [language, 'en']);
+    assert.equal(i18n.find('test.shop.OrderStatus', 'closed', { language: 'tr' }), 'Closed');
+    assert.equal(i18n.languageOf('test.shop.OrderStatus', 'closed', { language: 'tr' }), 'en');
+    i18n.useFallback(undefined);
   });
 
   test('[common-t1182] a variation is its own key and never falls back to the plain text', () => {
     assert.equal(
-      texts.find('test.shop.OrderStatus', 'open#hint', { language: 'en' }),
+      i18n.find('test.shop.OrderStatus', 'open#hint', { language: 'en' }),
       'Not paid yet',
     );
-    assert.equal(texts.find('test.shop.OrderStatus', 'closed#hint', { language: 'en' }), undefined);
+    assert.equal(i18n.find('test.shop.OrderStatus', 'closed#hint', { language: 'en' }), undefined);
   });
 
   test('[common-t1183] fills params and takes the language of the call', async () => {
     await runInScope('test', () => {
       callLanguage.set('en-GB');
       assert.equal(
-        texts.find('test.shop.error', 'OrderMissingError', { params: { id: 7 } }),
+        i18n.find('test.shop.error', 'OrderMissingError', { params: { id: 7 } }),
         'Order 7 was not found',
       );
       return Promise.resolve();
@@ -242,33 +239,33 @@ describe('finding', () => {
 describe('layers', () => {
   test('[common-t1184] the application, a text server and OTA win in that order', async () => {
     write('app', 'en', { 'test.shop.OrderStatus': { open: 'Opened', closed: 'Done' } });
-    texts.useRemote({
+    i18n.useRemote({
       name: 'server',
       load: () => Promise.resolve({ en: { 'test.shop.OrderStatus': { closed: 'Finished' } } }),
     });
-    await texts.loadRemote();
-    assert.equal(texts.find('test.shop.OrderStatus', 'open', { language: 'en' }), 'Opened');
-    assert.equal(texts.find('test.shop.OrderStatus', 'closed', { language: 'en' }), 'Finished');
-    texts.ota.apply('en', { 'test.shop.OrderStatus': { closed: 'Shut' } }, { actor: 'ops' });
-    assert.equal(texts.find('test.shop.OrderStatus', 'closed', { language: 'en' }), 'Shut');
+    await i18n.loadRemote();
+    assert.equal(i18n.find('test.shop.OrderStatus', 'open', { language: 'en' }), 'Opened');
+    assert.equal(i18n.find('test.shop.OrderStatus', 'closed', { language: 'en' }), 'Finished');
+    i18n.ota.apply('en', { 'test.shop.OrderStatus': { closed: 'Shut' } }, { actor: 'ops' });
+    assert.equal(i18n.find('test.shop.OrderStatus', 'closed', { language: 'en' }), 'Shut');
   });
 
   test('[common-t1185] a file that is not roots of texts is a developer error', () => {
     write('app', 'en', { 'test.shop.OrderStatus': { open: 1 } });
     assert.throws(() => {
-      texts.load();
+      i18n.load();
     }, DeveloperError);
   });
 
   test('[common-t1186] a changed file is read again while watching', async () => {
-    texts.load();
-    onTestFinished(texts.watch());
+    i18n.load();
+    onTestFinished(i18n.watch());
     // The file watcher needs a moment before it sees changes, more under a loaded test run.
     await testTool.settle(100);
     write('package', 'en', { 'test.shop.OrderStatus': { open: 'Ready' } });
     await vi.waitFor(
       () => {
-        assert.equal(texts.find('test.shop.OrderStatus', 'open', { language: 'en' }), 'Ready');
+        assert.equal(i18n.find('test.shop.OrderStatus', 'open', { language: 'en' }), 'Ready');
       },
       { timeout: 3000, interval: 50 },
     );
@@ -276,7 +273,7 @@ describe('layers', () => {
 
   test('[common-t1187] a broken file stops the start, not the first lookup', async () => {
     write('app', 'en', { 'test.shop.OrderStatus': { open: 1 } });
-    const extension = lifecycleExtensions.list().find((e) => e.name === 'leyyo.common-i18n.Texts');
+    const extension = lifecycleExtensions.list().find((e) => e.name === 'leyyo.common-i18n.I18n');
     assert.ok(extension?.bootstrap !== undefined);
     await assert.rejects(extension.bootstrap(), DeveloperError);
   });
@@ -286,10 +283,10 @@ describe('errors', () => {
   test('[common-t1188] errors are written with the text of their class under <package>.error', () => {
     @ErrorDef({ fqn: 'test.shop.OrderMissingError', message: 'order missing' })
     class OrderMissingError extends NotFoundError {}
-    assert.equal(errorTexts.source, texts.errorSource);
+    assert.equal(errorI18n.source, i18n.errorSource);
     const error = new OrderMissingError({ id: 9 });
-    assert.equal(errorTexts.localize(error, 'en'), 'Order 9 was not found');
-    assert.equal(errorTexts.localize(error, 'tr'), 'order missing');
+    assert.equal(errorI18n.localize(error, 'en'), 'Order 9 was not found');
+    assert.equal(errorI18n.localize(error, 'tr'), 'order missing');
   });
 
   test('[common-t1189] the class is the key; the text is picked in the language of the call (site card error-language)', async () => {
@@ -316,7 +313,7 @@ describe('errors', () => {
         const error = testTool.errorOf(lock);
         assert.ok(error instanceof OrderLockedError);
         assert.equal(error.params['$status'], 409);
-        answers.push(errorTexts.localize(error));
+        answers.push(errorI18n.localize(error));
         if (language === 'tr-TR') {
           propagation.toHeaders(headers);
         }
@@ -326,7 +323,7 @@ describe('errors', () => {
     // The next hop: a service called with those headers answers in Turkish too.
     await runInScope('test', () => {
       propagation.fromHeaders(headers);
-      answers.push(errorTexts.localize(testTool.errorOf(lock) as OrderLockedError));
+      answers.push(errorI18n.localize(testTool.errorOf(lock) as OrderLockedError));
       return Promise.resolve();
     });
     testMatch.same(answers, [
@@ -349,14 +346,14 @@ describe('errors', () => {
         .filter((l) => l.message === 'a text is missing in the language of the call')
         .map((l) => [l.fields?.['key'], l.fields?.['language'], l.fields?.['shownIn']]);
     const missing = new OrderGoneError({ id: 9 });
-    assert.equal(errorTexts.localize(missing, 'tr'), 'order gone');
-    assert.equal(errorTexts.localize(missing, 'tr'), 'order gone');
-    assert.equal(errorTexts.localize(missing, 'en'), 'Order 9 is gone');
-    assert.equal(errorTexts.localize(new OrderLateError(), 'tr'), 'order late');
+    assert.equal(errorI18n.localize(missing, 'tr'), 'order gone');
+    assert.equal(errorI18n.localize(missing, 'tr'), 'order gone');
+    assert.equal(errorI18n.localize(missing, 'en'), 'Order 9 is gone');
+    assert.equal(errorI18n.localize(new OrderLateError(), 'tr'), 'order late');
     testMatch.same(warned(), [['OrderGoneError', 'tr', undefined]]);
-    texts.useFallback((language) => [language, 'en']);
-    assert.equal(errorTexts.localize(missing, 'de-DE'), 'Order 9 is gone');
-    assert.equal(errorTexts.localize(missing, 'de'), 'Order 9 is gone');
+    i18n.useFallback((language) => [language, 'en']);
+    assert.equal(errorI18n.localize(missing, 'de-DE'), 'Order 9 is gone');
+    assert.equal(errorI18n.localize(missing, 'de'), 'Order 9 is gone');
     testMatch.same(warned(), [
       ['OrderGoneError', 'tr', undefined],
       ['OrderGoneError', 'de', 'en'],
@@ -373,14 +370,14 @@ describe('groups', () => {
       },
     });
     write('app', 'en-GB', { 'test.shop.Order': { property: { total: 'Sum' } } });
-    assert.equal(texts.find('test.shop.Order', 'meta.title#plural', { language: 'en' }), 'Orders');
-    testMatch.same(texts.entries('test.shop.Order', { language: 'en-GB' }), {
+    assert.equal(i18n.find('test.shop.Order', 'meta.title#plural', { language: 'en' }), 'Orders');
+    testMatch.same(i18n.entries('test.shop.Order', { language: 'en-GB' }), {
       'meta.title': 'Order',
       'meta.title#plural': 'Orders',
       'property.total': 'Sum',
       'property.number': 'Number',
     });
-    testMatch.same(texts.entries('test.shop.Nothing', { language: 'en' }), {});
+    testMatch.same(i18n.entries('test.shop.Nothing', { language: 'en' }), {});
   });
 });
 
@@ -391,7 +388,7 @@ describe('watched sources', () => {
     let text = 'Locked';
     let changed: (() => void) | undefined;
     let isStopped = false;
-    texts.useRemote({
+    i18n.useRemote({
       name: 'server',
       load: () => Promise.resolve({ en: { 'test.live.error': { LockedError: text } } }),
       watch: (c) => {
@@ -401,14 +398,14 @@ describe('watched sources', () => {
         };
       },
     });
-    await texts.loadRemote();
-    assert.equal(errorTexts.localize(new LockedError(), 'en'), 'Locked');
+    await i18n.loadRemote();
+    assert.equal(errorI18n.localize(new LockedError(), 'en'), 'Locked');
     text = 'Locked by another user';
     changed?.();
     await vi.waitFor(() => {
-      assert.equal(errorTexts.localize(new LockedError(), 'en'), 'Locked by another user');
+      assert.equal(errorI18n.localize(new LockedError(), 'en'), 'Locked by another user');
     });
-    texts.$testReset();
+    i18n.$testReset();
     assert.equal(isStopped, true);
   });
 });
@@ -417,22 +414,22 @@ describe('fallback chain', () => {
   test('[common-t1192] a chain set at startup decides where a text is looked for', async () => {
     write('app', 'pt-BR-x-legal', { 'test.shop.OrderStatus': { open: 'Em aberto (jurídico)' } });
     write('app', 'pt', { 'test.shop.OrderStatus': { open: 'Aberto', closed: 'Fechado' } });
-    texts.useFallback((language) =>
+    i18n.useFallback((language) =>
       language === 'pt-BR-x-legal' ? [language, 'pt-BR', 'pt', 'en'] : [language, 'en'],
     );
     assert.equal(
-      texts.find('test.shop.OrderStatus', 'open', { language: 'pt-BR-x-legal' }),
+      i18n.find('test.shop.OrderStatus', 'open', { language: 'pt-BR-x-legal' }),
       'Em aberto (jurídico)',
     );
     assert.equal(
-      texts.find('test.shop.OrderStatus', 'closed', { language: 'pt-BR-x-legal' }),
+      i18n.find('test.shop.OrderStatus', 'closed', { language: 'pt-BR-x-legal' }),
       'Fechado',
     );
     assert.equal(
-      texts.find('test.shop.OrderStatus', 'open#hint', { language: 'pt-BR-x-legal' }),
+      i18n.find('test.shop.OrderStatus', 'open#hint', { language: 'pt-BR-x-legal' }),
       'Not paid yet',
     );
-    testMatch.same(texts.entries('test.shop.OrderStatus', { language: 'pt-BR-x-legal' }), {
+    testMatch.same(i18n.entries('test.shop.OrderStatus', { language: 'pt-BR-x-legal' }), {
       open: 'Em aberto (jurídico)',
       closed: 'Fechado',
       'open#hint': 'Not paid yet',
@@ -446,16 +443,16 @@ describe('fallback chain', () => {
     });
     await runInScope('test', () => {
       callLanguage.set('pt-BR-x-legal');
-      assert.equal(texts.find('test.shop.OrderStatus', 'open'), 'Em aberto (jurídico)');
+      assert.equal(i18n.find('test.shop.OrderStatus', 'open'), 'Em aberto (jurídico)');
       return Promise.resolve();
     });
-    texts.useFallback(undefined);
+    i18n.useFallback(undefined);
     assert.equal(
-      texts.find('test.shop.OrderStatus', 'closed', { language: 'pt-BR-x-legal' }),
+      i18n.find('test.shop.OrderStatus', 'closed', { language: 'pt-BR-x-legal' }),
       'Fechado',
     );
     assert.equal(
-      texts.find('test.shop.OrderStatus', 'open#hint', { language: 'pt-BR-x-legal' }),
+      i18n.find('test.shop.OrderStatus', 'open#hint', { language: 'pt-BR-x-legal' }),
       undefined,
     );
   });
@@ -464,6 +461,6 @@ describe('fallback chain', () => {
 describe('test resets', () => {
   test('[common-t1193] the reset of every state keeps the texts of the files as the error source', async () => {
     await testResets.$testRun();
-    assert.equal(errorTexts.source, texts.errorSource);
+    assert.equal(errorI18n.source, i18n.errorSource);
   });
 });

@@ -67,7 +67,7 @@ export type VariantDeclaration = FieldDeclaration | KeysDeclaration;
 
 /**
  * How a union picks its member, from its members' fields and the rules alone: the core resolves
- * classes with it, `leyyo gen` the records at build time, so both apply the same rules.
+ * classes with it, `leyyo extract` the records at build time, so both apply the same rules.
  */
 export interface VariantResolver {
   /**

@@ -102,7 +102,7 @@ type OptionsValue =
 export interface FieldTypeExpression {
   /** The type, without the options: `leyyo.core.Integer`. */
   readonly node: TypeNode;
-  /** The options of the format, as a type record of `leyyo gen` holds them; `undefined` without. */
+  /** The options of the format, as a type record of `leyyo extract` holds them; `undefined` without. */
   readonly options: Readonly<Record<string, OptionsValue>> | undefined;
 }
 
@@ -413,7 +413,7 @@ export function parseType(expression: string): TypeNode {
 /**
  * Parses the type expression of a `@Field`: the type, and the options of its format when the
  * whole type is a named type with an object argument, `leyyo.core.Integer<{ min: 1, default: 2 }>`
- * gives `leyyo.core.Integer` and `{ min: 1, default: 2 }`, as a type record of `leyyo gen` holds
+ * gives `leyyo.core.Integer` and `{ min: 1, default: 2 }`, as a type record of `leyyo extract` holds
  * the interface form `Integer<{ min: 1, default: 2 }>`. The values are strings, numbers, `true`,
  * `false`, `null`, objects and arrays; the keys are names or strings.
  * @throws {TypeSyntaxError} With the 1-based column of the problem; also for an object argument

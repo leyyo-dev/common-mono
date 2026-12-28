@@ -394,7 +394,7 @@ export class OrderController {
 ```
 
 ```json
-// assets/leyyo/types.json, written by leyyo gen
+// assets/leyyo/types.json, written by leyyo extract
 "handlers": {
   "velo.orders.OrderController.list": { "output": "velo.orders.Page<velo.orders.OrderDto>" }
 }
@@ -406,7 +406,7 @@ Result, leyyo: the return type is the contract: the answer is checked and stripp
 OpenAPI and cast by the remote.
 
 Checked by running (2026-11-20): Nest strips an undeclared field and answers 500 for a bad item
-(`Serialization failed: Too small ...`). leyyo, from common-mono's source: `leyyo gen` records
+(`Serialization failed: Too small ...`). leyyo, from common-mono's source: `leyyo extract` records
 `Page` with `params: ["T"]` and the handler as above; the answer drops an undeclared field, a
 `quantity` of `-2.5` fails with `leyyo.core.handler.invalid-output`
 (`$.items[0].quantity: expected leyyo.core.Integer, got number`); doc-mono writes
@@ -416,7 +416,7 @@ turns `"2"` into `2`. Tests: http `contract.test.ts` http-t102, core `handler.te
 Fair notes: the class path of Nest (class-validator, `@ApiExtraModels` + `getSchemaPath` + `allOf`)
 documents a generic page but checks no items. nestia (community, typia's compiler transform) reads
 the return type too: `@TypedRoute.Get()` checks and serializes `Page<OrderDto>` and its generator
-documents it. `leyyo gen` reads the types once, at build time, into `types.json`; a controller
+documents it. `leyyo extract` reads the types once, at build time, into `types.json`; a controller
 without an FQN gets no record (no warning yet: cli-mono todo [29]). Three texts found on the way were fixed the same day: a dropped answer field is
 logged as "undeclared output fields", `invalid-output` names the return type of a route without
 `@Output`, and OpenAPI describes a 200 answer as "OK" (core `handler.test.ts` common-t631, common-t655,
@@ -558,7 +558,7 @@ export {};
 ```
 
 What it needs: tags for every entity marker (`leyyo.Entity<fqn>`, `leyyo.Filterable`,
-`leyyo.Sortable`, relations as `leyyo.Ref<'fqn'>`, ...), `leyyo gen` reading them,
+`leyyo.Sortable`, relations as `leyyo.Ref<'fqn'>`, ...), `leyyo extract` reading them,
 `EntityApi<Order>('velo.orders.Order')` and the repository taken by FQN, records as plain
 objects. Options that need a runtime value do not fit a tag and need a `defineShape`-like way or a
 class.
@@ -1088,7 +1088,7 @@ Dropped: no real difference is left against NestJS 12.5.1. Run with a global
 instance (`{"iban":"TR33****1326"}`), a plain object with `@SerializeOptions({ type: CustomerDto })`
 and every item of an SSE stream; only a plain object without `type` leaks. Nest 12's schema
 serializer (`StandardSchemaSerializerInterceptor`) can mask too. On the leyyo side
-`definePipe({ fqn, mode: 'response', transform })` exists, but `leyyo gen` reads tags only from a
+`definePipe({ fqn, mode: 'response', transform })` exists, but `leyyo extract` reads tags only from a
 package (`_tagByName` of cli-mono `workspaces/manifest/src/fill.ts` skips relative imports): a
 project's own `velo.MaskIban` needs a types package of its own.
 
@@ -1412,7 +1412,7 @@ Fixes for the card:
 - The Nest side names first-party `@nestjs/i18n` (0.0.3), not nestjs-i18n. Its `I18nLoader` has
   `load()` and an optional `watch(onChange)` for hot reload, so a text server is a loader of the
   team's own.
-- The leyyo side was wrong: `textHub.listenCatalogs(catalogs, listener)` takes a listener. A live
+- The leyyo side was wrong: `i18nHub.listenCatalogs(catalogs, listener)` takes a listener. A live
   source listens by itself.
 
 ```ts
@@ -1432,13 +1432,13 @@ I18nModule.forRoot({ defaultLocale: 'en', loader: new TextServerLoader() });
 
 ```ts
 // leyyo: main.ts
-textClient.configure({ mode: 'server', reader: httpTextReader('texts') });
-texts.useRemote(textClient.source(['velo.orders#errors'], { isLive: true }));
+i18nClient.configure({ mode: 'server', reader: httpI18nReader('texts') });
+i18n.useRemote(i18nClient.source(['velo.orders#errors'], { isLive: true }));
 hub.useTopics(brokerHubTopics('main'));
 ```
 
 Text layers: the packages', the application's files, the text server, changes while running
-(`texts.ota.apply`). A change on the server clears the catalog on every pod at once.
+(`i18n.ota.apply`). A change on the server clears the catalog on every pod at once.
 
 ### 26. Change config while running, safely
 
@@ -2887,7 +2887,7 @@ Checked against NestJS 12.5.1 (2026-11-20, run). Class path: `@IsIBAN()` lets
 `tr33 0006 1005 1978 6457 8413 26` through and keeps it as sent; zod refuses `' Defne…'` with a
 leading space (`email: Invalid email address`), leyyo trims it. leyyo run through `parseInput`
 (same values): `TR330006100519786457841326`, `Defne.Yildirim@mail.example`, `Wrong size`.
-The interface needs `leyyo gen` (the handler reads its signature from `types.json`); on a `@Field`
+The interface needs `leyyo extract` (the handler reads its signature from `types.json`); on a `@Field`
 class the options go to the decorator (`@Field('leyyo.core.Integer') @Integer({ min: 1, max: 9 })`).
 Canonical pipes exist for `Email`, `Iban`, `PhoneNumber`, `IsoDate` and `Uuid`; the other formats
 only check. Besides the 41 format types, `@leyyo/rule-types` has a tag for each of the 158 rules
@@ -3020,7 +3020,7 @@ create(input: RefundTarget): Promise<Refund> { ... }
 Checked against NestJS 12.5.1 (2026-11-20, run). class-validator: `registerDecorator` needs a
 `propertyName`, so there is no class-level rule; with `@ValidateIf` on each field `{}` gives
 `cardId must be a string`, `iban must be a string`, and a body with both keys answers 201. zod
-answers the texts of its refines. leyyo: `leyyo gen` (run) records the two tags as rules of the
+answers the texts of its refines. leyyo: `leyyo extract` (run) records the two tags as rules of the
 record; `parseInput` on that record and on the class form (`@RequiresAny(['cardId', 'iban'])
 @BanKeysEvery(['cardId', 'iban'])`) gives `Must have one of the keys cardId, iban` for `{}` and
 `Must not have all of the keys cardId, iban` for both; the handler step was not run. The rules

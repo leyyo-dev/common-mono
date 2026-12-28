@@ -17,7 +17,7 @@ import type { LogFormat } from './log-format.ts';
 import type { LogLevel } from './log-level.ts';
 import { lineToJson, LogWriterProvider, type LogLine } from './provider.ts';
 import type { LogContext, LogRecord } from './record.ts';
-import { leyyoObject, LogSchemaProvider, type ContextReader } from './schema.ts';
+import { leyyoObject, LogSchemaProvider, type LogContextReader } from './schema.ts';
 import { renderText } from './text.ts';
 import {
   BUILTIN_PII_KEYS,
@@ -577,7 +577,7 @@ function readContext(): LogContext | undefined {
  * value read clear is kept in `clearValues`, so the copy of the mapping leaves it unmasked. A call field that names
  * an attribute is written by the logger itself under that name, so mapping it again is refused.
  */
-function contextReader(clearValues: Set<unknown>): ContextReader {
+function contextReader(clearValues: Set<unknown>): LogContextReader {
   return (key, readOptions) => {
     const attribute = callAttributes.attributeOf(key);
     if (attribute !== undefined) {

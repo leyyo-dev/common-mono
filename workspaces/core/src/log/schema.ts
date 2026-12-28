@@ -11,13 +11,13 @@ import type { REDACTED } from './value.ts';
  * (log-67). Ask for it only for a value fit for every reader of the logs (an opaque id, never an
  * email or a name); elsewhere on the line the value stays masked.
  */
-export type ContextReader = <T>(
+export type LogContextReader = <T>(
   key: Token<T>,
-  options?: ContextReadOptions,
+  options?: LogContextReadOptions,
 ) => T | typeof REDACTED | undefined;
 
-/** How `ContextReader` reads a value. */
-export interface ContextReadOptions {
+/** How `LogContextReader` reads a value. */
+export interface LogContextReadOptions {
   /**
    * The value clear, also when the call scope marks it as personal data; a secret (rule `secret`)
    * stays masked.
@@ -43,7 +43,7 @@ export interface LogSchemaOptions<T = unknown> {
    * `read` masks personal data; a value of `undefined` is left out; when it throws, the line is
    * written with the error noted.
    */
-  readonly context?: (read: ContextReader, to: T) => void;
+  readonly context?: (read: LogContextReader, to: T) => void;
 }
 
 /** Options a log schema setup collects, by setup method. */
@@ -69,7 +69,7 @@ export class LogSchemaSetup<
  */
 export interface LogSchemaLeyyo {
   /** Runs the `context` mapping for one line. */
-  mapRecord(read: ContextReader, convert: (value: unknown) => unknown): MappedContext;
+  mapRecord(read: LogContextReader, convert: (value: unknown) => unknown): MappedContext;
 }
 
 /**
@@ -95,19 +95,19 @@ export abstract class LogSchemaProvider<T = unknown> extends Provider<undefined>
   /** A schema has no library underneath. */
   readonly native = undefined;
   // Kept without its target type, so a schema of any target fits `LogSchemaProvider` where it is stored.
-  private readonly _mapper: ((read: ContextReader, to: unknown) => void) | undefined;
+  private readonly _mapper: ((read: LogContextReader, to: unknown) => void) | undefined;
 
   /** Takes the technology, the name and the options every log schema shares. */
   protected constructor(tech: string, name: string | undefined, options: LogSchemaOptions<T> = {}) {
     super(tech, name);
-    this._mapper = options.context as ((read: ContextReader, to: unknown) => void) | undefined;
+    this._mapper = options.context as ((read: LogContextReader, to: unknown) => void) | undefined;
   }
 
   /**
    * Runs the `context` mapping for one line.
    * @internal
    */
-  private _mapRecord(read: ContextReader, convert: (value: unknown) => unknown): MappedContext {
+  private _mapRecord(read: LogContextReader, convert: (value: unknown) => unknown): MappedContext {
     const mapper = this._mapper;
     if (mapper === undefined) {
       return { values: undefined };

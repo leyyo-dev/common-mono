@@ -32,7 +32,7 @@ const MODULES = {
     types: './index.d.ts',
   }),
   'node_modules/@leyyo/common-i18n/index.d.ts': [
-    'export declare const texts: {',
+    'export declare const i18n: {',
     '  find(root: string, key: string): string | undefined;',
     '  entries(root: string): Record<string, string>;',
     '};',
@@ -156,7 +156,7 @@ describe('error texts', () => {
 describe('text keys', () => {
   test('[common-t1178] completes the roots, then the keys of a root, of the package and its dependencies', () => {
     const lookup = [
-      "import { texts as t } from '@leyyo/common-i18n';",
+      "import { i18n as t } from '@leyyo/common-i18n';",
       "t.find('velo.catalog.BikeKind', 'ca');",
       "t.entries('');",
       "other.find('velo.catalog.BikeKind', '');",

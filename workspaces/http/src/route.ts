@@ -463,7 +463,7 @@ export interface HttpRoute {
   /** `@Version`; 1 without it. */
   readonly version: number;
   /**
-   * The type of the input: of `@Input`, else of the first parameter of the method as `leyyo gen`
+   * The type of the input: of `@Input`, else of the first parameter of the method as `leyyo extract`
    * recorded it in `types.json` (`typeRecords.signatureOf`), read at the first access.
    */
   readonly input: TypeNode | undefined;
@@ -481,7 +481,7 @@ export interface HttpRoute {
   readonly inputFor: ReadonlyMap<string, HttpRouteInput>;
   /**
    * The type of the answer; of one event of an event stream. Of `@Output`, else the return type
-   * of the method as `leyyo gen` recorded it (`Promise<T>` as `T`), read at the first access.
+   * of the method as `leyyo extract` recorded it (`Promise<T>` as `T`), read at the first access.
    */
   readonly output: TypeNode | undefined;
   readonly throws: readonly ErrorClass[];

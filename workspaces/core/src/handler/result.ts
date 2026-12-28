@@ -1,4 +1,4 @@
-import { errorTexts } from '../asl/language.ts';
+import { errorI18n } from '../asl/language.ts';
 import { config } from '../config/engine.ts';
 import { systemInfo } from '../config/system.ts';
 import { BaseError, DeveloperError } from '../errors/base.error.ts';
@@ -15,7 +15,7 @@ import { variants } from '../pipeline/variants.ts';
 import { setOwn } from '../errors/param-tool.ts';
 import type { AnyClass } from '../registry/registry.ts';
 
-const log = logger.named('leyyo.core.ErrorTexts');
+const log = logger.named('leyyo.core.ErrorI18n');
 
 /**
  * The `name` of the answer of a hidden error (a 5xx, or an error without a status, whose class is
@@ -220,7 +220,7 @@ export type HandlerResult =
 /**
  * Maps any thrown value to the result a transport sends: the body of an error answer with the
  * error's public JSON (no stack, no sensitive values), its message and its items' in the language
- * of the running call (`errorTexts.localize`), the time, the correlation id and the services it
+ * of the running call (`errorI18n.localize`), the time, the correlation id and the services it
  * went through (only to a caller inside the platform, see `servicesOf`). Errors without a status,
  * and 5xx ones, are hidden behind a generic message and the name `HIDDEN_ERROR_NAME`
  * (`leyyo.core.InternalError`), a 503 behind `leyyo.core.ServiceUnavailableError` and a 504 behind
@@ -305,7 +305,7 @@ function localized(error: BaseError): PublicError {
  */
 function messageOf(error: BaseError): string {
   try {
-    return errorTexts.localize(error);
+    return errorI18n.localize(error);
   } catch (e) {
     log.warn('an error text could not be made', e, {
       name: error.name,

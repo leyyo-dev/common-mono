@@ -1,6 +1,6 @@
 import { describe, test } from 'vitest';
 import { strict as assert } from 'node:assert';
-import { errorTexts, parseInput, type TypeMismatchError, ValidationError } from '@leyyo/core';
+import { errorI18n, parseInput, type TypeMismatchError, ValidationError } from '@leyyo/core';
 import { testMatch } from '@leyyo/core/testing';
 import {
   HttpFilterGroup,
@@ -115,7 +115,7 @@ describe('the answer of a refused filter (nvl-1031)', () => {
     } catch (e) {
       assert.ok(e instanceof ValidationError);
       assert.equal(e.params['$status'], 422);
-      return e.items.map((i) => [String(i.params['path']), errorTexts.localize(i)]);
+      return e.items.map((i) => [String(i.params['path']), errorI18n.localize(i)]);
     }
     assert.fail('the filter was taken');
   };

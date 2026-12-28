@@ -3,7 +3,7 @@ import { DeveloperWarning } from '../errors/developer-warning.ts';
 import { peekFqn } from '../registry/fqn.ts';
 import { packageAssets, type AssetFile } from '../registry/package-assets.ts';
 
-/** The layout version of `types.json` this core reads (`TYPES_VERSION` of `leyyo gen`). */
+/** The layout version of `types.json` this core reads (`TYPES_VERSION` of `leyyo extract`). */
 export const TYPE_RECORDS_VERSION = 1;
 
 /** A field of a type record: its type expression, as `@Field` takes it. */
@@ -31,7 +31,7 @@ export interface TypeRecordField {
   readonly discriminatorKeys?: Readonly<Record<string, string>>;
 }
 
-/** The record `leyyo gen` writes for one type: its fields, type parameters and parents. */
+/** The record `leyyo extract` writes for one type: its fields, type parameters and parents. */
 export interface TypeRecord {
   readonly params?: readonly string[];
   readonly extends?: readonly string[];
@@ -55,7 +55,7 @@ export interface TypeRecord {
 
 /**
  * The type records of the packages and of the application (`assets/leyyo/types.json`, written by
- * `leyyo gen`), keyed by FQN. Nothing is read at startup: the files are read once, at the first
+ * `leyyo extract`), keyed by FQN. Nothing is read at startup: the files are read once, at the first
  * lookup (or `warmUp`), the application's last, so its records win. An application's merged file
  * (`merged: true`) is the only one read then, the same in development, tests, servers and bundles.
  * Without one (a library's tests), a types-only package that never registers is found from the
@@ -73,20 +73,20 @@ export interface TypeRecords {
   handler(key: string): HandlerSignature | undefined;
   /**
    * The recorded signature of the method `member` of `cls`: the record of the class itself, else
-   * of the nearest parent class that has one. `leyyo gen` records a method under the class that
+   * of the nearest parent class that has one. `leyyo extract` records a method under the class that
    * writes its endpoint decorator, so a controller or a remote that extends an `@HttpApi`
    * contract finds the signature of the contract's method. A class without an FQN is skipped.
    */
   signatureOf(cls: object, member: string): HandlerSignature | undefined;
   /**
    * The classes `cls` reads with `inject()` while it is constructed (its field initializers and
-   * its constructor), as `leyyo gen` read them (common-1714): FQNs, or `#` and the class name for a
+   * its constructor), as `leyyo extract` read them (common-1714): FQNs, or `#` and the class name for a
    * class without an FQN (common-1778). A class without an FQN is looked up by `#` and its name;
    * empty without such reads. The start finds a cycle of them without constructing.
    */
   injectsOf(cls: object): readonly string[];
   /**
-   * Where `leyyo gen` found the `inject()` of `target` in the class `owner`
+   * Where `leyyo extract` found the `inject()` of `target` in the class `owner`
    * (`src/orders.service.ts:7`, a package's with its name in front), by the ids `injectsOf` gives; `undefined` when not
    * recorded.
    */
@@ -121,7 +121,7 @@ export interface TypeRecords {
   $testReset(): void;
 }
 
-/** The signature of a handler `leyyo gen` read: the type expressions of its input and output. */
+/** The signature of a handler `leyyo extract` read: the type expressions of its input and output. */
 export interface HandlerSignature {
   readonly input?: string;
   readonly output?: string;
@@ -147,7 +147,7 @@ interface TypesFile {
 
 /**
  * The id of a class in `injects` of `types.json`: its FQN, or `#` and its name without one (as
- * `leyyo gen` writes an `@Injectable()` alone); `undefined` for an anonymous class.
+ * `leyyo extract` writes an `@Injectable()` alone); `undefined` for an anonymous class.
  */
 export function injectIdOf(cls: object): string | undefined {
   const fqn = peekFqn(cls);
@@ -242,8 +242,8 @@ class TypeRecordsImpl implements TypeRecords {
         {
           type: fqn,
           class: where,
-          hint: 'An @Infer class takes the types of its fields from assets/leyyo/types.json of its package, which leyyo gen writes; the file has no record of this class.',
-          fix: 'Run leyyo gen in the package of the class and ship src/assets/leyyo/types.json with it (npm run build copies it).',
+          hint: 'An @Infer class takes the types of its fields from assets/leyyo/types.json of its package, which leyyo extract writes; the file has no record of this class.',
+          fix: 'Run leyyo extract in the package of the class and ship src/assets/leyyo/types.json with it (npm run build copies it).',
         },
       );
       // On a developer machine it goes to .TODO.md once per run; the call fails all the same, as
@@ -307,8 +307,8 @@ class TypeRecordsImpl implements TypeRecords {
               file: file.path,
               package: file.origin,
               owner,
-              hint: 'Each package ships the records leyyo gen wrote for it; this file was copied from another package.',
-              fix: `Run leyyo gen in ${file.origin} and build it again.`,
+              hint: 'Each package ships the records leyyo extract wrote for it; this file was copied from another package.',
+              fix: `Run leyyo extract in ${file.origin} and build it again.`,
             },
           );
         }
@@ -320,8 +320,8 @@ class TypeRecordsImpl implements TypeRecords {
               file: file.path,
               version: content.version,
               expected: TYPE_RECORDS_VERSION,
-              hint: 'The layout of types.json changes with leyyo gen and @leyyo/core together; this file was written by another version.',
-              fix: `Run the leyyo gen of the version that matches @leyyo/core in ${file.origin}, or update the package.`,
+              hint: 'The layout of types.json changes with leyyo extract and @leyyo/core together; this file was written by another version.',
+              fix: `Run the leyyo extract of the version that matches @leyyo/core in ${file.origin}, or update the package.`,
             },
           );
         }
@@ -405,7 +405,7 @@ class TypeRecordsImpl implements TypeRecords {
               // The file that refers to the package; the lookup that read it is anywhere.
               where: file.path,
               hint: 'The records of a types package may change with its major version, so the fields read from it may not be the ones the referring package was generated against.',
-              fix: `Install a ${major}.x version of ${name}, or run leyyo gen in ${file.origin} against the installed one.`,
+              fix: `Install a ${major}.x version of ${name}, or run leyyo extract in ${file.origin} against the installed one.`,
             },
           ),
         );

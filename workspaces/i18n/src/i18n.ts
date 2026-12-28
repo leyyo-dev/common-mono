@@ -6,7 +6,7 @@ import {
   languagePolicy,
   logger,
   packageAssets,
-  type ErrorTextSource,
+  type ErrorI18nSource,
   testResets,
 } from '@leyyo/core';
 
@@ -15,24 +15,24 @@ import {
  * root, objects group keys: `{ "<entity FQN>": { "property": { "title": "Title" } } }` is the key
  * `property.title`.
  */
-export type TextEntries = Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+export type I18nEntries = Readonly<Record<string, Readonly<Record<string, unknown>>>>;
 
-/** An asynchronous source of texts (a text server), loaded by `texts.loadRemote`. */
-export interface RemoteTextSource {
+/** An asynchronous source of texts (a text server), loaded by `i18n.loadRemote`. */
+export interface RemoteI18nSource {
   /** Shown in errors and logs. */
   readonly name: string;
   /** The texts, by language. */
-  load(): Promise<Readonly<Record<string, TextEntries>>>;
+  load(): Promise<Readonly<Record<string, I18nEntries>>>;
   /**
    * Calls `changed` whenever the source's texts change (a text server told of a change), so the
    * texts load the remote sources again; returns a function that stops it. A source without it is
-   * loaded only by `texts.loadRemote()`.
+   * loaded only by `i18n.loadRemote()`.
    */
   watch?(changed: () => void): () => void;
 }
 
 /** How a text is found and filled. */
-export interface TextOptions {
+export interface I18nOptions {
   /** The language or locale; the locale of the running call (`callLanguage.locale`) by default. */
   readonly language?: string;
   /**
@@ -43,7 +43,7 @@ export interface TextOptions {
 }
 
 /** Who changes texts while running, and why. */
-export interface TextChangeOptions {
+export interface I18nChangeOptions {
   /** Who made the change, e.g. a user or a system. */
   readonly actor: string;
   readonly reason?: string;
@@ -56,7 +56,7 @@ export interface TextChangeOptions {
  * error class) and per entity FQN. Any key may have variations (`title#hint`); a missing variation
  * is missing, never the plain text.
  */
-export interface Texts {
+export interface I18n {
   /** The languages that have texts, sorted. */
   readonly languages: readonly string[];
   /**
@@ -67,7 +67,7 @@ export interface Texts {
    * and warned about once per placeholder of the text (nvl-1026); without `params` the text comes
    * unfilled, for a later step to fill.
    */
-  find(root: string, key: string, options?: TextOptions): string | undefined;
+  find(root: string, key: string, options?: I18nOptions): string | undefined;
   /**
    * The text of `key` under `root` to show to a person (the subject of a mail, a label, the `t`
    * helper of `@leyyo/template`): `find`'s text, else the text of the default language
@@ -75,18 +75,18 @@ export interface Texts {
    * has no text of its own, so the key or the text of another language goes out, it warns once per
    * text and language of the process (template-85). `find` stays for a text that may be missing.
    */
-  show(root: string, key: string, options?: TextOptions): string;
+  show(root: string, key: string, options?: I18nOptions): string;
   /**
    * The language of the fallback chain whose text `find` gives for `key` under `root` (`tr`, or
    * `en` when only the default language has it); `undefined` when none has it. A caller tells a
    * missing translation from a found one with it (common-i18n's `find` hides the fallback).
    */
-  languageOf(root: string, key: string, options?: Omit<TextOptions, 'params'>): string | undefined;
+  languageOf(root: string, key: string, options?: Omit<I18nOptions, 'params'>): string | undefined;
   /**
    * Every text under `root` by key (`property.title`), each from the first language of the
    * fallback chain that has it; unfilled. Empty when there is none.
    */
-  entries(root: string, options?: Omit<TextOptions, 'params'>): Readonly<Record<string, string>>;
+  entries(root: string, options?: Omit<I18nOptions, 'params'>): Readonly<Record<string, string>>;
   /**
    * Sets the fallback chain: the languages a text is looked for in, best first, for a language
    * or locale. `undefined` goes back to the default, the language and its base language
@@ -103,13 +103,13 @@ export interface Texts {
    * Adds a text server, loaded by `loadRemote`; one that can `watch` is loaded again on its
    * changes.
    */
-  useRemote(source: RemoteTextSource): void;
+  useRemote(source: RemoteI18nSource): void;
   /** Loads the text servers; their texts win over the files. */
   loadRemote(): Promise<void>;
   /** Changes while running. */
   readonly ota: {
     /** Sets texts of a language; they win over every other layer. */
-    apply(language: string, entries: TextEntries, options: TextChangeOptions): void;
+    apply(language: string, entries: I18nEntries, options: I18nChangeOptions): void;
   };
   /**
    * Reads the files again whenever one changes (e.g. a Kubernetes ConfigMap update); a file that
@@ -117,11 +117,11 @@ export interface Texts {
    */
   watch(): () => void;
   /**
-   * The texts as the error text source of leyyo/core (`errorTexts`): the FQN of an error class,
+   * The texts as the error text source of leyyo/core (`errorI18n`): the FQN of an error class,
    * `leyyo.entity.RecordNotFoundError`, is the text `RecordNotFoundError` of the root
    * `leyyo.entity.error`.
    */
-  readonly errorSource: ErrorTextSource;
+  readonly errorSource: ErrorI18nSource;
   /** Forgets every text, server, change and the fallback chain. Only for tests. */
   $testReset(): void;
 }
@@ -131,16 +131,16 @@ type Layer = ReadonlyMap<string, ReadonlyMap<string, string>>;
 
 const SEPARATOR = '\u0000';
 
-const log = logger.named('leyyo.common-i18n.Texts');
+const log = logger.named('leyyo.common-i18n.I18n');
 
-class TextsImpl implements Texts {
+class I18nImpl implements I18n {
   private _files: readonly Layer[] = [];
   /** The texts `show` warned about, by root, key and language. */
   private readonly _untranslated = new Set<string>();
   private readonly _unfilled = new Set<string>();
   private _remote: readonly Layer[] = [];
   private _ota = new Map<string, Map<string, string>>();
-  private _remotes: readonly RemoteTextSource[] = [];
+  private _remotes: readonly RemoteI18nSource[] = [];
   private _stops: readonly (() => void)[] = [];
   private _merged = new Map<string, Map<string, string>>();
   private _isLoaded = false;
@@ -162,7 +162,7 @@ class TextsImpl implements Texts {
     languagePolicy.limitDefault(() => this._served());
   }
 
-  readonly errorSource: ErrorTextSource = {
+  readonly errorSource: ErrorI18nSource = {
     text: (key, locale) => {
       this._ensure();
       const at = key.lastIndexOf('.');
@@ -180,7 +180,7 @@ class TextsImpl implements Texts {
   };
 
   readonly ota = {
-    apply: (language: string, entries: TextEntries, options: TextChangeOptions): void => {
+    apply: (language: string, entries: I18nEntries, options: I18nChangeOptions): void => {
       const layer = this._layer(entries, `ota of ${options.actor}`);
       const current = this._ota.get(language) ?? new Map<string, string>();
       for (const [k, v] of layer) {
@@ -202,7 +202,7 @@ class TextsImpl implements Texts {
     return [...this._merged.keys()].sort();
   }
 
-  find(root: string, key: string, options: TextOptions = {}): string | undefined {
+  find(root: string, key: string, options: I18nOptions = {}): string | undefined {
     this._ensure();
     const language = options.language ?? callLanguage.locale;
     const text = this._lookup(root, this._pluralOf(root, key, language, options.params), language);
@@ -256,7 +256,7 @@ class TextsImpl implements Texts {
     });
   }
 
-  show(root: string, key: string, options: TextOptions = {}): string {
+  show(root: string, key: string, options: I18nOptions = {}): string {
     const locale = options.language ?? callLanguage.locale;
     const language = locale.split('-')[0] ?? locale;
     this._ensure();
@@ -344,7 +344,7 @@ class TextsImpl implements Texts {
   languageOf(
     root: string,
     key: string,
-    options: Omit<TextOptions, 'params'> = {},
+    options: Omit<I18nOptions, 'params'> = {},
   ): string | undefined {
     this._ensure();
     const at = `${root}${SEPARATOR}${key}`;
@@ -355,7 +355,7 @@ class TextsImpl implements Texts {
 
   entries(
     root: string,
-    options: Omit<TextOptions, 'params'> = {},
+    options: Omit<I18nOptions, 'params'> = {},
   ): Readonly<Record<string, string>> {
     this._ensure();
     const chain = this._chainOf(options.language ?? callLanguage.locale);
@@ -382,7 +382,7 @@ class TextsImpl implements Texts {
     this._merge();
   }
 
-  useRemote(source: RemoteTextSource): void {
+  useRemote(source: RemoteI18nSource): void {
     this._remotes = [...this._remotes, source];
     const stop = source.watch?.(() => {
       this.loadRemote().catch((e: unknown) => {
@@ -625,10 +625,10 @@ class TextsImpl implements Texts {
   }
 }
 
-/** The texts of the process: `texts.find('leyyo.entity.OnDelete', 'mark')`. */
-export const texts: Texts = new TextsImpl();
+/** The texts of the process: `i18n.find('leyyo.entity.OnDelete', 'mark')`. */
+export const i18n: I18n = new I18nImpl();
 
 // Back to the start in a test: testResets.$testRun() of @leyyo/core.
-testResets.register('leyyo.common-i18n.texts', () => {
-  texts.$testReset();
+testResets.register('leyyo.common-i18n.i18n', () => {
+  i18n.$testReset();
 });

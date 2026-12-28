@@ -20,7 +20,7 @@ export interface HeldMember {
  * (`docs/type-reflection.md` of leyyo/common-mono, "Members that hold each other"): a format with
  * its own primitive (`string | Email`, `number | Integer`) never picks the format, and two
  * spellings of one type (`List<T> | T[]`) never pick the second. The primitive of a format comes
- * from `primitiveOf` (the core asks its validators, `leyyo gen` the formats it knows).
+ * from `primitiveOf` (the core asks its validators, `leyyo extract` the formats it knows).
  */
 export interface UnionMembers {
   /** The first held member of any union in `node`, or `undefined`. */

@@ -532,7 +532,7 @@ describe('failures', () => {
         }
       }
     });
-    // An application built with leyyo gen: the missing records are another test (common-t2134).
+    // An application built with leyyo extract: the missing records are another test (common-t2134).
     vi.spyOn(typeRecords, 'hasAppFile').mockReturnValue(true);
     Reflect.deleteProperty(process.env, 'DEPLOY_ENV');
     Reflect.deleteProperty(process.env, 'NODE_ENV');
@@ -1056,7 +1056,7 @@ describe('verify hooks and deferred work (common-1549, common-230)', () => {
     config.$testReset();
   });
 
-  test('[common-t1768] a cycle of inject() reads recorded by leyyo gen fails the start before anything is created, also of lazy classes', async () => {
+  test('[common-t1768] a cycle of inject() reads recorded by leyyo extract fails the start before anything is created, also of lazy classes', async () => {
     const created: string[] = [];
     @Fqn('test.cycle.Orders')
     @Injectable()
@@ -1079,7 +1079,7 @@ describe('verify hooks and deferred work (common-1549, common-230)', () => {
         created.push('db opened');
       }
     }
-    // As types.json of leyyo gen records `readonly stock = inject(Stock)` and the other way round.
+    // As types.json of leyyo extract records `readonly stock = inject(Stock)` and the other way round.
     const injects: Record<string, string[]> = {
       'test.cycle.Orders': ['test.cycle.Stock'],
       'test.cycle.Stock': ['test.cycle.Orders'],
@@ -1097,7 +1097,7 @@ describe('verify hooks and deferred work (common-1549, common-230)', () => {
     assert.equal(lifecycle.state, 'failed');
   });
 
-  test('[common-t1903] a cycle through a token a factory provides, recorded by leyyo gen as inject(TOKEN), fails the start', async () => {
+  test('[common-t1903] a cycle through a token a factory provides, recorded by leyyo extract as inject(TOKEN), fails the start', async () => {
     const created: string[] = [];
     const MAILER = token<{ send(): void }>('test.cycle.Mailer');
     @Fqn('test.cycle.Notifier')
@@ -1107,7 +1107,7 @@ describe('verify hooks and deferred work (common-1549, common-230)', () => {
         created.push('notifier');
       }
     }
-    // As types.json of leyyo gen records `readonly mailer = inject(MAILER)` in Notifier.
+    // As types.json of leyyo extract records `readonly mailer = inject(MAILER)` in Notifier.
     vi.spyOn(typeRecords, 'injectsOf').mockImplementation((cls) =>
       cls === Notifier ? ['test.cycle.Mailer'] : [],
     );
@@ -1133,7 +1133,7 @@ describe('verify hooks and deferred work (common-1549, common-230)', () => {
       @Inject(CycleNoFqnOrders)
       accessor orders!: CycleNoFqnOrders;
     }
-    // As types.json of leyyo gen records the two `inject()` reads of classes without an FQN.
+    // As types.json of leyyo extract records the two `inject()` reads of classes without an FQN.
     const injects: Record<string, string[]> = {
       '#CycleNoFqnOrders': ['#CycleNoFqnPayments'],
       '#CycleNoFqnPayments': ['#CycleNoFqnOrders'],

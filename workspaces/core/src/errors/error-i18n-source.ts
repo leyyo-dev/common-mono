@@ -5,44 +5,9 @@ import { internalParamsOf } from './param-tool.ts';
 import type { ErrorParams } from './types.ts';
 
 /** Source of translated error texts, e.g. a map loaded from files or set by a config server. */
-export interface ErrorTextSource {
+export interface ErrorI18nSource {
   /** Returns the template for `key` in `locale`, or `undefined` when there is none. */
   text(key: string, locale: string): string | undefined;
-}
-
-/**
- * In-memory text source whose entries can be replaced at runtime (e.g. pushed by a config server).
- * A locale like `tr-TR` falls back to `tr`.
- */
-export class MapErrorTextSource implements ErrorTextSource {
-  private readonly _texts = new Map<string, Map<string, string>>();
-
-  /** Creates the source with optional initial texts, keyed by locale and then by error key. */
-  constructor(texts: Readonly<Record<string, Readonly<Record<string, string>>>> = {}) {
-    for (const [locale, entries] of Object.entries(texts)) {
-      this.set(locale, entries);
-    }
-  }
-
-  /** Adds or replaces texts of `locale`. */
-  set(locale: string, entries: Readonly<Record<string, string>>): void {
-    const map = this._texts.get(locale) ?? new Map<string, string>();
-    for (const [key, value] of Object.entries(entries)) {
-      map.set(key, value);
-    }
-    this._texts.set(locale, map);
-  }
-
-  /** Removes all texts of `locale`. */
-  clear(locale: string): void {
-    this._texts.delete(locale);
-  }
-
-  /** Returns the template for `key` in `locale` or in its base language. */
-  text(key: string, locale: string): string | undefined {
-    const base = locale.split('-')[0] ?? locale;
-    return this._texts.get(locale)?.get(key) ?? this._texts.get(base)?.get(key);
-  }
 }
 
 /** Fills `{{name}}` placeholders from params; unknown placeholders are left as they are. */
@@ -123,7 +88,7 @@ function paramText(value: unknown): string {
  * (`TypeMismatchError#reason`);
  * the error's own message is used when none is found.
  */
-export function localizeError(error: BaseError, locale: string, source: ErrorTextSource): string {
+export function localizeError(error: BaseError, locale: string, source: ErrorI18nSource): string {
   // The text goes to the caller: filled with the masked params, like the message of its JSON.
   const template = findErrorText(error, locale, source);
   // The error of another service came without its `$internal`, so a text of this service may name a
@@ -140,7 +105,7 @@ export function localizeError(error: BaseError, locale: string, source: ErrorTex
 export function findErrorText(
   error: BaseError,
   locale: string,
-  source: ErrorTextSource,
+  source: ErrorI18nSource,
 ): string | undefined {
   const rule = error.params['rule'];
   const variant = error.params['$variant'];

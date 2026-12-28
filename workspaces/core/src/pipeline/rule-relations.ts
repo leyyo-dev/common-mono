@@ -22,7 +22,7 @@ export interface CoverOf {
  * The relations between rules, for the warnings on what a field says twice (`@Trim()` on a
  * `PlainText` field): what a rule covers, and which rules are the same. Anyone who writes rules
  * declares them, in the spec of the rule (`covers`, `coveredBy`, `sameAs` of `defineValidator`
- * and `definePipe`) or here, for rules of other packages; `leyyo gen` and `leyyo fill` read them.
+ * and `definePipe`) or here, for rules of other packages; `leyyo extract` and `leyyo fill` read them.
  * They never change what runs, so a rule loaded after the start may declare them too.
  */
 export interface RuleRelations {

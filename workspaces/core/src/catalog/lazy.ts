@@ -4,7 +4,7 @@ import { builtin } from '../registry/builtins.ts';
 import { registry } from '../registry/registry.ts';
 
 /**
- * The record of a lazy class (`@Lazy()`), written by `leyyo gen` into `src/leyyo.lazy.gen.ts` and
+ * The record of a lazy class (`@Lazy()`), written by `leyyo extract` into `src/leyyo/gen/lazy.ts` and
  * passed to `lazyRecords.register`: what the start needs of the class, without importing it.
  */
 export interface LazyRecord {
@@ -18,11 +18,11 @@ export interface LazyRecord {
   /** The file of the class, relative to the package (`src/jobs/report.scheduler.ts`), for messages. */
   readonly file: string;
   /**
-   * The declaration the area needs at start, as `leyyo gen` read it from the decorator of the area
+   * The declaration the area needs at start, as `leyyo extract` read it from the decorator of the area
    * (for a job: the options of `@Scheduler`); plain JSON values only.
    */
   readonly data: Readonly<Record<string, unknown>>;
-  /** `lazyRecords.hashOf(kind, data)` when `leyyo gen` wrote it: a stale record is told by it. */
+  /** `lazyRecords.hashOf(kind, data)` when `leyyo extract` wrote it: a stale record is told by it. */
   readonly hash: string;
   /** Imports the file of the class: a literal `() => import('./x.ts')`, so bundlers see it. */
   readonly load: () => Promise<unknown>;
@@ -53,7 +53,7 @@ export interface LazyOptions {
    * name shares one unit, so the first use of any of them imports the files of all, with their
    * providers and hooks (classes that always work together: a feature's jobs, listeners and
    * controllers). A plain name (`RentalsUnit`) is put under the namespace of the package by
-   * `leyyo gen`; a dotted one is the unit's FQN as it is. Without it the class has a unit of its
+   * `leyyo extract`; a dotted one is the unit's FQN as it is. Without it the class has a unit of its
    * own and loads alone.
    */
   readonly unit?: string;
@@ -116,7 +116,7 @@ const canonicalOf = (value: unknown): unknown => {
 
 /**
  * The hash of a declaration: the first 16 hex digits of the SHA-256 of its canonical JSON (keys
- * sorted; `undefined` and functions left out, as JSON leaves them). `leyyo gen` writes it into a
+ * sorted; `undefined` and functions left out, as JSON leaves them). `leyyo extract` writes it into a
  * record and the area compares it with the class's own declaration once the class is loaded.
  */
 export function lazyHashOf(kind: string, data: unknown): string {
@@ -153,7 +153,7 @@ const lazyOptionsOf = (options: LazyOptions | undefined): LazyOptions => {
       `The unit of @Lazy is a name: ${JSON.stringify(unit)}`,
       {
         unit,
-        hint: 'leyyo gen writes one defineUnit per unit name into src/leyyo.lazy.gen.ts, under the namespace of the package; the name becomes the last part of its FQN and the name of its export.',
+        hint: 'leyyo extract writes one defineUnit per unit name into src/leyyo/gen/lazy.ts, under the namespace of the package; the name becomes the last part of its FQN and the name of its export.',
         fix: "Name the unit as a class is named: @Lazy({ unit: 'RentalsUnit' }), or give its whole FQN: @Lazy({ unit: 'velo.rentals.RentalsUnit' }).",
       },
     );
@@ -162,8 +162,8 @@ const lazyOptionsOf = (options: LazyOptions | undefined): LazyOptions => {
 };
 
 /**
- * Marks a class whose file stays unloaded until its first use: `leyyo gen` writes its record
- * (`src/leyyo.lazy.gen.ts`) with the declaration its area needs at start, e.g. a job's pattern,
+ * Marks a class whose file stays unloaded until its first use: `leyyo extract` writes its record
+ * (`src/leyyo/gen/lazy.ts`) with the declaration its area needs at start, e.g. a job's pattern,
  * and the area takes the job from the record instead of the class. The declaration stays on the
  * class:
  * ```ts
@@ -172,11 +172,11 @@ const lazyOptionsOf = (options: LazyOptions | undefined): LazyOptions => {
  * export class ReportScheduler extends BaseScheduler { ... }
  * ```
  * Classes that work together share a unit by its name: `@Lazy({ unit: 'RentalsUnit' })` on each
- * makes `leyyo gen` write one `defineUnit` with all of them, so the first use of one loads the
+ * makes `leyyo extract` write one `defineUnit` with all of them, so the first use of one loads the
  * files of all (`LazyOptions.unit`). A class of `@Isolated()` runs in a worker of its own and
  * takes no unit.
  * A marked class that loads at start anyway (imported by other code, or without a record since
- * `leyyo gen` was not run) works as an eager one, with the warning `leyyo.core.lazy.loaded.at.start`.
+ * `leyyo extract` was not run) works as an eager one, with the warning `leyyo.core.lazy.loaded.at.start`.
  */
 export const Lazy = lazyDef.factory((options?: LazyOptions) =>
   lazyDef.decorate(lazyOptionsOf(options)),

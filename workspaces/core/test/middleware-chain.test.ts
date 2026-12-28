@@ -8,6 +8,8 @@ import {
   HandlerContext,
   middlewareChains,
   PipelineSettings,
+  registry,
+  Timeout,
   token,
 } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
@@ -129,6 +131,30 @@ describe('the middleware of an outgoing call', () => {
       testTool.codeOf(() => middlewareChains.compile(WrongRemote, 'get', 'http-client')),
       'leyyo.core.middleware.wrong-context',
     );
+  });
+});
+
+@Timeout(1)
+class SlowRemote {
+  @Timeout(1)
+  get(): Promise<string> {
+    return Promise.resolve('');
+  }
+}
+
+describe('@Timeout on an outgoing call', () => {
+  test('[common-t2290] the interceptor of @Timeout never runs around an outgoing call, on the application, the class or the method', async () => {
+    const settings = new PipelineSettings().use(registry.get(Timeout), 1).use(tenantDef);
+    const get = middlewareChains.compile(SlowRemote, 'get', 'http-client', settings);
+    testMatch.same(
+      get.middleware.map((m) => m.def.fqn),
+      ['middleware-chain-test.Tenant'],
+    );
+    const answer = await get.run(undefined, async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      return 'sent';
+    });
+    assert.equal(answer, 'sent');
   });
 });
 

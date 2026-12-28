@@ -210,8 +210,8 @@ class IsolatedWorkerMain {
         {
           fqn,
           url,
-          hint: 'An isolated class is imported by the URL of its own module, which exports it; the class of the FQN was found, yet another module defines or exports it (the class moved, or the record of leyyo gen is stale).',
-          fix: `Point the URL at the file that exports ${fqn}, or run leyyo gen again so its record names the file of the class.`,
+          hint: 'An isolated class is imported by the URL of its own module, which exports it; the class of the FQN was found, yet another module defines or exports it (the class moved, or the record of leyyo extract is stale).',
+          fix: `Point the URL at the file that exports ${fqn}, or run leyyo extract again so its record names the file of the class.`,
         },
       );
     }

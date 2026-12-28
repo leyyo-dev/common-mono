@@ -19,7 +19,7 @@ const MEMBER_KINDS: ReadonlySet<string> = new Set([
 const log = logger.named('leyyo.core.MemberOnlyReport');
 
 /**
- * What the records of `leyyo gen` know of the classes whose only decorators are on members and
+ * What the records of `leyyo extract` know of the classes whose only decorators are on members and
  * the registry does not (common-1728). Such a class is linked to the registry by its first
  * instance; one never made is unknown to `registry.classesBy` and to the checks built on it. The
  * only records that name such members are the `deprecations` of the packages' manifests

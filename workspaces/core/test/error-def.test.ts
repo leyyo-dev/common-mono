@@ -15,14 +15,14 @@ import {
   DeveloperError,
   ErrorDef,
   errorPool,
-  errorTexts,
+  errorI18n,
   findByFqn,
   formatErrorText,
   InvalidValueError,
   BaseError,
   localizeError,
   logger,
-  MapErrorTextSource,
+  type ErrorI18nSource,
   MultipleError,
   PaymentRequiredError,
   reviveError,
@@ -273,13 +273,14 @@ describe('reviveError', () => {
 });
 
 describe('i18n', () => {
-  const texts = new MapErrorTextSource({
+  const translations: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     tr: {
       'com.yelmer.sales.OrderLockedError':
         '{{orderId}} numaralı sipariş {{lockedBy}} tarafından kilitli',
       ConflictError: 'Çakışma',
     },
-  });
+  };
+  const texts: ErrorI18nSource = { text: (key, locale) => translations[locale]?.[key] };
 
   test('[common-t505] formatErrorText fills placeholders and leaves unknown ones', () => {
     assert.equal(
@@ -291,7 +292,7 @@ describe('i18n', () => {
 
   test('[common-t506] looks up by FQN, then name, then falls back to the message', () => {
     assert.equal(
-      localizeError(new OrderLockedError(9, 'ayşe'), 'tr-TR', texts),
+      localizeError(new OrderLockedError(9, 'ayşe'), 'tr', texts),
       '9 numaralı sipariş ayşe tarafından kilitli',
     );
     class ConflictError extends BaseError {}
@@ -303,21 +304,14 @@ describe('i18n', () => {
     assert.equal(localizeError(new InvalidValueError(), 'tr', texts), 'Invalid value');
   });
 
-  test('[common-t507] texts can be replaced at runtime', () => {
-    const source = new MapErrorTextSource();
-    source.set('de', { 'test.ConflictError': 'Konflikt' });
-    assert.equal(localizeError(new ConflictError(), 'de', source), 'Konflikt');
-    source.clear('de');
-    assert.equal(localizeError(new ConflictError(), 'de', source), '');
-  });
-
   test('[common-t508] a developer error by its key, a rule violation by its validator', () => {
-    const source = new MapErrorTextSource({
+    const translations: Readonly<Record<string, Readonly<Record<string, string>>>> = {
       tr: {
         'test.key': 'Anahtar {{name}}',
         'test.MinLength': 'En az {{min}} karakter',
       },
-    });
+    };
+    const source: ErrorI18nSource = { text: (key, locale) => translations[locale]?.[key] };
     assert.equal(
       localizeError(new DeveloperError('test.key', { name: 'x' }), 'tr', source),
       'Anahtar x',
@@ -355,16 +349,17 @@ describe('i18n', () => {
     const error = new CallTimeoutError(params);
     assert.equal(error.message, own);
     assert.equal(error.toPublicJSON().message, told);
-    assert.equal(errorTexts.localize(error), told);
-    const texts = new MapErrorTextSource({
+    assert.equal(errorI18n.localize(error), told);
+    const translations: Readonly<Record<string, Readonly<Record<string, string>>>> = {
       tr: { CallTimeoutError: '{{url}} {{timeoutMs}} ms içinde yanıt vermedi ({{url}}) {{other}}' },
-    });
+    };
+    const texts: ErrorI18nSource = { text: (key, locale) => translations[locale]?.[key] };
     assert.equal(localizeError(error, 'tr', texts), '400 ms içinde yanıt vermedi () {{other}}');
     // An error that took the message over tells no more than the one it wraps.
     const wrapper = LookupError.from(error);
     assert.equal(wrapper.message, own);
     assert.equal(wrapper.toPublicJSON().message, told);
-    assert.equal(localizeError(wrapper, 'tr', new MapErrorTextSource()), told);
+    assert.equal(localizeError(wrapper, 'tr', { text: () => undefined }), told);
     // The whole object is no text for a caller either, and a value outside `$internal` wins.
     const both = { url: '/orders', $internal: { url: 'https://orders.internal' } };
     assert.equal(new BaseError('{{url}} {{$internal}}', both).toPublicJSON().message, '/orders');
@@ -402,10 +397,11 @@ describe('i18n', () => {
     const json = error.toPublicJSON();
     assert.deepEqual(json.params, { op: 'insert', fields: ['email'] });
     assert.equal(json.message, 'Store refused the write: the key is taken (insert)');
-    assert.equal(errorTexts.localize(error), json.message);
-    const texts = new MapErrorTextSource({
+    assert.equal(errorI18n.localize(error), json.message);
+    const translations: Readonly<Record<string, Readonly<Record<string, string>>>> = {
       tr: { KeyTakenError: '{{table}} tablosu: {{connection}}' },
-    });
+    };
+    const texts: ErrorI18nSource = { text: (key, locale) => translations[locale]?.[key] };
     assert.equal(localizeError(error, 'tr', texts), 'tablosu:');
     const lines = logger.$testCapture();
     onTestFinished(() => {
@@ -451,9 +447,10 @@ describe('i18n', () => {
     assert.ok(revived instanceof RemoteTimeoutError);
     assert.equal(revived.message, 'GET was too slow');
     assert.equal(revived.toPublicJSON().message, 'GET was too slow');
-    const texts = new MapErrorTextSource({
+    const translations: Readonly<Record<string, Readonly<Record<string, string>>>> = {
       tr: { 'test.RemoteTimeoutError': '{{method}} {{url}} çok yavaştı' },
-    });
+    };
+    const texts: ErrorI18nSource = { text: (key, locale) => translations[locale]?.[key] };
     assert.equal(localizeError(sent, 'tr', texts), 'GET çok yavaştı');
     assert.equal(localizeError(revived, 'tr', texts), 'GET çok yavaştı');
     assert.equal(localizeError(revived, 'de', texts), 'GET was too slow');
@@ -663,13 +660,13 @@ describe('error answers', () => {
   });
 
   test("[common-t519] a text source that throws answers with the error's own message", () => {
-    errorTexts.use({
+    errorI18n.use({
       text: () => {
         throw new BaseError('broken texts');
       },
     });
     onTestFinished(() => {
-      errorTexts.$testReset();
+      errorI18n.$testReset();
     });
     assert.equal(bodyOf(new OrderLockedError(7, 'ann')).message, 'Order 7 is locked by ann');
   });

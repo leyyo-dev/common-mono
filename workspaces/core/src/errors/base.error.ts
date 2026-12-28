@@ -1,7 +1,7 @@
 import { MAX_CAUSE_DEPTH, MAX_CAUSE_SCAN } from './constants.ts';
 import { developerWhere } from './developer-where.ts';
 import { ERROR_STATE, errorStateOf, type MaskedEntry } from './error-state.ts';
-import { formatOwnText, formatPublicText } from './error-text-source.ts';
+import { formatOwnText, formatPublicText } from './error-i18n-source.ts';
 import { kindTool, type ErrorClass } from './kind.ts';
 import { internalParamsOf, paramTool, setOwn } from './param-tool.ts';
 import { stackTool, type StackBoundary } from './stack.ts';

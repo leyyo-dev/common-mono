@@ -358,7 +358,7 @@ function membersOf(node: TypeNode): readonly string[] {
  * `to`; an optional field stays optional. It is the type expression of a TypeScript mapped type
  * `{ [K in keyof T]: T[K] extends From ? To : T[K] }` (`ReplaceFields<velo.JobPause,
  * date | undefined, string>`: the fields of a value as JSON gives it back, its times as texts),
- * which `leyyo gen` writes for each use of such a type alias. A field it replaces takes none of
+ * which `leyyo extract` writes for each use of such a type alias. A field it replaces takes none of
  * the validators and pipes of the old type (they were written for it), except those of the log mode:
  * a field that is `@Secret` or `@Pii` stays so. The others keep theirs.
  * Field initializers are not used as defaults.

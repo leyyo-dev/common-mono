@@ -27,7 +27,7 @@ export interface PackageOfFile {
 /**
  * The derived namespaces of packages (common-220): `defineNamespace()` without a prefix takes the
  * one derived from the name of the package that calls it, checked against the lock of its
- * build (`dist/leyyo.summary.json`). The CLI (`leyyo new`, `leyyo gen`, the build) uses the same rule.
+ * build (`dist/leyyo.summary.json`). The CLI (`leyyo new`, `leyyo extract`, the build) uses the same rule.
  */
 export interface NamespaceTool {
   /**

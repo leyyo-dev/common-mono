@@ -5,7 +5,7 @@ import {
   assertType,
   Integer,
   localizeError,
-  MapErrorTextSource,
+  type ErrorI18nSource,
   PlainText,
   cast,
   classNode,
@@ -1014,12 +1014,13 @@ describe('ranges open on one side', () => {
         'Must be a text of at least 3 characters',
       ],
     );
-    const texts = new MapErrorTextSource({
+    const translations: Readonly<Record<string, Readonly<Record<string, string>>>> = {
       tr: {
         'leyyo.core.Integer#at-least': 'En az {{min}} olmalı',
         'leyyo.core.Integer': '{{min}} ile {{max}} arasında olmalı',
       },
-    });
+    };
+    const texts: ErrorI18nSource = { text: (key, locale) => translations[locale]?.[key] };
     const [age, , bags] = error.items;
     assert.ok(age !== undefined && bags !== undefined);
     assert.equal(localizeError(age, 'tr', texts), 'En az 18 olmalı');

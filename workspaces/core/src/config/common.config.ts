@@ -92,7 +92,7 @@ export class CommonConfig {
   @Field('boolean')
   isLocal = false;
   /**
-   * `DI_RECORDS_MISSING_REASON`: why the application runs without `types.json` of `leyyo gen`
+   * `DI_RECORDS_MISSING_REASON`: why the application runs without `types.json` of `leyyo extract`
    * outside `development` and `test` (nvl-1014). Without it such a start fails
    * (`leyyo.core.di.records.missing`); with it the start goes on and logs the reason once.
    */

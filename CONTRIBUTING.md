@@ -110,6 +110,14 @@ Workspaces refer to each other with `"*"`. The developer tools (bump, commit, pu
   `@leyyo/core`. In Kubernetes the application's file is the key `settings.json` of its ConfigMap,
   mounted over `dist/assets/settings`; a change is applied while running.
 
+## Names over all packages
+
+- A decorator, a validator, a pipe or an error class has a name no other leyyo package exports for
+  another thing (common-2286). `node commands/name-clashes.cjs` checks it over the sources of every
+  leyyo repository next to this one; run it after adding or renaming one. A clash that stays is in its
+  `ALLOWED`, with its packages and the reason. `--all` also lists the types and other values two
+  packages export; they don't fail. It needs the other repositories, so `npm run check` leaves it out.
+
 ## Tests
 
 - Vitest; tests live in each package's `test/` folder as `*.test.ts`. `describe`/`test` are imported from `vitest` explicitly (never `it`); assertions use `node:assert` (`import { strict as assert } from 'node:assert'`), and `testMatch` of `@leyyo/core/testing` where it has no form: `same` (equality without prototypes; typed arrays, `Buffer`s and `DataView`s by their elements or bytes, in linear time), `like` (a partial match that reads getters), `error` (for `assert.throws`/`rejects`) and the matchers `anyOf`, `text`, `someOf`. Never Vitest's `expect`; ESLint asks for `test` and for an assertion in every test.
@@ -171,7 +179,7 @@ at its version in `HEAD` or moves the version of a package that did not change.
 
 ## Notes on the cache-aside copies (2026-11-21)
 
-- leyyo/cache-mono's `CacheAside`, leyyo/entity-mono's `repo.ts` and the `TextCache` of
+- leyyo/cache-mono's `CacheAside`, leyyo/entity-mono's `repo.ts` and the `I18nCache` of
   leyyo/i18n-mono all follow the `cas` rule (cache-aside, negative entries, one read per key) but
   stay three implementations on purpose: the first is generic and reads per key; the entity reads
   the records of a part in one store read, with isolation keys, revisions (`setIfNewer`) and link
@@ -547,7 +555,7 @@ Decided by proposal, by the session that works the nvl items (nvl-1016), not by 
 
 Decided by proposal, by the session that works the nvl items (nvl-1026), not by the user yet.
 
-- `texts.find` (and so `show` and the `t` helper of `@leyyo/template`) left a placeholder without a
+- `i18n.find` (and so `show` and the `t` helper of `@leyyo/template`) left a placeholder without a
   value as it was: a mail went out with `Order {{orderNo}} is on its way`, where nestjs-i18n
   renders it empty. A text is for a person, like the text of an error for a caller, which already
   drops such a placeholder (`formatPublicText`): it is now left out with one space beside it
@@ -562,13 +570,13 @@ Decided by proposal, by the session that works the nvl items (nvl-1026), not by 
 - An error's text keeps a placeholder without a param as it is (common-t2114, the user's rule of
   2026-12-24); only a caller's text drops the placeholders of `$internal` and of a revived error.
   So nest-vs-leyyo-mono `workspaces/live` (nvl-t292, an error's text) is unchanged.
-- Tests: `workspaces/i18n/test/texts.test.ts` (common-t2246).
+- Tests: `workspaces/i18n/test/i18n.test.ts` (common-t2246).
 
 ## Notes on a language nobody translated (2026-12-26)
 
 Decided by proposal, by the session that works the nvl items (nvl-1043), not by the user yet.
 
-- `texts.show` (a text for a person: a mail, a label, the `t` helper of `@leyyo/template`) gave the
+- `i18n.show` (a text for a person: a mail, a label, the `t` helper of `@leyyo/template`) gave the
   key when no language of the chain had the text, so a mail in a language without texts was all
   keys (`<h1>greeting</h1>`), where NestJS mails its fallback language. It now gives the text of
   the default language (`callLanguage.defaultLocale`, `en` unless set) before the key, with the
@@ -576,7 +584,7 @@ Decided by proposal, by the session that works the nvl items (nvl-1043), not by 
 - Only `show`: `find` stays "a text that may be missing", and the texts of errors keep their own
   path (their message in code is English already). Ending the chain itself in the default was
   tried first and changed both (five tests of `texts.test.ts`).
-- Tests: `workspaces/i18n/test/texts.test.ts` (common-t2247).
+- Tests: `workspaces/i18n/test/i18n.test.ts` (common-t2247).
 
 ## Notes on a unit entry a bundler renamed (2026-12-26)
 
@@ -649,7 +657,7 @@ Decided by proposal, by the session that works the nvl items (nvl-1033), not by 
   language as before (formats in the caller's language).
 - The set is built once per load of the texts and per default language, so a call reads one set.
 - Tests: `workspaces/core/test/language.test.ts` (common-t2255),
-  `workspaces/i18n/test/texts.test.ts` (common-t2256).
+  `workspaces/i18n/test/i18n.test.ts` (common-t2256).
 
 ## Notes on plurals of texts (2026-12-26)
 

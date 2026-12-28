@@ -780,7 +780,7 @@ describe('class-level rules', () => {
 
   test("[common-t1445] a project's own class rule of a record or of defineShape checks a shape", () => {
     // `interface InvoiceDto extends foobar.SameCurrency` and `foobar.TaxRule<{ max: 20 }>` of
-    // `RuleTag`, read by leyyo gen into the record.
+    // `RuleTag`, read by leyyo extract into the record.
     defineValidator({
       fqn: 'foobar.SameCurrency',
       targets: ['class'],

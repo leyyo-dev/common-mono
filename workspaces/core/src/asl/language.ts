@@ -1,5 +1,5 @@
 import { DeveloperError, publicMessageOf, type BaseError } from '../errors/base.error.ts';
-import { findErrorText, localizeError, type ErrorTextSource } from '../errors/error-text-source.ts';
+import { findErrorText, localizeError, type ErrorI18nSource } from '../errors/error-i18n-source.ts';
 import { languagePolicy } from './language-policy.ts';
 import { aslInboundFilter, defineAslRules } from './rules.ts';
 import { languageTags } from './language-tags.ts';
@@ -180,11 +180,11 @@ export const callLanguage: CallLanguage = new CallLanguageImpl();
  * The error texts of the process: one text source set at startup, and the message of an error in
  * the language of the running call (`callLanguage`), for the error answers of the transports.
  */
-export interface ErrorTexts {
+export interface ErrorI18n {
   /** The text source; `undefined` until one is set. */
-  readonly source: ErrorTextSource | undefined;
-  /** Sets the text source of the process, e.g. a `MapErrorTextSource` filled from files. */
-  use(source: ErrorTextSource): void;
+  readonly source: ErrorI18nSource | undefined;
+  /** Sets the text source of the process, e.g. the files `@leyyo/common-i18n` reads. */
+  use(source: ErrorI18nSource): void;
   /**
    * The message of `error` in `language` (the locale of the running call by default,
    * `callLanguage.locale`); its own message when there is no source or no text.
@@ -201,14 +201,14 @@ export interface ErrorTexts {
   $testReset(): void;
 }
 
-class ErrorTextsImpl implements ErrorTexts {
-  private _source: ErrorTextSource | undefined;
+class ErrorI18nImpl implements ErrorI18n {
+  private _source: ErrorI18nSource | undefined;
 
-  get source(): ErrorTextSource | undefined {
+  get source(): ErrorI18nSource | undefined {
     return this._source;
   }
 
-  use(source: ErrorTextSource): void {
+  use(source: ErrorI18nSource): void {
     this._source = source;
   }
 
@@ -230,5 +230,5 @@ class ErrorTextsImpl implements ErrorTexts {
   }
 }
 
-/** The error texts of the process: `errorTexts.use(source)` once, `errorTexts.localize(e)`. */
-export const errorTexts: ErrorTexts = new ErrorTextsImpl();
+/** The error texts of the process: `errorI18n.use(source)` once, `errorI18n.localize(e)`. */
+export const errorI18n: ErrorI18n = new ErrorI18nImpl();

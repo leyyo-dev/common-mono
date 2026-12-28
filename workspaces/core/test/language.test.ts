@@ -6,9 +6,8 @@ import {
   ConflictError,
   DeveloperError,
   ErrorDef,
-  errorTexts,
+  errorI18n,
   languagePolicy,
-  MapErrorTextSource,
   type LanguagePolicy,
   languageTags,
   defineNamespace,
@@ -36,7 +35,7 @@ const anyLocale: LanguagePolicy = {
 
 afterEach(() => {
   callLanguage.$testReset();
-  errorTexts.$testReset();
+  errorI18n.$testReset();
   languagePolicy.$testReset();
 });
 
@@ -139,32 +138,32 @@ describe('the language of the call', () => {
 describe('error texts of the process', () => {
   test('[common-t1359] a localized text is filled with the masked params, also without a text of its own', () => {
     const error = new ConflictError('User {{email}} is taken', { email: 'ada@example.com' });
-    assert.ok(!errorTexts.localize(error).includes('ada@example.com'));
-    errorTexts.use(
-      new MapErrorTextSource({ tr: { 'leyyo.core.ConflictError': '{{email}} alınmış' } }),
-    );
-    assert.ok(!errorTexts.localize(error, 'tr').includes('ada@example.com'));
-    assert.ok(errorTexts.localize(error, 'tr').endsWith(' alınmış'));
+    assert.ok(!errorI18n.localize(error).includes('ada@example.com'));
+    const translations: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+      tr: { 'leyyo.core.ConflictError': '{{email}} alınmış' },
+    };
+    errorI18n.use({ text: (key, locale) => translations[locale]?.[key] });
+    assert.ok(!errorI18n.localize(error, 'tr').includes('ada@example.com'));
+    assert.ok(errorI18n.localize(error, 'tr').endsWith(' alınmış'));
   });
 
   test('[common-t800] the error in the language of the call, its own message without a text', () => {
     const error = new OrderLockedError({ orderId: 7 });
-    assert.equal(errorTexts.localize(error), 'Order 7 is locked');
-    errorTexts.use(
-      new MapErrorTextSource({
-        tr: { 'language-test.OrderLockedError': '{{orderId}} numaralı sipariş kilitli' },
-      }),
-    );
-    assert.notEqual(errorTexts.source, undefined);
-    assert.equal(errorTexts.localize(error), 'Order 7 is locked');
+    assert.equal(errorI18n.localize(error), 'Order 7 is locked');
+    const translations: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+      tr: { 'language-test.OrderLockedError': '{{orderId}} numaralı sipariş kilitli' },
+    };
+    errorI18n.use({ text: (key, locale) => translations[locale]?.[key] });
+    assert.notEqual(errorI18n.source, undefined);
+    assert.equal(errorI18n.localize(error), 'Order 7 is locked');
     asl.$test({}, () => {
       callLanguage.set('tr-TR');
-      assert.equal(errorTexts.localize(error), '7 numaralı sipariş kilitli');
-      assert.equal(errorTexts.localize(error, 'en'), 'Order 7 is locked');
+      assert.equal(errorI18n.localize(error), '7 numaralı sipariş kilitli');
+      assert.equal(errorI18n.localize(error, 'en'), 'Order 7 is locked');
       // The default policy keeps the language of the tag only.
       assert.equal(callLanguage.value, 'tr');
       assert.equal(callLanguage.locale, 'tr');
-      assert.equal(errorTexts.localize(error), '7 numaralı sipariş kilitli');
+      assert.equal(errorI18n.localize(error), '7 numaralı sipariş kilitli');
     });
   });
 });
