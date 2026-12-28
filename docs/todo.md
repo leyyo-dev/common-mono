@@ -1580,17 +1580,6 @@ Tests and measurements over 10 minutes, and every timing measurement of nest-vs-
 
 ### log
 
-#### From an outside review (the user, 2026-12-28)
-
-- [log-100][low] Add an optional logger name or FQN pattern to the call-level rules (`CallLevelRule` of
-  `@leyyo/log-levels`, `callLevels` of the hub): a rule holds when the logger matches the pattern
-  and every condition of `when` holds; without a pattern it holds for all loggers, as today. The name
-  is the one already passed to `callLevelOf`. Keep the audit exclusion, the TTL, the sampling and
-  that a rule only raises. Test overlapping prefixes and that a match never reaches another logger.
-- [log-101][low] Add an optional end time to the logger name and prefix rules set over the air, as the
-  call-level rules have with `ttlMs`. A pod ends the rule by itself, also while the hub is away; a
-  pod that starts late or connects again never moves the end. Rules without an end stay as they are.
-
 ### nvl
 
 - [nvl-1064][per] Work the cases where both sides are equal, to get Leyyo ahead, once the NestJS-ahead items of Phase 1 are done (the user, 2026-12-24; moved to Phase 2 on 2026-12-27). Only parity that comes from NestJS's own engineering counts; parity that Node.js itself sets gets no work. These are the vs-nestjs list of 2026-12-24, Scoreboard rows of nest-vs-leyyo-mono's root README (R):
@@ -1676,6 +1665,11 @@ Tests and measurements over 10 minutes, and every timing measurement of nest-vs-
   accepted push reader on the brokers page; the other connection-scope pages link them. Until then
   the site shows only `unsupported-scope` in examples and the two refusals in text. Phase 2 (the
   user, 2026-11-28).
+- [cli-1162][low] Make `leyyo extract` see an interface that only `parseInput<X>(...)` reads (leyyo-site,
+  2026-12-28, cli-manifest 2.0.133): in an application only what handlers and `@Infer` classes reach is
+  recorded, with no warning, and the call fails at run time with `Unknown type "velo.shop.Rental"`;
+  `leyyo.gen.shapes` in package.json is the way around. Count the type argument of the call as a root
+  like a handler, or at least warn. Measure what it adds to the time of `extract` first.
 - [site-50][low] Check the pages of the site for "interface first" (the site's part of cli-789 to cli-793): where
   an example or a text shows a class or an enum and an interface or a literal would do (a DTO as a
   type, a contract, a value list), show the interface or the literal first and the class only where

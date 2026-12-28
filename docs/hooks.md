@@ -428,7 +428,8 @@ Local events live only in memory: what must not be lost stays on the broker.
 ### 6.4 Decisions
 
 - A level set from the hub stays until the next command (sticky); the hub keeps it, and a pod
-  that starts takes it at its resync. No time limit.
+  that starts takes it at its resync. No time limit, unless the level carries its end
+  (`expiresAt`, log-101).
 - A pod takes the current state at start in this order: it subscribes to the channel first, then
   asks the hub once over a request channel (`POST /leyyo/hooks/{channel}/request`, or
   `leyyo.{channel}.reply` on a broker) for the whole state with its version; what came down in
@@ -479,7 +480,8 @@ The first area is the logger's, in `@leyyo/core` itself:
 
 A change for another service or with an older version is skipped; the levels go through
 `logger.ota.setLevels` (actor `hub`). The answer at start is the whole state: it replaces the OTA
-levels. `LOG_SHOULD_FETCH_ON_START` (on by default) turns the request off. A level that is off is
+levels. A level may be `{ level, expiresAt }` (log-101): the pod ends it itself at that moment, so a late
+start never moves the end. `LOG_SHOULD_FETCH_ON_START` (on by default) turns the request off. A level that is off is
 one empty function (the leyyo rule `log.9.3`), so changing levels this way costs nothing per line.
 
 ### 6.6 Domain topics (2026-11-10)
