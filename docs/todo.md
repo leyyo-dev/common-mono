@@ -593,10 +593,6 @@ See `common-mono/docs/security-review-2026-11.md`.
 
 ### i18n
 
-- [i18n-151][mid] Give a catalog of the i18n server a version that a write must name (an `If-Match`, answered
-  with 412 when it moved on): `leyyo sync i18n` reads a catalog, merges it and writes it back whole,
-  so a text a translator saves between the two is lost. The command then reads and merges again.
-
 ### legacy
 
 #### Later
