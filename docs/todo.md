@@ -1274,7 +1274,6 @@ regions stands under the first and names the others. Left out: the providers tha
 - [sms-374][driver] Add the Sendhub driver (sendhub.com).
 - [sms-376][driver] Add the Orange driver (orange.com).
 - [sms-379][driver] Add the Springedge driver (springedge.com).
-- [sms-383][driver] Add the SendPulse driver (sendpulse.com).
 - [sms-385][driver] Add the Tiniyo driver (tiniyo.com).
   - Note: did not answer on 2026-12-18; check again.
 - [sms-386][driver] Add the Vatansms driver (vatansms.com).
@@ -1286,8 +1285,6 @@ regions stands under the first and names the others. Left out: the providers tha
 - [sms-392][driver] Add the Reach Interactive driver (reach-interactive.com). Also listed under United Kingdom.
 - [sms-394][driver] Add the EXPERTTEXTING driver (experttexting.com).
 - [sms-395][driver] Add the Fortytwo driver (fortytwo.com).
-- [sms-400][driver] Add the 1s2u driver (1s2u.com).
-- [sms-401][driver] Add the Easysendsms driver (easysendsms.com).
 - [sms-405][driver] Add the Cheapglobalsms driver (cheapglobalsms.com).
 - [sms-407][driver] Add the Mobtexting driver (mobtexting.com).
 - [sms-409][driver] Add the Unisender driver (unisender.com).
@@ -1307,7 +1304,6 @@ regions stands under the first and names the others. Left out: the providers tha
 
 ##### Arabic
 
-- [sms-422][driver] Add the Kwtsms driver (kwtsms.com).
 - [sms-424][driver] Add the Mobishastra driver (mobishastra.com).
 - [sms-425][driver] Add the Brqsms driver (brqsms.com).
 - [sms-426][driver] Add the Msegat driver (msegat.com).
@@ -1370,7 +1366,6 @@ regions stands under the first and names the others. Left out: the providers tha
 ##### French
 
 - [sms-460][driver] Add the LINK Mobility (France) driver (linkmobility.fr).
-- [sms-461][driver] Add the Primotexto driver (primotexto.com).
 - [sms-462][driver] Add the Mtarget driver.
 
 ##### Germany
@@ -1551,7 +1546,6 @@ regions stands under the first and names the others. Left out: the providers tha
 
 ##### Pakistan
 
-- [sms-607][driver] Add the Sendpk driver (sendpk.com).
 
 ##### Palestine
 
@@ -1563,11 +1557,9 @@ regions stands under the first and names the others. Left out: the providers tha
 
 ##### Polish
 
-- [sms-610][driver] Add the SMSAPI (Poland) driver (smsapi.pl).
 
 ##### Romania
 
-- [sms-611][driver] Add the Sendsms driver (sendsms.ro).
 - [sms-612][driver] Add the Smschef driver (smschef.com).
 - [sms-613][driver] Add the Nobelsms driver (nobelsms.com).
 
@@ -1594,7 +1586,6 @@ regions stands under the first and names the others. Left out: the providers tha
 
 ##### Ukraine
 
-- [sms-623][driver] Add the SMSC.ua driver (smsc.ua).
 
 ##### United Kingdom
 
