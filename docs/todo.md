@@ -265,6 +265,7 @@ See `common-mono/docs/security-review-2026-11.md`.
 - [cli-2][nth] Port what is left of the legacy `@leyyo/leyyo-cli`: the package.json rule engine
   (`apply`; the rules and their sessions do it now), `init`, `assets` (`copy-assets.cjs`), `minify`
   (terser, javascript-obfuscator) and the changelog writer.
+
 #### The `src/leyyo/` folder (user, 2026-12-27)
 
 - [cli-1085][low] Delete the code that knows the old layout (`src/namespace.ts`, `src/guard.ts`,
@@ -1538,18 +1539,9 @@ regions stands under the first and names the others. Left out: the providers tha
 
 - [sms-606][driver] Add the Smsmasivos driver (smsmasivos.com.mx).
 
-##### Pakistan
-
-
 ##### Palestine
 
 - [sms-608][driver] Add the Htd driver (htd.ps).
-
-##### Poland
-
-
-##### Polish
-
 
 ##### Romania
 
@@ -1578,7 +1570,6 @@ regions stands under the first and names the others. Left out: the providers tha
 - [sms-622][driver] Add the Bulutfon driver (bulutfon.com).
 
 ##### Ukraine
-
 
 ##### United Kingdom
 
