@@ -1561,23 +1561,12 @@ Tests and measurements over 10 minutes, and every timing measurement of nest-vs-
 
 - [entity-79][low] Set the edge defaults: a short time to live of the local cache with the shared cache authoritative, as the hub cannot reach every isolate (`entity-cache-clear.ts`) (`docs/edge.md`, "After 1.0").
 
-#### From an outside review (the user, 2026-12-28)
-
-- [entity-1223][mid] Expose read buffer health to subscribers and OTel independently of log
-  filtering. Report pending count, oldest age, failed flushes and cumulative dropped reads per
-  entity without identifiers or filter values. Test overflow, retry and recovery. Distinguish
-  known drops from unknown loss after a process crash. Keep ordinary reads nonblocking.
-
 ### flow
 
 #### From an outside review (the user, 2026-12-28)
 
 - [flow-412][low] Expose matched decision-table row IDs and table version as optional evaluation
   metadata. Cover first, all, unique and no-match without changing existing result values.
-- [flow-413][mid] Allow a task to pin a calendar reference and revision at creation. Resolve
-  it in the task's isolation for deadlines, reminders and escalations, including after recovery.
-  Preserve useCalendar as a default. Never swap a shared calendar per request. Test concurrent
-  tenants, unavailable revisions, half days and daylight-saving transitions with a custom calendar.
 
 ### graphdb
 
