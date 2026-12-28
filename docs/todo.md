@@ -287,10 +287,6 @@ See `common-mono/docs/security-review-2026-11.md`.
 
 #### Definitions sent to a server (user, 2026-12-28)
 
-- [cli-1088][low] Add the kinds `enums`, `errors` and `schemas` (JSON Schema) to `leyyo sync`, beside `i18n`,
-  `config` and `secret`, with the kind names of `leyyo list`, the same server contract (cli-mono
-  `docs/design.md`) and the same rule: what was entered on the server wins, nothing is deleted.
-
 #### Type reflection (user, 2026-11-15)
 
 #### Editor support (user, 2026-11-15)
