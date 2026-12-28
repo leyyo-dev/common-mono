@@ -21,43 +21,6 @@ is in `docs/STATUS.md`.
 
 #### One name, one meaning (user, 2026-12-28)
 
-- [common-2286][mid] End the exported names that mean different things in two packages, so an editor's
-  import of the wrong one can't compile into something else. Before the first release on npm,
-  without aliases. From a scan of 8,450 exported names (2026-12-28); the uses are not counted yet.
-  - Decided by the user: `@Command` and `@Query` of `@leyyo/cqrs` become `@CqrsCommand` and
-    `@CqrsQuery`; `@Command` of the core (the command line) and `@Query` of `@leyyo/common-http` stay.
-    The other names cqrs shares with the core (`CommandHandler`, `CommandOptions`, `commands`) follow.
-  - Proposed: `@Unique` of `@leyyo/rule-pipe` (drops the repeated items of a list) becomes
-    `@Distinct`; `@Unique` of `@leyyo/entity` stays.
-  - Decided (the user took the proposal, 2026-12-28): one `@Timeout` and one `@Duration`, those of
-    the core; the ones of `@leyyo/http` go. On a class or a method of a `@Remote` they set the
-    timeout and the limits of its calls, over the client's, as the ones of http do today for a
-    method; the core's interceptor doesn't run there, so a call that is too slow keeps the client's
-    own error. One type of limits too: `DurationLimits` of the core, for `DurationThreshold`.
-  - Decided by the user (2026-12-28): `@IsCountry` lives in `@leyyo/caller-geo` alone and takes every
-    kind of ISO 3166-1 code: alpha-2 (`TR`), alpha-3 (`TUR`) and numeric (`792`, a text, as codes
-    start with zeros); `geo.findCountry` reads all three already. The one of rule-format goes, with
-    its tag in rule-types and its test in rule-assert; doc's widgets and the orders example follow.
-    - The field says which kind it takes (the user, 2026-12-28), `@IsCountry({ code: 'alpha-3' })`, alpha-2
-      without an option; a field that took all three at once would store one country in three ways.
-      Upper case only, as today in caller-geo.
-    - Proposed: `@IsCurrency` the same way (`TRY`, `949`), in caller-geo alone, on the literal
-      `CurrencyCode` of `@leyyo/caller-types` (`currency-code.ts`), as the country on `CountryCode`.
-      Bring the list up to ISO 4217 of today first: it still has `ANG` (`XCG` since 2025) and `BGN`
-      (the euro since 2026); a code that is no longer in use stays readable in old records.
-  - `@IsFileName` lives in `@leyyo/file-upload` alone (the user, 2026-12-28), with the stricter rule
-    of rule-format: at most 255 bytes, no `< > : " | ? *`, no space or dot at the end, no device name
-    of Windows (`CON`, `nul.txt`). The one of file-upload lets those pass today. Its `maxLength`
-    stays. `@IsFolder` and `@IsSafePath` stay in rule-format, they are about paths.
-  - Proposed: `RunCancelledError` of flow and of scheduler get names of their own, as a front end
-    tells errors apart by the name.
-  - To look at: `RecordRef` (entity-types, security), `Unit` (core, caller-types), `ChangeOutcome`
-    (app-config, delayed), `RefNode`, `EnumOptions`, `ContextReader` (core, entity).
-  - Fine as they are: names of the same idea in sibling areas (`DeliveryMode` of broker, pubsub and
-    queue, `@Search` of entity and orm) and one definition exported twice (`HttpRequest`).
-  - A check over all packages then refuses a new decorator, validator or error whose name another
-    package has, with the names above as its first list.
-
 #### Comparisons with other frameworks (user, 2026-11-15)
 
 Done so far: NestJS (`docs/nestjs-comparison.md`), Spring, ASP.NET Core and Laravel (the sections
@@ -144,7 +107,7 @@ the settings, what changes while running, and its page on the site.
   ones sent up (`errors.raised`, the `onRaised` hook, `docs/hooks.md` 6.8); the leyyo side is
   built. Write its site page. (the user, 2026-12-03, through leyyo-site)
 - [common-1734][imp] Once impala-rd's schema catalog is built, connect leyyo to it: the PII labels
-  of the fields (`@Pii` and the masker of the core) and the records of `leyyo gen`, linked from
+  of the fields (`@Pii` and the masker of the core) and the records of `leyyo extract`, linked from
   `/personal-data/`; no hook sends them today (the project registry, moved to the zebu platform on 2026-12-18, holds the manifest), so
   ask the user where the leyyo/impala split lies when impala's side exists. Write its site page.
   (the user, 2026-12-03, through leyyo-site)
@@ -227,6 +190,10 @@ See `docs/security-review-2026-11.md`.
 
 ### broker
 
+- [broker-644][low] Map a failed open of broker and queue to the errors of the area, as cache, pubsub, mqtt and
+  the data areas do: `connect` of broker, and of queue for an error of the library itself, passes
+  what the driver's library threw, so an application sees another class with each driver. Queue says
+  so on purpose in `_queueOpen`; look at why first.
 - [broker-3][acc] **AWS and Azure against real servers** (2026-11-08): `@leyyo/broker-aws` was last run
   against LocalStack before the `dsr` migration; `localstack/localstack:latest` now asks for an
   account token (`LOCALSTACK_AUTH_TOKEN`), so `ly-localstack` does not start without `LOCALSTACK_AUTH_TOKEN` in `test-containers/.env` of leyyo/docker-compose. Run its suite with
@@ -305,13 +272,13 @@ See `common-mono/docs/security-review-2026-11.md`.
 
 #### The `src/leyyo/` folder (user, 2026-12-27)
 
-- [cli-1085][low] Delete the code that knows the old layout (`src/leyyo/namespace.ts`, `src/leyyo/guard.ts`,
+- [cli-1085][low] Delete the code that knows the old layout (`src/namespace.ts`, `src/guard.ts`,
   `src/leyyo.<name>.gen.ts`; leyyo `fil.2.5`) once every project that uses leyyo stands on
   `src/leyyo/`: nothing needs it then. Before the first release on npm, so the old layout is never
   published.
-  - Waits for the move of the existing packages (509 workspaces on 2026-12-27) and for the command
-    that does it, which is not built yet.
-  - cli-mono: the old places in `workspaces/manifest/src/project-layout.ts` and what asks it (`gen`,
+  - Waits for nest-vs-leyyo-mono, the only repository with packages on the old layout (26 on
+    2026-12-28); every other one moved.
+  - cli-mono: the old places in `workspaces/manifest/src/project-layout.ts` and what asks it (`extract`,
     `generate`, `doctor` with `leyyo.cli.layout`, `convert`, `@leyyo/cli-eslint`, `@leyyo/cli-ts`),
     with their tests, texts and docs. `leyyo doctor` then reports an old file as an error that names
     its new place.
@@ -322,105 +289,11 @@ See `common-mono/docs/security-review-2026-11.md`.
 
 #### One build command, one set of rules, one shape of the commands (user, 2026-12-27)
 
-- [cli-1087][mid] Make one command, `leyyo build`, the only way a package is built: it runs `gen`, clears
-  `dist`, compiles, copies the assets and writes the manifest, in this order. Nobody has to remember
-  `leyyo gen`, and the chain stands in one place instead of in the build script of every workspace.
-  Today only an application of `leyyo new` runs `gen` in its build; the 9 packages of the leyyo
-  repositories with a `src/assets/leyyo/types.json` and the library of `leyyo new --mono` don't, so a
-  build after a changed source passes and ships the old records, and the warning comes later
-  (`types.json is missing or out of date` of `leyyo doctor`, "Run leyyo gen in ... and build it
-  again" and `leyyo.core.lazy.loaded.at.start` at the start of an application).
-  - Order: first the build of the 9 packages and of the library template runs `leyyo gen`, a small
-    change that ends most of the warnings; then the analysis of the rules and of the shape below, as
-    one proposal to the user; then `leyyo build` and the rest, as the user decides.
-  - One set of rules (the user): what generates (`gen`, `generate`, `fill`), what checks (`doctor`,
-    `--check`, `@leyyo/cli-eslint`, the editor) and what builds go by the same rules, each written
-    once in `@leyyo/cli-manifest`. A command only picks what to do with the answer: write it,
-    compare it or report it. A check is the generator's own answer compared with the file, never a
-    second reading with rules of its own.
-  - Start with a list of the rules that stand in more than one place today. Some are shared already
-    (`isolatedProblems`, `projectLayout`); look first where `@leyyo/cli`, `@leyyo/cli-eslint` and
-    `@leyyo/cli-ts` read the sources themselves. Each rule goes to one place, with a test that `gen`,
-    `doctor` and the build agree on the same sample packages.
-  - Both already read the sources with `@leyyo/cli-manifest`; share one reading of the package
-    between `gen` and the manifest, so a build parses it once.
-  - `leyyo gen` becomes `leyyo extract` (the user, 2026-12-28; `sync` was the other candidate): it
-    takes the records out of the sources, and `gen` reads as a short form of `generate`. It is the
-    first step of the build, run alone, with no rules of its own: its modules are imported by the
-    sources, so the editor, the tests and `npm run dev` need them before a build. The shared reading
-    step has the same name in the code. The old name goes without an alias, in the scripts, the
-    templates, the messages of core and cli, the docs and the site. Its help says first that it also
-    writes code: `types.json` and the modules of `src/leyyo/gen/`, a folder that keeps its name.
-  - Short forms (the user, 2026-12-28): `g` generate (the only one today), `x` extract, `e` explain,
-    `v` version, `b` build, `d` dev, and no others. The rule: only a command that is typed often and
-    does nothing that would have to be undone gets one; what touches git, the registry, a database or
-    the whole project (`commit`, `publish`, `unstage`, `migrate`, `convert`, `codemod`) is typed in
-    full. The help, the errors and the docs write the long name, the short one in parentheses beside
-    it; today `leyyo g --help` prints `g`, and some docs say `leyyo g remote`.
-  - A build in CI changes no committed file: there it fails on an old one, as `leyyo gen --check`;
-    so does `npm run check`.
-  - First the 9 packages and the templates; the other workspaces with their move to `src/leyyo/`.
-    `leyyo doctor` reports a package with another build script, `--fix` writes it. The leyyo rules
-    `cli.3` and `npm` follow.
-  - cli-mono builds itself: its first build has no built `leyyo` yet (see its `prebuild`).
-  - One shape (was cli-1086): analyze `new`, `generate`, `gen`, `fill`, `proto`, `convert` and
-    `codemod` for inconsistencies in names, arguments, flags, what a call without arguments does,
-    output, exit codes and docs; `leyyo build` takes the same shape. Before the first release on npm,
-    while a name can still change freely. Seen in the texts of `leyyo --help` (2026-12-27), not yet
-    checked in the code: `gen` and `generate` differ by an abbreviation, but one refreshes derived
-    files and the other writes a new file; `--dry-run` is missing in `new` and `proto`, `--check` in
-    `proto` and `codemod`; the target is `-w <workspace>`, but a folder in `convert` and the current
-    workspace in `proto`; what there is is listed by `codemod` without a name, but by
-    `generate help`; `--json` is only in `convert`. Outside these commands: `clean-check` checks and
-    `clear-dist` deletes, under nearly the same name, and `nm` in `clear-nm` says little.
-  - One `list <kind>` (the user, 2026-12-28): `leyyo routes` and `leyyo config` go, they are
-    `list routes` and `list config`. New kinds: `secret`, `tables`, `collections`, `topics` with
-    `--produced` and `--consumed`. `list` alone shows the kinds with their counts.
-  - The help screen (the user, 2026-12-28): `leyyo help` prints 42 log lines today, with the time,
-    the level and the logger in front, up to 1,860 characters each. It becomes one short line per
-    command, `name (short)  what it does`, without the log prefix, in groups: Create (`new`,
-    `generate`, `convert`), Develop (`dev`, `start`, `build`, `extract`, `fill`, `proto`, `run`,
-    `migrate`, `seed`), Inspect (`doctor`, `explain`, `list`), Packages (`add`, `update`, `info`,
-    `search`, `codemod`), Commit and publish (`status`, `stage`, `unstage`, `commit`, `version`,
-    `bump`, `reset`, `publish`), Tools (the rest that is not internal). The flags and the details
-    go to `leyyo <command> --help`; `--json` gives the list to tools.
-  - `id` and `banner` are no business of a developer who uses leyyo (the user, 2026-12-28): they
-    become internal commands. An internal command works as before, but `leyyo help`, the docs, the
-    site and the messages of other commands don't name it; `leyyo help --internal` lists them.
-    `leyyo new` and `leyyo doctor` stop asking an application for a banner. A project
-    outside has no test numbers then, so the templates and `leyyo generate` write
-    plain test names there, and the docs of `new --mono` no longer name the command.
-  - The rule (the user, 2026-12-28): a command a developer does not type by hand is internal. So are
-    `guard` (git runs it before a commit), `clean-check` (a step of publishing) and `hub` (signs a
-    message by hand, rarely; the docs of the hub still name it). What they print says what to do
-    without the name of the command.
-  - `assets` and `minify` are internal too (the user, 2026-12-28): they are steps of `build`.
-    The build doesn't minify by default; `leyyo build --minify` in the build script of the package
-    turns it on, the only place that says so, and `publish --minify` goes, as `publish` runs that
-    script (the user, 2026-12-28). Class and function names are always kept, source maps always
-    written. To weigh: the serverless template turns it on.
-
 #### Definitions sent to a server (user, 2026-12-28)
 
-- [cli-1088][low] Add `leyyo sync <kind>`: it registers what a package defines with a remote server and
-  keeps the two in line: `i18n`, `config` and `secret` first, later `enums`, `errors`, `schemas`
-  (JSON Schema) and others, with the kind names of `leyyo list`. It takes the place of
-  `leyyo texts export` and `texts send`; a new kind needs no new command.
-  - The kinds have the names of the hub's areas (`i18n`, `config`, ...), one list of names for
-    `list`, `sync` and the hub. The two don't overlap: `sync` says once per release what a package
-    defines; the hub says at run time what a service uses now, and brings the changes down. Look at
-    the config schemas first, which the hub declares at start.
-  - `sync --all`, `--dry-run` (shows the difference, sends nothing), `--check` (fails on a
-    difference, for CI).
-  - A secret's value is never read or sent, only its definition (name, type, required). A config
-    sends its definition and default.
-  - What was entered on the server wins: a config value set there, a text a translator corrected.
-  - It never deletes: a definition the code no longer has is marked unused, as an older version of
-    the service may still run.
-  - It reads the built package (`dist/leyyo.manifest.json`), so the server gets what the published
-    version holds; its place is the release pipeline, after `publish`.
-  - Leyyo defines the HTTP contract of the server and names no product; the address comes from the
-    config, the token from the environment. The contract is written first, as a proposal to the user.
+- [cli-1088][low] Add the kinds `enums`, `errors` and `schemas` (JSON Schema) to `leyyo sync`, beside `i18n`,
+  `config` and `secret`, with the kind names of `leyyo list`, the same server contract (cli-mono
+  `docs/design.md`) and the same rule: what was entered on the server wins, nothing is deleted.
 
 #### Type reflection (user, 2026-11-15)
 
@@ -720,22 +593,9 @@ See `common-mono/docs/security-review-2026-11.md`.
 
 ### i18n
 
-- [i18n-150][mid] Rename `Text` to `I18n` in what i18n exports (the user, 2026-12-28): `text` is the plain text
-  of a field in leyyo (`leyyo.core.PlainText`), so `TextCatalog` reads as something else. Before the
-  first release on npm, with no alias and no deprecation.
-  - `@leyyo/i18n-mono`, about 70 names: `TextCatalog` to `I18nCatalog`, `TextResource`, `TextBundle`,
-    `TextReadApi`, `TextClient`, `textCheck` to `i18nCheck` and so on, their FQNs and files,
-    `InvalidTextError`, `TextNotFoundError` and `TextFileVersionError` with their text keys.
-  - The environment: `TEXT_SERVER_*` and `TEXT_CACHE_*` to `I18N_SERVER_*` and `I18N_CACHE_*`,
-    `LEYYO_TEXT_SERVER_TOKEN` to `LEYYO_I18N_SERVER_TOKEN`. An old key that is still set stops the
-    start with the new name, so no setting is lost in silence.
-  - `textHub` to `i18nHub`; the area of the hub is `i18n` already.
-  - The routes stay below `/leyyo/i18n/`; `/leyyo/i18n/texts`, the read side, needs a name without
-    `texts` (proposed: `/leyyo/i18n/read`).
-  - The CLI: `list i18n` and `sync i18n` (cli-1087, cli-1088), no `leyyo texts`.
-  - To weigh: `texts` of the core, the reader of a package's own texts, under the same rule.
-  - Outside i18n-mono few files use the names (cli, server, common, nest-vs, the site). A server that
-    serves the contract extends these classes, so its people are told before the rename.
+- [i18n-151][mid] Give a catalog of the i18n server a version that a write must name (an `If-Match`, answered
+  with 412 when it moved on): `leyyo sync i18n` reads a catalog, merges it and writes it back whole,
+  so a text a translator saves between the two is lost. The command then reads and merges again.
 
 ### legacy
 
@@ -1930,7 +1790,7 @@ Tests and measurements over 10 minutes, and every timing measurement of nest-vs-
 
 #### cli
 
-- [cli-468][low] Bring the template of `leyyo new <name> --mono` up to the rules (found with leyyo/delayed-mono, 2026-11-25): without `--scope` the packages are named `delayed`, not `@leyyo/delayed`; `leyyo g fqn` writes `defineNamespace('delayed')` instead of `leyyo.delayed`; and its hook runs no `leyyo gen --check`, so a library with `@Lazy()` classes is never checked for stale records (common-1475's leftover, 2026-12-02). Checked 2026-12-14: the template makes no `/testing` folder and leyyo/delayed-mono keeps its suite in a `testing` workspace, so the `knip` part is gone. Left, each a decision of the user: the default scope and namespace when `--scope` is not given (a project outside the org is not `@leyyo`), and whether the hook (one content for every repo, checked by `leyyo doctor`) or `leyyo guard` runs `leyyo gen --check`.
+- [cli-468][low] Bring the template of `leyyo new <name> --mono` up to the rules (found with leyyo/delayed-mono, 2026-11-25): without `--scope` the packages are named `delayed`, not `@leyyo/delayed`; `leyyo g fqn` writes `defineNamespace('delayed')` instead of `leyyo.delayed`; and its hook runs no `leyyo extract --check`, so a library with `@Lazy()` classes is never checked for stale records (common-1475's leftover, 2026-12-02). Checked 2026-12-14: the template makes no `/testing` folder and leyyo/delayed-mono keeps its suite in a `testing` workspace, so the `knip` part is gone. Left, each a decision of the user: the default scope and namespace when `--scope` is not given (a project outside the org is not `@leyyo`), and whether the hook (one content for every repo, checked by `leyyo doctor`) or `leyyo guard` runs `leyyo extract --check`.
 
 #### Products (user, 2026-11-15)
 
@@ -1965,7 +1825,7 @@ Tests and measurements over 10 minutes, and every timing measurement of nest-vs-
   and a `default-prefix` class gives its FQN itself (`@Fqn(FQN.of('Order'))`, the extractor warning
   when it is missing); names off the pattern only warned about (an
   ESLint `warn`, the extractor, `leyyo doctor`), never an error; they just make no pair. Two
-  objects with one FQN are already reported by `leyyo gen` (`leyyo.core.fqn.duplicated`), and the
+  objects with one FQN are already reported by `leyyo extract` (`leyyo.core.fqn.duplicated`), and the
   site's `o-` and `n-` pages (namespaces, queries by prefix) read `objects` of its
   `catalogs.generated.json`; a richer catalog only has to reach that file.
 
