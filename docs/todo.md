@@ -210,12 +210,6 @@ See `docs/security-review-2026-11.md`.
 
 #### Stores (the user, 2026-12-07)
 
-#### From an outside review (the user, 2026-12-28)
-
-- [broker-655][low] List dead letters on Kafka (`WireDeadLetters.read` without `remove`), read with
-  an own consumer from the committed offset of `<service>.dlq-replay` and without committing. Selecting
-  one stays unsupported: nothing can be taken out of a log.
-
 ### bucket
 
 #### Impala products (user, 2026-12-03)
