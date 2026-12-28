@@ -2,8 +2,9 @@
 
 /**
  * Bundles `@leyyo/core` into ES modules (the leyyo `tol.2.3` rule): its cold start is the number of
- * files it loads, and one bundle halves its import time. Run in `workspaces/core` after tsc wrote
- * the declarations (`npm run x:build`).
+ * files it loads, and one bundle halves its import time. Run in `workspaces/core` after
+ * `leyyo build` (`npm run build`): the declarations, assets and manifest of `dist` stay, the code
+ * tsc wrote file by file is cleared for the bundle.
  *
  *   node ../../commands/bundle-core.cjs                  writes dist/
  *   node ../../commands/bundle-core.cjs --outdir <dir>   writes <dir> (the test of the bundle)
@@ -33,6 +34,15 @@ const PKG = JSON.parse(fs.readFileSync(path.join(CORE, 'package.json'), 'utf8'))
 if (PKG.name !== '@leyyo/core') {
   console.error(`bundle-core: run in workspaces/core, not in ${PKG.name ?? CORE}`);
   process.exit(1);
+}
+
+if (OUTDIR === 'dist') {
+  const dist = path.join(CORE, 'dist');
+  for (const name of fs.readdirSync(dist, { recursive: true, encoding: 'utf8' })) {
+    if (/\.js(\.map)?$/.test(name) && name.split(path.sep)[0] !== 'assets') {
+      fs.rmSync(path.join(dist, name));
+    }
+  }
 }
 
 /** The out name (without `.js`) of each entry: the `exports` entries and the isolated worker. */

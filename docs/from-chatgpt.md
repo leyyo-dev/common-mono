@@ -53,15 +53,15 @@ sending notifications to multiple recipients. Leave HTTP bulk and its keyed resp
 
 ```ts
 interface BatchFailedItem<T> {
-  reason: BaseError
-  data: T
+  reason: BaseError;
+  data: T;
 }
 
 interface BatchResult<T> {
-  success: number
-  failed: number
-  ignored: number
-  failedItems: BatchFailedItem<T>[]
+  success: number;
+  failed: number;
+  ignored: number;
+  failedItems: BatchFailedItem<T>[];
 }
 ```
 

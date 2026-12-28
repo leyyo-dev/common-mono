@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.103 (2026-12-28)
+
+leyyo build and leyyo extract in place of the build chain (cli-1087); the text of @Transitions
+
 ## 2.0.102 (2026-12-28)
 
 errorI18n and i18n name the translated texts (i18n-150); one Timeout and Duration, LogContextReader, DefineEnumOptions, name-clashes check (common-2286); leyyo extract in the hints (cli-1087)

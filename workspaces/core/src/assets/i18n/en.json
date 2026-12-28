@@ -69,6 +69,7 @@
     "TooEarlyError": "Too Early",
     "TooManyIssuesError": "More than {{limit}} problems below {{path}}; the rest is not checked",
     "TooManyRequestsError": "Too Many Requests",
+    "Transitions": "Must be one of the states {{states}}",
     "TypeCheckError": "Value does not match {{type}}",
     "TypeMismatchError": "Expected {{expected}} at {{path}}, got {{actual}}",
     "TypeMismatchError#reason": "Expected {{expected}} at {{path}}, got {{actual}} ({{reason}})",

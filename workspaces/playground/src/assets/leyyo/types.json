@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "package": {
+    "name": "@leyyo/playground"
+  },
+  "packages": {},
+  "versions": {},
+  "merged": true,
+  "types": {},
+  "handlers": {}
+}

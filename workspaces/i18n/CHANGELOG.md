@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.69 (2026-12-28)
+
+leyyo build and leyyo extract in place of the build chain (cli-1087); the text of @Transitions
+
 ## 2.0.68 (2026-12-28)
 
 common-i18n needs the core with errorI18n
