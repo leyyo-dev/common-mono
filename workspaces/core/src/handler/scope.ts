@@ -1,6 +1,19 @@
 import type { Token } from '../di/token.ts';
 
 /**
+ * The ids of a call without its values: what an error keeps of the call it was created in. One
+ * object per context, made at its first error; an id made or changed later is written to it too.
+ */
+export interface CallOrigin {
+  kind: string;
+  contextId: string | number;
+  /** The ids of the enclosing contexts followed by its own; only for a forked context. */
+  contextPath: readonly (string | number)[] | undefined;
+  /** Missing until something asks the context for it. */
+  correlationId: string | undefined;
+}
+
+/**
  * Where the values of a call live and how a call runs in them. The core works without one (each
  * handler call keeps its values in its own `HandlerContext`); `asl` plugs in async local
  * storage, so the values of a call can be read anywhere below it without passing them along.
@@ -16,6 +29,8 @@ export interface CallScope {
   readonly contextId?: string | number | undefined;
   /** The ids of the enclosing contexts followed by the active one, if the scope tracks them. */
   readonly contextPath?: readonly (string | number)[] | undefined;
+  /** The ids of the active context, for the errors created in it, if the scope tracks them. */
+  readonly origin?: CallOrigin | undefined;
   /**
    * Whether a key holds personal data, which is masked wherever context values leave (logs).
    * @see GDPR

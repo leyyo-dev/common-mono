@@ -14,6 +14,7 @@ import { assertErrorGroup } from './group.ts';
 import { MultipleError } from './multiple.error.ts';
 import { errorPool } from './error-pool.ts';
 import { errorServices } from './error-services.ts';
+import { dropOrigin } from './error-origin.ts';
 import { errorStateOf } from './error-state.ts';
 import type { ErrorParams, ErrorResponse, PublicError } from './types.ts';
 
@@ -225,6 +226,7 @@ function revive(
   const state = errorStateOf(err);
   if (state !== undefined) {
     state.isRevived = true;
+    dropOrigin(err);
   }
   const received: unknown = json.params;
   const params: ErrorParams = {};

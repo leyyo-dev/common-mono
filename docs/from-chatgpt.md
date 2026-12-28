@@ -1,6 +1,11 @@
 # Leyyo proposals from the Zebu review
 
-ChatGPT follow-ups grouped by Leyyo project. Original Phase 2 IDs and priorities are reserved in the shared numbering system. Move an accepted item back to [the main backlog](todo.md) with its existing ID.
+ChatGPT follow-ups grouped by Leyyo project, kept as they were proposed. Decided by the user on 2026-12-28; the open work is in the lists, not here:
+
+- Phase 1 of [the to-do list](todo.md): broker-642, broker-643, common-2287 (made smaller there).
+- Phase 2: log-100 and log-101 (both made smaller there), entity-1223, flow-412, flow-413.
+- Phase 4: BatchResult, as common-2291.
+- Every other item belongs to the products and is in their own list; its id here is not used again.
 
 ## app
 

@@ -82,6 +82,8 @@ class StackToolImpl implements StackTool {
         masked: undefined,
         messageOf: undefined,
         isRevived: false,
+        call: undefined,
+        trace: undefined,
       } satisfies ErrorState,
       enumerable: false,
     });

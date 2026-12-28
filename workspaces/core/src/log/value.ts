@@ -7,6 +7,7 @@ import { internalParamsOf, setOwn } from '../errors/param-tool.ts';
 import { knownPii } from '../pipeline/known-pii.ts';
 import { redact } from '../pipeline/output.ts';
 import type { AnyClass } from '../registry/registry.ts';
+import type { LogContext } from './record.ts';
 import { isDto } from '../pipeline/rules.ts';
 import { piiMasker } from '../pipeline/pii-masker.ts';
 
@@ -297,6 +298,11 @@ export interface LoggedError {
   readonly items?: readonly LoggedError[];
   /** Set when an earlier line wrote the same error; the stack and causes are then left out. */
   readonly alreadyLogged?: { readonly logger?: string; readonly count: number };
+  /**
+   * The call the error was created in (`errorOrigin`), only when the line is written elsewhere: in
+   * a call of another correlation id, or outside any call.
+   */
+  readonly origin?: LogContext;
 }
 
 /**

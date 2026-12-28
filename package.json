@@ -33,8 +33,8 @@
   "scripts": {
     "build": "npm run build --workspaces",
     "test": "vitest run",
-    "lint": "leyyo-build lint",
-    "lint:fix": "leyyo-build lint --fix",
+    "lint": "node --max-old-space-size=8192 node_modules/eslint/bin/eslint.js .",
+    "lint:fix": "node --max-old-space-size=8192 node_modules/eslint/bin/eslint.js . --fix",
     "format": "prettier --check .",
     "format:fix": "prettier --write .",
     "test:watch": "vitest",
@@ -55,9 +55,9 @@
   },
   "devDependencies": {
     "@leyyo/build": "^2.0.85",
-    "@leyyo/cli-eslint": "^2.0.65",
-    "@leyyo/cli-runner": "^2.0.113",
-    "@leyyo/cli-ts": "^2.0.53",
+    "@leyyo/cli-eslint": "^2.0.66",
+    "@leyyo/cli-runner": "^2.0.117",
+    "@leyyo/cli-ts": "^2.0.54",
     "@types/node": "^26.6.5",
     "@vitest/coverage-v8": "^5.0.5",
     "esbuild": "^0.28.2",

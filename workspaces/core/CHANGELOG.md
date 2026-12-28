@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.323 (2026-12-28)
+
+errors keep the ids of the call they were created in: errorOrigin, and error.origin on a log line of another flow (common-2287); the outside review and the SMS gateways placed in the todo
+
 ## 2.0.322 (2026-12-28)
 
 leyyo build and leyyo extract in place of the build chain (cli-1087); the text of @Transitions

@@ -472,6 +472,27 @@ const Redirect = defineInterceptor<RedirectEntry>({
 });
 ```
 
+## The call an error was created in
+
+A log line and an error report read the context of the moment they are written. An error that is
+kept and written later (a shared promise, work after the answer, an error handed to another call)
+would then stand under the wrong call or under none. So every Leyyo error keeps the ids of the call
+it was created in:
+
+```ts
+const origin = errorOrigin.find(error);
+// { kind: 'http', contextId: 42, correlationId: '...', traceId: '...', spanId: '...' }
+```
+
+- Only ids: the tenant, the user and the other values of the call are found by its correlation id
+  in the logs. The error never holds its request in memory.
+- `correlationId` is missing while nothing has asked the call for one; an error never makes it.
+- `from` keeps the origin of the Leyyo error it wraps; each item of a `MultipleError` keeps its own.
+- `undefined` for an error created outside a call, one received from another service and one that
+  is not a Leyyo error.
+- It is in no answer, `toJSON` or spread. A log line writes it as `error.origin`, only when the
+  line belongs to another flow (another correlation id) or to no call.
+
 ## Mapping errors
 
 `pipeline.mapError(ErrorClass, (error, ctx) => answer)` turns the errors of a class (and its

@@ -346,6 +346,11 @@ http#4·ab12cd34`, line breaks of values escaped, no colors. Levels: env (`LOG_L
   100 items, 100 keys, depth 10, 65,536 characters of fields; `LOG_MAX_*`, `setLimits` once);
   a cut line carries `truncated`. Errors: `ERROR_LOGGED` marks an error once written (a hidden
   property, a WeakMap for frozen errors); a second line has only its head and `alreadyLogged`.
+  An error keeps the ids of the call it was created in (`errorOrigin`, common-2287, 2026-12-28): a
+  pointer in `ERROR_STATE` to one object per context (`CallScope.origin`), made at the first error
+  of the call; never the values, which would keep the request alive. A line writes `error.origin`
+  only where its own correlation id differs. Measured: the same time per error (3.2 µs), 73 bytes
+  more on a live error, 8 on a call without one.
   Causes come from `$causes` or the `cause` chain (code, group, `alreadyLogged`; at most ten;
   cycles end it); `AggregateError` and `MultipleError` give `items`. Stacks drop
   `node:internal` frames and are shortened, each path kept 10 minutes (at most 5000): `~/` for

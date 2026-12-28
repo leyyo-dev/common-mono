@@ -2,6 +2,7 @@ import { CommonConfig } from '../config/common.config.ts';
 import { configCommits } from '../config/commit-signal.ts';
 import { config } from '../config/engine.ts';
 import { DeveloperError, setPublicParamsMasker } from '../errors/base.error.ts';
+import { errorOrigin } from '../errors/error-origin.ts';
 import type { DurationKind } from '../handler/duration.ts';
 import { callScope } from '../handler/scope.ts';
 import { callAttributes } from '../asl/call-attributes.ts';
@@ -27,6 +28,7 @@ import {
   toLogFields,
   toLoggedError,
   toLogValue,
+  type LoggedError,
   type LogLimits,
   type LogValueOptions,
   type LogValueTrack,
@@ -524,7 +526,9 @@ export class Logger {
       ...(name === undefined ? {} : { logger: name }),
       message,
       ...(merged === undefined ? {} : { fields: merged }),
-      ...(error === NO_ERROR ? {} : { error: toLoggedError(error, name, options, track) }),
+      ...(error === NO_ERROR
+        ? {}
+        : { error: withOrigin(toLoggedError(error, name, options, track), error, context) }),
       ...(durationMs === undefined ? {} : { durationMs }),
       ...(context === undefined ? {} : { context }),
       ...(mapped === undefined ? {} : { mapped }),
@@ -549,6 +553,26 @@ function snapshotOf(fields: LogFields): LogFields {
     setOwn(copy, key, fields[key]);
   }
   return copy;
+}
+
+/**
+ * The logged error with the call it was created in, when that is not the call of the line. The
+ * contexts of one flow share its correlation id, so an error of a forked context is not elsewhere.
+ */
+function withOrigin(
+  logged: LoggedError,
+  error: unknown,
+  context: LogContext | undefined,
+): LoggedError {
+  const origin = errorOrigin.find(error);
+  if (
+    origin === undefined ||
+    (context !== undefined &&
+      (origin.contextId === context.contextId || origin.correlationId === context.correlationId))
+  ) {
+    return logged;
+  }
+  return { ...logged, origin };
 }
 
 /** The context of the active call scope, if any. */

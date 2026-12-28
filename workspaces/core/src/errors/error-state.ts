@@ -1,4 +1,6 @@
 import type { ErrorParams } from './types.ts';
+import type { TraceIds } from '../asl/tracing.ts';
+import type { CallOrigin } from '../handler/scope.ts';
 
 /** The object a stack was captured on, with the name and message of that moment. */
 export interface StackHolder {
@@ -30,6 +32,10 @@ export interface ErrorState {
   messageOf: Error | undefined;
   /** Whether it came from another service, which sent no `$internal` (`reviveError`). */
   isRevived: boolean;
+  /** The ids of the call it was created in, shared by the errors of the call (`errorOrigin`). */
+  call: CallOrigin | undefined;
+  /** The span that was active when it was created. */
+  trace: TraceIds | undefined;
 }
 
 /**

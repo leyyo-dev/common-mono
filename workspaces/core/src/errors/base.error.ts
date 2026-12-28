@@ -1,6 +1,7 @@
 import { MAX_CAUSE_DEPTH, MAX_CAUSE_SCAN } from './constants.ts';
 import { developerWhere } from './developer-where.ts';
 import { ERROR_STATE, errorStateOf, type MaskedEntry } from './error-state.ts';
+import { keepOrigin, takeOrigin } from './error-origin.ts';
 import { formatOwnText, formatPublicText } from './error-i18n-source.ts';
 import { kindTool, type ErrorClass } from './kind.ts';
 import { internalParamsOf, paramTool, setOwn } from './param-tool.ts';
@@ -102,6 +103,7 @@ function initializeError(
     defineHidden(err, 'items', []);
   }
   stackTool.defineLazy(err, ctor.hasFrames === false ? undefined : boundary);
+  keepOrigin(err);
 }
 
 /**
@@ -611,6 +613,9 @@ function wrapError<T extends BaseError>(
     state.messageOf = error;
   }
   stackTool.defineLazy(err, boundary, error);
+  if (innerError !== undefined) {
+    takeOrigin(err, innerError);
+  }
   tellWatcher(err);
   return err;
 }

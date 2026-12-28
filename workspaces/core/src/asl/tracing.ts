@@ -1,5 +1,6 @@
 import { BaseError, DeveloperError } from '../errors/base.error.ts';
 import { token } from '../di/token.ts';
+import { setOriginTrace } from '../errors/error-origin.ts';
 import { callScope } from '../handler/scope.ts';
 import { backgroundWork } from '../lifecycle/background-work.ts';
 import type { HeaderBag } from './correlation.ts';
@@ -130,6 +131,7 @@ class TracingImpl implements Tracing {
       );
     }
     this._tracer = tracer;
+    setOriginTrace(() => tracer.activeIds());
   }
 
   start(name: string): TraceSpan | undefined {
@@ -246,6 +248,7 @@ class TracingImpl implements Tracing {
 
   $testReset(): void {
     this._tracer = undefined;
+    setOriginTrace(undefined);
     this._warned.clear();
   }
 

@@ -47,6 +47,11 @@ export function renderText(record: LogRecord): string {
   if (error !== undefined) {
     lines.push(`  ${escape(headOf(error))}`);
     lines.push(...guideLines(error));
+    if (error.origin !== undefined) {
+      const { kind, contextId, correlationId } = error.origin;
+      const flow = correlationId === undefined ? '' : ` (${correlationId})`;
+      lines.push(`  created in: ${escape(`${kind ?? 'call'} #${String(contextId)}${flow}`)}`);
+    }
     // The causes with their guide: a developer error wrapped by another (a config that cannot
     // load inside a lifecycle hook) keeps its fix, with the keys to set, in the text too.
     for (const cause of error.causes ?? []) {

@@ -142,6 +142,7 @@ export {
   type ErrorI18nSource,
 } from './errors/error-i18n-source.ts';
 export type { ErrorClass } from './errors/kind.ts';
+export { errorOrigin, type ErrorOrigin } from './errors/error-origin.ts';
 export { errorServices, type ErrorServices } from './errors/error-services.ts';
 export { errorHeaders, type ErrorHeaders } from './errors/error-headers.ts';
 export { ErrorsConfig } from './config/errors.config.ts';
@@ -667,7 +668,13 @@ export {
   type RequestTls,
 } from './handler/call-request.ts';
 export { Key } from './pipeline/key.ts';
-export { callScope, runInScope, setCallScope, type CallScope } from './handler/scope.ts';
+export {
+  callScope,
+  runInScope,
+  setCallScope,
+  type CallOrigin,
+  type CallScope,
+} from './handler/scope.ts';
 export {
   Email,
   Host,

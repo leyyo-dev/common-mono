@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
 import { DeveloperError } from '../errors/base.error.ts';
 import { knownPii, PiiValues } from '../pipeline/known-pii.ts';
-import { setCallScope, type CallScope } from '../handler/scope.ts';
+import { setCallScope, type CallOrigin, type CallScope } from '../handler/scope.ts';
 import { backgroundWork } from '../lifecycle/background-work.ts';
 import type { Token } from '../di/token.ts';
 import { ContextValues } from './context-values.ts';
@@ -37,6 +37,8 @@ interface Frame {
   readonly waitUntil: ((work: Promise<unknown>) => void) | undefined;
   /** What `run` or `fork` answered when it is a promise: the call ends when it settles. */
   ended: Promise<unknown> | undefined;
+  /** Its ids for the errors created in it; made at the first one, so other calls never pay. */
+  origin: CallOrigin | undefined;
 }
 
 /** The kind of the startup and shutdown context, whose personal data values belong to the process. */
@@ -239,6 +241,25 @@ export class Asl implements CallScope {
     return Object.freeze([...(frame.parentIds ?? []), frame.contextId]);
   }
 
+  /**
+   * The ids of the active context for the errors created in it (`errorOrigin`): one object per
+   * context, which never makes a correlation id nobody asked for.
+   * @internal
+   */
+  get origin(): CallOrigin | undefined {
+    const frame = this._storage.getStore();
+    if (frame === undefined) {
+      return undefined;
+    }
+    frame.origin ??= {
+      kind: frame.kind,
+      contextId: frame.contextId,
+      contextPath: frame.parentIds === undefined ? undefined : this.contextPath,
+      correlationId: frame.correlationId,
+    };
+    return frame.origin;
+  }
+
   /** The correlation id of the flow, carried across contexts and (by transports) services. */
   get correlationId(): string | undefined {
     const frame = this._storage.getStore();
@@ -250,7 +271,12 @@ export class Asl implements CallScope {
    * @throws {DeveloperError} `leyyo.core.asl.no-context` outside a context.
    */
   setContextId(id: ContextId): void {
-    this._frame('setContextId').contextId = id;
+    const frame = this._frame('setContextId');
+    frame.contextId = id;
+    if (frame.origin !== undefined) {
+      frame.origin.contextId = id;
+      frame.origin.contextPath = frame.parentIds === undefined ? undefined : this.contextPath;
+    }
   }
 
   /**
@@ -258,7 +284,11 @@ export class Asl implements CallScope {
    * @throws {DeveloperError} `leyyo.core.asl.no-context` outside a context.
    */
   setCorrelationId(id: string): void {
-    this._frame('setCorrelationId').correlationId = id;
+    const frame = this._frame('setCorrelationId');
+    frame.correlationId = id;
+    if (frame.origin !== undefined) {
+      frame.origin.correlationId = id;
+    }
   }
 
   /** Sets how context ids are made; a function without parameters (a counter by default). */
@@ -289,6 +319,7 @@ export class Asl implements CallScope {
       pii: { values: undefined },
       waitUntil: options?.waitUntil ?? this._storage.getStore()?.waitUntil,
       ended: undefined,
+      origin: undefined,
     };
     if (options?.values === undefined) {
       // Nothing to learn: no closure and no iterator a run (common-1892).
@@ -326,6 +357,7 @@ export class Asl implements CallScope {
       pii: parent.pii,
       waitUntil: parent.waitUntil,
       ended: undefined,
+      origin: undefined,
     };
     return this._ended(frame, this._storage.run(frame, fn));
   }
@@ -575,7 +607,13 @@ export class Asl implements CallScope {
    * (`setCorrelationId`) never pays for one that is thrown away (common-1892).
    */
   private _correlationIdOf(frame: Frame): string {
-    return (frame.correlationId ??= this._nextCorrelationId());
+    if (frame.correlationId === undefined) {
+      frame.correlationId = this._nextCorrelationId();
+      if (frame.origin !== undefined) {
+        frame.origin.correlationId = frame.correlationId;
+      }
+    }
+    return frame.correlationId;
   }
 
   private _frame(action: string, key?: Token<unknown>): Frame {
