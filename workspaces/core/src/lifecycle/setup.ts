@@ -43,9 +43,11 @@ export function setupError(
   message: string,
   params: ErrorParams = {},
 ): DeveloperError {
-  return state.isDone
-    ? new LateSetupError(code, message, params)
-    : new DeveloperError(code, message, params);
+  if (state.isDone) {
+    return new LateSetupError(code, message, params);
+  }
+  // eslint-disable-next-line leyyo/developer-error-key -- the caller passes the key as a literal
+  return new DeveloperError(code, message, params);
 }
 
 /** Back to "setup not done". Only for tests. */

@@ -1,7 +1,7 @@
 import { ErrorDef } from '../errors/error-def.ts';
 import { BaseError } from '../errors/base.error.ts';
 import type { ErrorParams } from '../errors/types.ts';
-import { FQN } from '../namespace.ts';
+import { FQN } from '../leyyo/namespace.ts';
 
 /** The message of a `TypeMismatchError` that knows why the value failed. */
 const REASON_MESSAGE = 'Expected {{expected}} at {{path}}, got {{actual}} ({{reason}})';

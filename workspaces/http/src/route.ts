@@ -17,6 +17,7 @@ import {
   type TypeInput,
   type TypeNode,
 } from '@leyyo/core';
+import { FQN } from './leyyo/namespace.ts';
 
 /**
  * HTTP methods a route can have. A `HEAD` route answers without a body (RFC 9110 9.3.2); without
@@ -68,9 +69,9 @@ if (!stereotypes.has('contract')) {
   });
 }
 
-const apiDef = builtin('leyyo.http.HttpApi', () =>
+const apiDef = builtin(FQN.of('HttpApi'), () =>
   registry.define<string, 'class'>({
-    fqn: 'leyyo.http.HttpApi',
+    fqn: FQN.of('HttpApi'),
     targets: ['class'],
     contexts: HTTP_CONTEXTS,
     tags: ['http'],
@@ -87,9 +88,9 @@ const apiDef = builtin('leyyo.http.HttpApi', () =>
  */
 export const HttpApi = apiDef.factory((path: string) => apiDef.decorate(path));
 
-const routeDef = builtin('leyyo.http.Route', () =>
+const routeDef = builtin(FQN.of('Route'), () =>
   defineEndpoint<RouteOptions>({
-    fqn: 'leyyo.http.Route',
+    fqn: FQN.of('Route'),
     context: HTTP_CONTEXTS,
     repeat: 'multiple',
     validate: (options) => {
@@ -98,26 +99,26 @@ const routeDef = builtin('leyyo.http.Route', () =>
   }),
 );
 
-const getDef = builtin('leyyo.http.Get', () =>
-  routeDef.alias({ fqn: 'leyyo.http.Get', defaults: { method: 'GET' } }),
+const getDef = builtin(FQN.of('Get'), () =>
+  routeDef.alias({ fqn: FQN.of('Get'), defaults: { method: 'GET' } }),
 );
-const postDef = builtin('leyyo.http.Post', () =>
-  routeDef.alias({ fqn: 'leyyo.http.Post', defaults: { method: 'POST' } }),
+const postDef = builtin(FQN.of('Post'), () =>
+  routeDef.alias({ fqn: FQN.of('Post'), defaults: { method: 'POST' } }),
 );
-const putDef = builtin('leyyo.http.Put', () =>
-  routeDef.alias({ fqn: 'leyyo.http.Put', defaults: { method: 'PUT' } }),
+const putDef = builtin(FQN.of('Put'), () =>
+  routeDef.alias({ fqn: FQN.of('Put'), defaults: { method: 'PUT' } }),
 );
-const patchDef = builtin('leyyo.http.Patch', () =>
-  routeDef.alias({ fqn: 'leyyo.http.Patch', defaults: { method: 'PATCH' } }),
+const patchDef = builtin(FQN.of('Patch'), () =>
+  routeDef.alias({ fqn: FQN.of('Patch'), defaults: { method: 'PATCH' } }),
 );
-const deleteDef = builtin('leyyo.http.Delete', () =>
-  routeDef.alias({ fqn: 'leyyo.http.Delete', defaults: { method: 'DELETE' } }),
+const deleteDef = builtin(FQN.of('Delete'), () =>
+  routeDef.alias({ fqn: FQN.of('Delete'), defaults: { method: 'DELETE' } }),
 );
-const headDef = builtin('leyyo.http.Head', () =>
-  routeDef.alias({ fqn: 'leyyo.http.Head', defaults: { method: 'HEAD' } }),
+const headDef = builtin(FQN.of('Head'), () =>
+  routeDef.alias({ fqn: FQN.of('Head'), defaults: { method: 'HEAD' } }),
 );
-const optionsDef = builtin('leyyo.http.Options', () =>
-  routeDef.alias({ fqn: 'leyyo.http.Options', defaults: { method: 'OPTIONS' } }),
+const optionsDef = builtin(FQN.of('Options'), () =>
+  routeDef.alias({ fqn: FQN.of('Options'), defaults: { method: 'OPTIONS' } }),
 );
 
 /** A `GET` route; its input comes from the path and the query by default. */
@@ -149,9 +150,9 @@ export const Options = optionsDef.factory((path = '') =>
   optionsDef.decorate({ method: 'OPTIONS', path }),
 );
 
-const bodyLimitDef = builtin('leyyo.http.BodyLimit', () =>
+const bodyLimitDef = builtin(FQN.of('BodyLimit'), () =>
   registry.define<number, 'class' | 'method'>({
-    fqn: 'leyyo.http.BodyLimit',
+    fqn: FQN.of('BodyLimit'),
     targets: ['class', 'method'],
     contexts: HTTP_CONTEXTS,
     tags: ['http'],
@@ -181,9 +182,9 @@ const bodyLimitDef = builtin('leyyo.http.BodyLimit', () =>
  */
 export const BodyLimit = bodyLimitDef.factory((bytes: number) => bodyLimitDef.decorate(bytes));
 
-const statusDef = builtin('leyyo.http.Status', () =>
+const statusDef = builtin(FQN.of('Status'), () =>
   registry.define<number, 'method'>({
-    fqn: 'leyyo.http.Status',
+    fqn: FQN.of('Status'),
     targets: ['method'],
     contexts: HTTP_CONTEXTS,
     tags: ['http'],
@@ -206,9 +207,9 @@ const statusDef = builtin('leyyo.http.Status', () =>
 /** The status of a successful call when it is not the default (201 for POST, 204 when empty, 200). */
 export const Status = statusDef.factory((status: number) => statusDef.decorate(status));
 
-const versionDef = builtin('leyyo.http.Version', () =>
+const versionDef = builtin(FQN.of('Version'), () =>
   registry.define<number, 'method'>({
-    fqn: 'leyyo.http.Version',
+    fqn: FQN.of('Version'),
     targets: ['method'],
     contexts: HTTP_CONTEXTS,
     tags: ['http'],
@@ -266,9 +267,9 @@ export const EVENT_STREAM_DEFAULTS = Object.freeze({ keepAliveMs: 15_000 });
 
 const EVENT = /^[a-z][a-z0-9]*(-[a-z0-9]+)*(\.[a-z][a-z0-9]*(-[a-z0-9]+)*)*$/;
 
-const eventStreamDef = builtin('leyyo.http.EventStream', () =>
+const eventStreamDef = builtin(FQN.of('EventStream'), () =>
   registry.define<EventStreamOptions, 'method'>({
-    fqn: 'leyyo.http.EventStream',
+    fqn: FQN.of('EventStream'),
     targets: ['method'],
     contexts: HTTP_CONTEXTS,
     tags: ['http'],
@@ -357,9 +358,9 @@ function isMediaTypeList(value: unknown): boolean {
   );
 }
 
-const routeDocDef = builtin('leyyo.http.RouteDoc', () =>
+const routeDocDef = builtin(FQN.of('RouteDoc'), () =>
   registry.define<RouteDocOptions, 'method'>({
-    fqn: 'leyyo.http.RouteDoc',
+    fqn: FQN.of('RouteDoc'),
     targets: ['method'],
     contexts: HTTP_CONTEXTS,
     tags: ['http'],
@@ -405,9 +406,9 @@ export const RouteDoc = routeDocDef.factory((options: RouteDocOptions) =>
 /** A class of errors a route can answer with. */
 export type ErrorClass = abstract new (...args: never[]) => BaseError;
 
-const throwsDef = builtin('leyyo.http.Throws', () =>
+const throwsDef = builtin(FQN.of('Throws'), () =>
   registry.define<readonly ErrorClass[], 'method'>({
-    fqn: 'leyyo.http.Throws',
+    fqn: FQN.of('Throws'),
     targets: ['method'],
     repeat: 'multiple',
     contexts: HTTP_CONTEXTS,

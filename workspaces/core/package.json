@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/core",
-  "version": "2.0.319",
+  "version": "2.0.320",
   "description": "Leyyo core for Node.js: decorator registry, type system, DI, lifecycle, handler pipeline, async local storage, config, logging",
   "keywords": [
     "leyyo",
@@ -34,22 +34,22 @@
   "type": "module",
   "exports": {
     ".": {
-      "@leyyo/source": "./src/index.ts",
+      "@leyyo/common-mono": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
     "./testing": {
-      "@leyyo/source": "./src/testing/index.ts",
+      "@leyyo/common-mono": "./src/testing/index.ts",
       "types": "./dist/testing/index.d.ts",
       "default": "./dist/testing/index.js"
     },
     "./editor": {
-      "@leyyo/source": "./src/editor/index.ts",
+      "@leyyo/common-mono": "./src/editor/index.ts",
       "types": "./dist/editor/index.d.ts",
       "default": "./dist/editor/index.js"
     },
     "./wire": {
-      "@leyyo/source": "./src/wire.ts",
+      "@leyyo/common-mono": "./src/wire.ts",
       "types": "./dist/wire.d.ts",
       "default": "./dist/wire.js"
     }
@@ -77,7 +77,7 @@
     "clean": "rimraf dist",
     "clean:all": "rimraf dist",
     "x:type": "tsc --noEmit",
-    "x:build": "tsc -p tsconfig.build.json && node ../../commands/bundle-core.cjs"
+    "x:build": "tsc -p tsconfig.build.json --emitDeclarationOnly --sourceMap false --inlineSources false && node ../../commands/bundle-core.cjs"
   },
   "leyyo": {
     "editor": {

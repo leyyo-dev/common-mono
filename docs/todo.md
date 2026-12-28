@@ -305,7 +305,7 @@ See `common-mono/docs/security-review-2026-11.md`.
 
 #### The `src/leyyo/` folder (user, 2026-12-27)
 
-- [cli-1085][low] Delete the code that knows the old layout (`src/namespace.ts`, `src/guard.ts`,
+- [cli-1085][low] Delete the code that knows the old layout (`src/leyyo/namespace.ts`, `src/leyyo/guard.ts`,
   `src/leyyo.<name>.gen.ts`; leyyo `fil.2.5`) once every project that uses leyyo stands on
   `src/leyyo/`: nothing needs it then. Before the first release on npm, so the old layout is never
   published.
@@ -1033,9 +1033,7 @@ The work is led by the comparison session; the code they change is in server-mon
 
 From the vs-nestjs list of 2026-12-24: every case where NestJS is ahead, on a feature Leyyo supports, that is not one of the deliberate trade-offs (`/trade-offs/` of the site) and not by design (trash, restore and history are attached by the product). R:n is a Scoreboard line of nest-vs-leyyo-mono's root README; W:topic:n is a line of `workspaces/<topic>/README.md`. Cases already covered by server-532, server-533, server-562, common-1892, common-1893 and nvl-1012 are not repeated.
 
-
 #### From the audit's NestJS comparison (report 05 of 2026-12-24, checked against the code at 23:50; the user, 2026-12-24: all of them)
-
 
 ### orm
 

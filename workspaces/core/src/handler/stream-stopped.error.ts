@@ -1,6 +1,6 @@
 import { ErrorDef } from '../errors/error-def.ts';
 import { BaseError } from '../errors/base.error.ts';
-import { FQN } from '../namespace.ts';
+import { FQN } from '../leyyo/namespace.ts';
 
 /**
  * The reader of a stream stopped before its end (a client that went away, a `break`), so the

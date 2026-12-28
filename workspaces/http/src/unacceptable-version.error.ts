@@ -1,5 +1,5 @@
 import { ErrorDef, NotAcceptableError } from '@leyyo/core';
-import { FQN } from './namespace.ts';
+import { FQN } from './leyyo/namespace.ts';
 
 /**
  * The client asked for an answer in a version the route does not have (`Accept: application/json;

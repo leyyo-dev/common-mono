@@ -37,7 +37,7 @@ Workspaces refer to each other with `"*"`. The developer tools (bump, commit, pu
 - A check that runs at start over the classes of the registry (`registry.classesBy`, a lifecycle extension's `attach`) runs on the classes of every unit loaded after the start too: the extension returns `catalog.onLoaded(...)` from `attach` and runs the same check on the event's `classes`. Listeners are awaited before the unit's providers, instances and hooks; a throw fails the load with that error (logged by the catalog), so a class that fails a check never serves (fail closed, common-1475 phase 4).
 - Never cache an FQN or a class name derived from it; read it with `getFqn`/`nameOf` where it is needed. FQNs are assigned at definition (`@Fqn`); a target whose FQN was read as missing cannot get one later (`leyyo.core.fqn.read-before-set`). Diagnostics that must not record the read use `peekFqn`.
 - A contract (an OpenAPI, AsyncAPI or GraphQL document, a schema, an error on the wire) names a class only through `contractNames` (`nameOf`, `nameOfNode`) and takes its names in a `contractNames.scope(...)`: never a counter (`_2`, `$1`, `001`); a class without an FQN is named by its class name with the warning `leyyo.core.fqn.missing`, two types of one name are `leyyo.core.contract.name-clash`. A class the framework makes declares its name with `contractNames.derive`, from its source.
-- Every project defines its namespace (its FQN prefix) once, in `src/namespace.ts`: `export const FQN = defineNamespace('com.company.project')`, and never exports it from the package. FQNs are built from it (`FQN.of('UserService')`, `FQN.sub('orders')`, `@Fqn(FQN)` for a class, which adds the class name); prefixes are not typed by hand.
+- Every project defines its namespace (its FQN prefix) once, in `src/leyyo/namespace.ts`: `export const FQN = defineNamespace('com.company.project')`, and never exports it from the package. FQNs are built from it (`FQN.of('UserService')`, `FQN.sub('orders')`, `@Fqn(FQN)` for a class, which adds the class name); prefixes are not typed by hand.
 - Projects and packages are referred to by their full name `{org}/{name}`, without `@` (e.g. `leyyo/core`, `leyyo/http-mono`), in comments, docs, commit messages and conversation; never by a bare name such as `core`. Only where npm requires it (`package.json` `name`/dependencies, `import` specifiers) the scoped form `@leyyo/core` is used.
 - What runs the application or does a local job for it is a provider (the leyyo `prv` rule): `<Tech>Provider.create(name?).<tech>({ ...library options }).<area>({ ...leyyo options }).attach()`: constructors are protected, `create` returns a setup object (`<Tech>Setup`, only setup methods, each called once, and `attach()`), `attach()` returns the provider (only what runs; no setup methods); one provider per area unless the area holds several by name (some with a default), each area an abstract `<Area>Provider` extending the core's `Provider` (`area`, `tech`, `name`, `native`) with its `<Area>Setup`, defined once with `provider.defineArea`; a setup left without `.attach()` is attached at the start; one package per provider (`@leyyo/<prefix>-<tech>`: `log-`, `server-`, `doc-`, `http-`) alone installs and re-exports its library; shutdown work goes on the lifecycle. `provider.get(Class, name?)` reads it, `provider.report()` / `print()` show what is plugged in. Leyyo's areas: `log-writer`, `log-schema`, `http-server`, `http-client`, `ws`, `api-doc`. Remote systems (databases, caches, brokers...) are not providers; outgoing HTTP sends through the `http-client` provider, its clients are plain `HttpClient`s of leyyo/http-mono.
 - The external standards the code follows (RFCs, ISO, W3C, OpenID, ...) are listed in `docs/standards.md`: the code that follows one names it with an `@see` tag in the JSDoc of its declaration (`@see RFC 9110 13.1.2`, `@see ISO 8601`: the id first, then the section), and a new standard or a package that newly relies on one is added to the table in the same change.
@@ -47,7 +47,7 @@ Workspaces refer to each other with `"*"`. The developer tools (bump, commit, pu
   lowest package both sides depend on (`httpPrefer` of `@leyyo/common-http`, read by the server
   and by `@leyyo/entity-http`); never string keys in `asl.memo`, which joins the reads of a call
   (decided by the user, 2026-12-03).
-- Packages import each other by package name (`@leyyo/core`). In development they resolve to source through the `@leyyo/source` condition, in builds to `dist/`.
+- Packages import each other by package name (`@leyyo/core`). In development they resolve to source through the `@leyyo/common-mono` condition, in builds to `dist/`.
 
 ## Build of the core
 
@@ -93,7 +93,7 @@ Workspaces refer to each other with `"*"`. The developer tools (bump, commit, pu
   and every group sits behind a synchronous API that runs at import (decorators, `hub.area`,
   `defineUnit`), so a load on use is either an `import()` (async: an API change, or a use before
   `lifecycle.start` that must wait and a use after it that must fail) or `require(esm)` through
-  `createRequire` (sync, but Vitest's transform and the `@leyyo/source` condition don't apply to
+  `createRequire` (sync, but Vitest's transform and the `@leyyo/common-mono` condition don't apply to
   it, an application's bundler doesn't follow it, and a second entry per group adds chunks and
   stack frames). An application that uses any of them (variants and `@Lazy` in 21 packages,
   `hub.use` in 10) pays the cost anyway, only later; the saving reaches only the smallest
@@ -184,7 +184,7 @@ at its version in `HEAD` or moves the version of a package that did not change.
 - `isolated.run` (`workspaces/core/src/isolated/`) starts a `worker_threads` Worker from
   `worker-main.ts` (listed as a knip entry: it is loaded by URL, never imported; in the bundle it is
   `dist/worker-main.js`). A worker does not go through Vitest's transform: tests give it the
-  options `['--conditions=@leyyo/source', '--import', 'tsx']` (`execArgv`), so it loads the
+  options `['--conditions=@leyyo/common-mono', '--import', 'tsx']` (`execArgv`), so it loads the
   TypeScript sources, and `['--import', 'tsx']` under `npm run test:dist`, so it loads the bundle
   the test process does (`LEYYO_TEST_MODE` of `vitest.shared.ts`; see `test/isolated.test.ts`).
 - Measured 2026-11-27 on the built core (Node 26, Apple silicon): a trivial isolated call takes

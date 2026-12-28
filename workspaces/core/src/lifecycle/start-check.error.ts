@@ -1,6 +1,6 @@
 import { ErrorDef } from '../errors/error-def.ts';
 import { MultipleError } from '../errors/multiple.error.ts';
-import { FQN } from '../namespace.ts';
+import { FQN } from '../leyyo/namespace.ts';
 
 /**
  * A start found several mistakes at once (common-1721): the `ConfigLoadError` of the config and

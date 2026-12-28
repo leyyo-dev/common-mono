@@ -1,6 +1,7 @@
 import { token } from '@leyyo/core';
 import type { HttpFile } from './file.ts';
 import type { HttpMethod } from './route.ts';
+import { FQN } from './leyyo/namespace.ts';
 
 /**
  * A request as the HTTP server (leyyo/server-mono) sees it, whatever the framework: its providers
@@ -77,4 +78,4 @@ export interface FaasRequest {
  * `ctx.setLocal(HTTP_REQUEST, request)`; a package that only reads it (the body and the route
  * parameters of `@leyyo/caller-idempotency`) reads it from here, without depending on the server.
  */
-export const HTTP_REQUEST = token<HttpRequest>('leyyo.http.Request');
+export const HTTP_REQUEST = token<HttpRequest>(FQN.of('Request'));

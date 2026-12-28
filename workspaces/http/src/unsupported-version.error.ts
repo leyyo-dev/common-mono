@@ -1,5 +1,5 @@
 import { ErrorDef, UnsupportedMediaTypeError } from '@leyyo/core';
-import { FQN } from './namespace.ts';
+import { FQN } from './leyyo/namespace.ts';
 
 /**
  * The client sent a body of a version the route does not have (`Content-Type: application/json;

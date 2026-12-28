@@ -207,7 +207,7 @@ first use, after both exist. Measured on built ESM processes (nest-vs-leyyo-mono
 
 ## The namespace of a package
 
-`defineNamespace('acme.sales')` in `src/namespace.ts` gives a package its FQN prefix; a given
+`defineNamespace('acme.sales')` in `src/leyyo/namespace.ts` gives a package its FQN prefix; a given
 prefix always wins (common-t985). Without one (`defineNamespace()`) the prefix is derived from the name of the
 package whose file calls it: the scope and the name without `@` and dashes
 (`@acme/sales-api` → `acme.salesapi`, `sales-api` → `salesapi`; `namespaceTool.derive`). FQNs are
@@ -2726,7 +2726,7 @@ load the TypeScript sources:
 
 ```ts
 const OPTIONS: IsolatedRunOptions = {
-  execArgv: ['--conditions=@leyyo/source', '--import', 'tsx'],
+  execArgv: ['--conditions=@leyyo/common-mono', '--import', 'tsx'],
 };
 await report.run('summarize', [period], OPTIONS);
 ```
@@ -3005,7 +3005,7 @@ owner })`, which refuses:
   `leyyo.core.pool.attach-in-construction`; injectables use what the application attached, by
   name;
 - an attach from the code of another package (one registered with its guard's
-  `import.meta.url`, from `src/leyyo/guard.ts` or `src/guard.ts`; the folder above `leyyo` counts
+  `import.meta.url`, from `src/leyyo/guard.ts` or `src/leyyo/guard.ts`; the folder above `leyyo` counts
   as the package's): `leyyo.core.pool.attach-from-package`. The attach of a library that the
   application uses is let through (`BaseAttach`, below). A callback of the application that a
   package calls is the application's own code and may attach.

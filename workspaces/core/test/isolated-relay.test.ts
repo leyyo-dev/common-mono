@@ -27,7 +27,7 @@ const OPTIONS: IsolatedRunOptions = {
   execArgv:
     process.env['LEYYO_TEST_MODE'] === 'dist'
       ? ['--import', 'tsx']
-      : ['--conditions=@leyyo/source', '--import', 'tsx'],
+      : ['--conditions=@leyyo/common-mono', '--import', 'tsx'],
 };
 const user = isolated.entry<RelayUser>(
   'isolated-test.RelayUser',

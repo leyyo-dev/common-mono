@@ -329,7 +329,7 @@ describe('warnings of the core', () => {
     const FQN = defineNamespace('velo.orders');
 
     // leyyo-sample-start: common#8
-    @Config(FQN.of('DbConfig'), { prefix: 'DB' })
+    @Config(FQN, { prefix: 'DB' })
     @Suppress('leyyo.core.config.unmatched', 'DB_LEGACY_URL is still set for the old release')
     class DbConfig {
       @Field('leyyo.core.PlainText')
@@ -337,7 +337,7 @@ describe('warnings of the core', () => {
     }
     // leyyo-sample-end
 
-    @Config(FQN.of('CacheConfig'), { prefix: 'CACHE' })
+    @Config(FQN, { prefix: 'CACHE' })
     class CacheConfig {
       @Field('leyyo.core.PlainText')
       host = 'cache.local';

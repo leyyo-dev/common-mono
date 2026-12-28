@@ -101,7 +101,7 @@ describe('bundle of the core', () => {
   test('[common-t1581] defines the same FQNs and keeps the same names as the sources', () => {
     const dir = bundle();
     const built = reportOf(pathToFileURL(join(dir, 'index.js')).href, []);
-    const source = reportOf('@leyyo/core', ['--conditions=@leyyo/source', '--import', 'tsx']);
+    const source = reportOf('@leyyo/core', ['--conditions=@leyyo/common-mono', '--import', 'tsx']);
     assert.ok(built.fqns.length > 100, `${String(built.fqns.length)} FQNs`);
     assert.deepEqual(built.fqns, source.fqns);
     assert.deepEqual(built.names, source.names);

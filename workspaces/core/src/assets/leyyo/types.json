@@ -6,6 +6,29 @@
   "packages": {},
   "versions": {},
   "types": {
+    "leyyo.core.ErrorChainLink": {
+      "fields": {
+        "name": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "items": {
+          "type": "leyyo.core.ErrorChainLink.items[] | undefined"
+        }
+      }
+    },
+    "leyyo.core.ErrorChainLink.items": {
+      "fields": {
+        "name": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        }
+      }
+    },
     "leyyo.core.ErrorItem": {
       "fields": {
         "name": {
@@ -38,6 +61,9 @@
         },
         "services": {
           "type": "string[] | undefined"
+        },
+        "chain": {
+          "type": "leyyo.core.ErrorChainLink[] | undefined"
         }
       }
     },

@@ -15,7 +15,7 @@ describe('one copy per process', () => {
 
   test('[common-t1180] a second copy of the guard throws a duplicate-package error with its name', async () => {
     // Another module id of the same file: a second copy of the package next to the first.
-    const again = '../src/guard.ts?again';
+    const again = '../src/leyyo/guard.ts?again';
     const error = await testTool.rejectionOf(import(again));
     assert.equal(
       testTool.codeOf(() => {

@@ -1,8 +1,8 @@
 import { Config, Field, Integer } from '@leyyo/core';
-import { FQN } from './namespace.ts';
+import { FQN } from '../leyyo/namespace.ts';
 
 /** The settings of the playground, read from `PLAYGROUND_*` by the config of `@leyyo/core`. */
-@Config(FQN.of('PlaygroundConfig'), { prefix: 'PLAYGROUND' })
+@Config(FQN, { prefix: 'PLAYGROUND' })
 export class PlaygroundConfig {
   /** `PLAYGROUND_GREETING`: what the speaker of the demo says. */
   @Field('leyyo.core.PlainText')

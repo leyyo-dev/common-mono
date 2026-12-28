@@ -2,7 +2,7 @@ import { ErrorDef } from '../errors/error-def.ts';
 import { MultipleError } from '../errors/multiple.error.ts';
 import type { RuleViolationError } from '../pipeline/rule-violation.error.ts';
 import type { TypeMismatchError } from './type-mismatch.error.ts';
-import { FQN } from '../namespace.ts';
+import { FQN } from '../leyyo/namespace.ts';
 
 /**
  * A value does not match its type; `items` holds one `TypeMismatchError` per wrong field and one

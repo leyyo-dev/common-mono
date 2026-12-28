@@ -9,6 +9,7 @@ import {
   type TypeNode,
 } from '@leyyo/core';
 import { Query } from './source.ts';
+import { FQN } from './leyyo/namespace.ts';
 
 /**
  * The largest value of a 32-bit signed integer (2³¹ − 1): the top of `limit`, `offset` and `total`,
@@ -23,7 +24,7 @@ const COUNT_RANGE = { min: 0, max: INT32_MAX };
  * How a list was cut: the paging the call really used and the number of matching records. A list
  * that is not paged leaves every field out (`{}`).
  */
-@Fqn('leyyo.http.HttpPagination')
+@Fqn(FQN)
 @Dto()
 export class HttpPagination {
   /** The limit the call used. */
@@ -61,7 +62,7 @@ export interface HttpPaging {
 }
 
 /** A list answer: its records in `items`, how the list was cut in `pagination`. */
-@Fqn('leyyo.http.HttpList')
+@Fqn(FQN)
 @Dto({ params: ['T'] })
 export class HttpList<T> {
   @Field('T[]')
@@ -124,7 +125,7 @@ const clamp = (value: unknown, range: { readonly min: number; readonly max: numb
   typeof value === 'number' ? Math.min(Math.max(Math.trunc(value), range.min), range.max) : value;
 
 const LimitRange = definePipe({
-  fqn: 'leyyo.http.LimitRange',
+  fqn: FQN.of('LimitRange'),
   // Before the validators: a value out of range is corrected, never refused by `Integer`.
   mode: 'beforeValidate',
   transform: (value) => clamp(value, LIMIT_RANGE),
@@ -136,7 +137,7 @@ const LimitRange = definePipe({
 });
 
 const OffsetRange = definePipe({
-  fqn: 'leyyo.http.OffsetRange',
+  fqn: FQN.of('OffsetRange'),
   mode: 'beforeValidate',
   transform: (value) => clamp(value, OFFSET_RANGE),
   properties: {
@@ -151,7 +152,7 @@ const OffsetRange = definePipe({
  * `class OrderQuery extends PageQuery { ... }`. Its FQN lets `leyyo gen` record a handler typed
  * `list(input: PageQuery)` without `@Input(PageQuery)`.
  */
-@Fqn('leyyo.http.PageQuery')
+@Fqn(FQN)
 export class PageQuery {
   @Query()
   @Field('leyyo.core.Integer')

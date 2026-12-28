@@ -1,7 +1,7 @@
 // The polyfill must be the first import: decorators in the modules below need Symbol.metadata.
 import './polyfill.ts';
 // Next: a second copy of leyyo/core fails before any of its definitions reach the shared registries.
-import './guard.ts';
+import './leyyo/guard.ts';
 
 export {
   createError,
@@ -34,12 +34,8 @@ export {
   type ProcessHost,
   type ProcessSignal,
 } from './lifecycle/process-host.ts';
-export {
-  SchemaConfig,
-  schemaSteps,
-  type SchemaStep,
-  type SchemaSteps,
-} from './lifecycle/schema-steps.ts';
+export { SchemaConfig } from './config/schema.config.ts';
+export { schemaSteps, type SchemaStep, type SchemaSteps } from './lifecycle/schema-steps.ts';
 export {
   connections,
   type Connection,

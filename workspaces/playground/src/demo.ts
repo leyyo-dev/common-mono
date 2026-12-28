@@ -8,11 +8,12 @@ import {
   Registry,
   token,
 } from '@leyyo/core';
+import { FQN } from './leyyo/namespace.ts';
 
 /** Greeting text, provided from the environment. */
-const GREETING = token<string>('leyyo.playground.Greeting');
+const GREETING = token<string>(FQN.of('Greeting'));
 /** Volume level, provided by an async factory (as a remote config value would be). */
-const VOLUME = token<number>('leyyo.playground.Volume');
+const VOLUME = token<number>(FQN.of('Volume'));
 
 /** Collects what the demo prints. */
 @Injectable()

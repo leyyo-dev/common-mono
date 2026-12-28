@@ -43,14 +43,14 @@ for (const [key, target] of Object.entries(PKG.exports)) {
   if (key === './wire') {
     continue;
   }
-  const source = target['@leyyo/source'];
+  const source = target['@leyyo/common-mono'];
   const built = target.default;
   // An entry of types only (`./wire`) has no code to bundle.
   if (built === undefined && typeof target.types === 'string') {
     continue;
   }
   if (typeof source !== 'string' || typeof built !== 'string') {
-    console.error(`bundle-core: exports["${key}"] needs "@leyyo/source" and "default"`);
+    console.error(`bundle-core: exports["${key}"] needs "@leyyo/common-mono" and "default"`);
     process.exit(1);
   }
   ENTRIES[built.replace(/^\.\/dist\//, '').replace(/\.js$/, '')] = source;
@@ -61,7 +61,7 @@ const wire =
     ? Promise.resolve()
     : esbuild.build({
         absWorkingDir: CORE,
-        entryPoints: { wire: WIRE['@leyyo/source'] },
+        entryPoints: { wire: WIRE['@leyyo/common-mono'] },
         outdir: OUTDIR,
         bundle: true,
         format: 'esm',

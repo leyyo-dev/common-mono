@@ -8,6 +8,7 @@ import {
   type TypeNode,
 } from '@leyyo/core';
 import type { HttpMethod, HttpRoute } from './route.ts';
+import { FQN } from './leyyo/namespace.ts';
 
 /** Where a field of an input DTO is read from (server) or written to (client). */
 export type HttpSource = 'path' | 'query' | 'header' | 'cookie' | 'body' | 'upload';
@@ -123,44 +124,44 @@ const SOURCE_RULES: Pick<DecoratorSpec<SourceOptions>, 'category' | 'tags' | 'va
   },
 };
 
-const pathDef = builtin('leyyo.http.Path', () =>
+const pathDef = builtin(FQN.of('Path'), () =>
   registry.define<SourceOptions, 'field' | 'accessor'>({
-    fqn: 'leyyo.http.Path',
+    fqn: FQN.of('Path'),
     targets: ['field', 'accessor'],
     ...SOURCE_RULES,
   }),
 );
-const queryDef = builtin('leyyo.http.Query', () =>
+const queryDef = builtin(FQN.of('Query'), () =>
   registry.define<SourceOptions, 'field' | 'accessor'>({
-    fqn: 'leyyo.http.Query',
+    fqn: FQN.of('Query'),
     targets: ['field', 'accessor'],
     ...SOURCE_RULES,
   }),
 );
-const headerDef = builtin('leyyo.http.Header', () =>
+const headerDef = builtin(FQN.of('Header'), () =>
   registry.define<SourceOptions, 'field' | 'accessor'>({
-    fqn: 'leyyo.http.Header',
+    fqn: FQN.of('Header'),
     targets: ['field', 'accessor'],
     ...SOURCE_RULES,
   }),
 );
-const cookieDef = builtin('leyyo.http.Cookie', () =>
+const cookieDef = builtin(FQN.of('Cookie'), () =>
   registry.define<SourceOptions, 'field' | 'accessor'>({
-    fqn: 'leyyo.http.Cookie',
+    fqn: FQN.of('Cookie'),
     targets: ['field', 'accessor'],
     ...SOURCE_RULES,
   }),
 );
-const bodyDef = builtin('leyyo.http.Body', () =>
+const bodyDef = builtin(FQN.of('Body'), () =>
   registry.define<SourceOptions, 'field' | 'accessor'>({
-    fqn: 'leyyo.http.Body',
+    fqn: FQN.of('Body'),
     targets: ['field', 'accessor'],
     ...SOURCE_RULES,
   }),
 );
-const uploadDef = builtin('leyyo.http.Upload', () =>
+const uploadDef = builtin(FQN.of('Upload'), () =>
   registry.define<SourceOptions, 'field' | 'accessor'>({
-    fqn: 'leyyo.http.Upload',
+    fqn: FQN.of('Upload'),
     targets: ['field', 'accessor'],
     ...SOURCE_RULES,
   }),

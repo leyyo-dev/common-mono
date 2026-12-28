@@ -317,7 +317,7 @@ object `velo.orders.OrderLine`), like Java packages or C# namespaces, and object
 under their namespace. It is not TypeScript's `namespace` keyword; nothing of it is in the code.
 The name was the user's choice over "package", which collides with the npm package.
 
-- In code today: `defineNamespace('velo.orders')` in `src/namespace.ts` is the project's root, and
+- In code today: `defineNamespace('velo.orders')` in `src/leyyo/namespace.ts` is the project's root, and
   `FQN.sub('returns')` a narrower namespace (`velo.orders.returns`); `@Fqn(FQN)` adds the class
   name. These only build names: the registry keeps no list of namespaces and has no query by
   prefix.

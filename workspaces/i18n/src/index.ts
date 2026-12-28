@@ -1,5 +1,5 @@
 // First: a second copy of the package fails before any of its definitions are made.
-import './guard.ts';
+import './leyyo/guard.ts';
 import { errorTexts, lifecycleExtensions, testResets } from '@leyyo/core';
 import { texts } from './texts.ts';
 

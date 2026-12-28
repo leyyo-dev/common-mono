@@ -5,10 +5,10 @@
     "noEmit": false,
     "rootDir": "src",
     "outDir": "dist",
+    "declaration": true,
+    "declarationMap": false,
     "sourceMap": true,
-    "inlineSources": true,
-    // The built app uses the built (dist) core, not its source.
-    "customConditions": []
+    "inlineSources": true
   },
   "include": ["src"],
   "exclude": ["src/assets"]

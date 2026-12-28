@@ -1,5 +1,5 @@
 import { ErrorDef } from '../errors/error-def.ts';
-import { FQN } from '../namespace.ts';
+import { FQN } from '../leyyo/namespace.ts';
 import { TypeMismatchError } from './type-mismatch.error.ts';
 
 /**

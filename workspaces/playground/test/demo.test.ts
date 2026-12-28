@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { config, ConfigLoadError } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import { runDemo } from '../src/demo.ts';
-import { PlaygroundConfig } from '../src/playground.config.ts';
+import { PlaygroundConfig } from '../src/config/playground.config.ts';
 
 afterEach(() => {
   config.$testReset();

@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/common-i18n",
-  "version": "2.0.65",
+  "version": "2.0.66",
   "description": "The texts of the Leyyo platform for Node.js: the i18n files of every package and of the application in layers, the language of the call, error texts, a text server and OTA",
   "keywords": [
     "leyyo",
@@ -28,12 +28,12 @@
   "type": "module",
   "exports": {
     ".": {
-      "@leyyo/source": "./src/index.ts",
+      "@leyyo/common-mono": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
     "./editor": {
-      "@leyyo/source": "./src/editor/index.ts",
+      "@leyyo/common-mono": "./src/editor/index.ts",
       "types": "./dist/editor/index.d.ts",
       "default": "./dist/editor/index.js"
     }
@@ -62,10 +62,10 @@
     "x:type": "tsc --noEmit"
   },
   "peerDependencies": {
-    "@leyyo/core": "^2.0.311"
+    "@leyyo/core": "^2.0.317"
   },
   "devDependencies": {
-    "@leyyo/core": "*"
+    "@leyyo/core": "^2.0.317"
   },
   "leyyo": {
     "editor": {

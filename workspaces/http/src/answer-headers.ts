@@ -1,7 +1,8 @@
 import { asl, token } from '@leyyo/core';
+import { FQN } from './leyyo/namespace.ts';
 
 /** The headers the call's packages asked for, by name; the last value of a name wins. */
-const BAG = token<Map<string, string>>('leyyo.http.AnswerHeaders', { snapshot: 'omit' });
+const BAG = token<Map<string, string>>(FQN.of('AnswerHeaders'), { snapshot: 'omit' });
 
 /**
  * Headers for the answer of a call whose transport gives its handlers no `HTTP_RESPONSE`: GraphQL

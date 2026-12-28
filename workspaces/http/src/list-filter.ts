@@ -13,6 +13,7 @@ import {
 } from '@leyyo/core';
 import { HttpList, PageQuery } from './list.ts';
 import { Body } from './source.ts';
+import { FQN } from './leyyo/namespace.ts';
 
 /** The most conditions of a filter, those of its groups counted: each runs on every record. */
 const MAX_CONDITIONS = 100;
@@ -23,14 +24,14 @@ const MAX_VALUES = 1000;
 
 /** A list has at most this many items; the document says `maxItems`. */
 const MaxItems = defineValidator<number>({
-  fqn: 'leyyo.http.MaxItems',
+  fqn: FQN.of('MaxItems'),
   message: 'Must have at most {{max}} items',
   check: (value, max) => (Array.isArray(value) && value.length > max ? { max } : undefined),
   properties: { 'json-schema': (max) => ({ maxItems: max }) },
 });
 
 /** One condition of a filter (`pag.2.5`): a field of the record, an operator and its values. */
-@Fqn('leyyo.http.HttpFilterCondition')
+@Fqn(FQN)
 export class HttpFilterCondition {
   /** A field of the record, dotted for a nested one. */
   @Field('leyyo.core.PlainText')
@@ -49,7 +50,7 @@ export class HttpFilterCondition {
  * is refused as a body of a wrong shape is (422), and the document says `minItems`.
  */
 const MinItems = defineValidator<number>({
-  fqn: 'leyyo.http.MinItems',
+  fqn: FQN.of('MinItems'),
   message: 'Must have at least {{min}} items',
   check: (value, min) => (Array.isArray(value) && value.length < min ? { min } : undefined),
   properties: { 'json-schema': (min) => ({ minItems: min }) },
@@ -61,14 +62,14 @@ const MinItems = defineValidator<number>({
  * or direction is one `ChoiceMismatchError` with the allowed values, as on `HttpFilterRequest`.
  */
 const Choice = defineValidator<readonly string[]>({
-  fqn: 'leyyo.http.FilterChoice',
+  fqn: FQN.of('FilterChoice'),
   message: 'Must be one of {{values}}',
   check: () => undefined,
   properties: { 'json-schema': (values) => ({ enum: [...values] }) },
 });
 
 /** Conditions of a filter joined with OR: one of them holds; two at least, no group in a group. */
-@Fqn('leyyo.http.HttpFilterGroup')
+@Fqn(FQN)
 export class HttpFilterGroup {
   /** The conditions, one of which holds. */
   @Field('leyyo.http.HttpFilterCondition[]')
@@ -78,7 +79,7 @@ export class HttpFilterGroup {
 }
 
 /** One field a list is sorted by. */
-@Fqn('leyyo.http.HttpFilterOrder')
+@Fqn(FQN)
 export class HttpFilterOrder {
   /** A field of the record, dotted for a nested one. */
   @Field('leyyo.core.PlainText')
@@ -93,7 +94,7 @@ export class HttpFilterOrder {
  * the conditions (joined with AND, a group of them with OR) and the sort in the body. Every part
  * is optional.
  */
-@Fqn('leyyo.http.HttpFilterRequest')
+@Fqn(FQN)
 export class HttpFilterRequest extends PageQuery {
   /** Free text, looked for in every text field of the record (case-insensitive). */
   @Body()

@@ -1,4 +1,5 @@
 import { asl, systemInfo, token, type HeaderBag } from '@leyyo/core';
+import { FQN } from './leyyo/namespace.ts';
 
 /** One hop of a `Via` header: `1.1 orders-service`, `HTTP/2 edge (Acme CDN)`. */
 export interface ViaHop {
@@ -21,7 +22,7 @@ const HOP = /^([!#$%&'*+.^_`|~0-9A-Za-z/-]+)\s+([!#$%&'*+.^_`|~0-9A-Za-z:[\]-]+)
 const NOT_TOKEN = /[^!#$%&'*+.^_`|~0-9A-Za-z-]/g;
 
 /** The hops of the incoming call, kept in its context. */
-const HOPS = token<readonly ViaHop[]>('leyyo.http.Via', { snapshot: 'omit' });
+const HOPS = token<readonly ViaHop[]>(FQN.of('Via'), { snapshot: 'omit' });
 
 /**
  * The `Via` header of HTTP: the hops a request went through. A server keeps the hops of an

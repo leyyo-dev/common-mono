@@ -1,6 +1,6 @@
 import { ErrorDef } from '../errors/error-def.ts';
 import { GatewayTimeoutError } from '../errors/http.errors.ts';
-import { FQN } from '../namespace.ts';
+import { FQN } from '../leyyo/namespace.ts';
 
 /**
  * The deadline of the call passed: the time its caller gave it (`Request-Timeout`, or the

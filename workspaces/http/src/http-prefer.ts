@@ -1,4 +1,5 @@
 import { asl, token, type HeaderBag } from '@leyyo/core';
+import { FQN } from './leyyo/namespace.ts';
 
 /** The preferences of a call and those the service applied. */
 interface PreferState {
@@ -7,7 +8,7 @@ interface PreferState {
 }
 
 /** The state of the active call; set only when the request has a `Prefer` header. */
-const STATE = token<PreferState>('leyyo.http.Prefer', { snapshot: 'omit' });
+const STATE = token<PreferState>(FQN.of('Prefer'), { snapshot: 'omit' });
 
 /** The most preferences read from one request; the rest are ignored. */
 const MAX_PREFERENCES = 16;

@@ -1,6 +1,6 @@
 import { ErrorDef } from '../errors/error-def.ts';
 import { UnprocessableContentError } from '../errors/http.errors.ts';
-import { FQN } from '../namespace.ts';
+import { FQN } from '../leyyo/namespace.ts';
 import type { ErrorParams } from '../errors/types.ts';
 
 /** A value breaks a validator. Its code is the validator's FQN, also the i18n key of its text. */

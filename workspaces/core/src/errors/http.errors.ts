@@ -1,7 +1,7 @@
 import { BaseError } from './base.error.ts';
 import { ErrorDef } from './error-def.ts';
 import { errorPool } from './error-pool.ts';
-import { FQN } from '../namespace.ts';
+import { FQN } from '../leyyo/namespace.ts';
 
 /**
  * Base of the errors with an HTTP status: one class per assigned 4xx and 5xx status. It has no

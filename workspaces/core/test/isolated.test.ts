@@ -44,7 +44,7 @@ const OPTIONS: IsolatedRunOptions = {
   execArgv:
     process.env['LEYYO_TEST_MODE'] === 'dist'
       ? ['--import', 'tsx']
-      : ['--conditions=@leyyo/source', '--import', 'tsx'],
+      : ['--conditions=@leyyo/common-mono', '--import', 'tsx'],
 };
 const REPORT_URL = new URL('./fixtures/isolated/report.ts', import.meta.url);
 const report = isolated.entry<Report>('isolated-test.Report', REPORT_URL);

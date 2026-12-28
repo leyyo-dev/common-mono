@@ -451,7 +451,7 @@ describe('ReplaceFields, the form of a mapped type alias', () => {
 describe('the records of the core', () => {
   test('[common-t1576] PublicError has a record, so a field of it is checked as one', () => {
     // The core's own folder, as its guard registers it (afterEach forgets every package).
-    packageAssets.add('@leyyo/core', new URL('../src/guard.ts', import.meta.url).href);
+    packageAssets.add('@leyyo/core', new URL('../src/leyyo/guard.ts', import.meta.url).href);
     typeRecords.$testReset();
     class Notice {
       @Field('leyyo.core.PublicError')

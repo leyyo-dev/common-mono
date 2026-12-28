@@ -1,6 +1,6 @@
 import { ErrorDef } from '../errors/error-def.ts';
 import { BaseError } from '../errors/base.error.ts';
-import { FQN } from '../namespace.ts';
+import { FQN } from '../leyyo/namespace.ts';
 
 /**
  * A call of the hub to its transport or topic source (consume, request, send, subscribe, stopping

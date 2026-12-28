@@ -1,6 +1,6 @@
 import { ErrorDef } from '../errors/error-def.ts';
 import { MultipleError } from '../errors/multiple.error.ts';
-import { FQN } from '../namespace.ts';
+import { FQN } from '../leyyo/namespace.ts';
 
 /**
  * Input does not pass the pipeline: `items` holds one `TypeMismatchError` per value of a wrong

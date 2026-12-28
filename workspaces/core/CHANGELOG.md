@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.320 (2026-12-28)
+
+the leyyo files stand in src/leyyo/ and names are FQN.of (fil.2); the system files are the ones every repository shares (tol.3.1); every lint rule of leyyo is on
+
 ## 2.0.319 (2026-12-27)
 
 core: a format type's problem names the format, not its primitive (leyyo.core.Port, not number), so a config key typed in one line says what it must be (nvl-1034, common-t2284)

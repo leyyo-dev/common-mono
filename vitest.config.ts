@@ -4,6 +4,4 @@ import { defineLeyyoConfig } from './vitest.shared.ts';
 export default defineLeyyoConfig({
   include: ['workspaces/*/test/**/*.test.ts'],
   coverage: ['workspaces/*/src/**/*.ts'],
-  // Only the runnable entry point; its logic is tested through demo.ts and env.ts.
-  coverageExclude: ['workspaces/playground/src/main.ts'],
 });

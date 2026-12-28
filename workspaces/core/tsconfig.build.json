@@ -1,5 +1,4 @@
-// Writes only the declarations of src (tests excluded) into dist/; the JavaScript is bundled by
-// esbuild (commands/bundle-core.cjs, the leyyo tol.2.3 rule).
+// Builds only src (tests excluded) into dist/.
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
@@ -7,8 +6,9 @@
     "rootDir": "src",
     "outDir": "dist",
     "declaration": true,
-    "emitDeclarationOnly": true,
-    "declarationMap": false
+    "declarationMap": false,
+    "sourceMap": true,
+    "inlineSources": true
   },
   "include": ["src"],
   "exclude": ["src/assets"]

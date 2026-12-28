@@ -241,7 +241,7 @@ container })` checks everything once (method, endpoint decorator, host, matching
   them carry no decorators, `fieldsOf` / `isDto` see their fields.
 
 - **Namespace:** `defineNamespace(prefix)` → `Namespace` with `of(name)`, `sub(name)`; `@Fqn(scope)`
-  adds the class name from the TC39 context. Each project keeps its namespace in `src/namespace.ts`, not
+  adds the class name from the TC39 context. Each project keeps its namespace in `src/leyyo/namespace.ts`, not
   exported (rule in `CONTRIBUTING.md`). The core's own `'leyyo.core.…'` strings are not moved to
   a scope yet.
 
@@ -601,7 +601,7 @@ AwsLambdaProvider.handler()`; the Lambda request id is the correlation id of a r
 - **One copy per process** (`workspaces/core/src/registry/package-guard.ts`): `packageGuard.register(name)`
   sets `Symbol.for('<name>/registry')` on `globalThis` and throws a developer error
   (`leyyo.core.package.duplicate`) when a copy is already there, also of the same version.
-  leyyo/core registers itself in `src/guard.ts`, imported right after the polyfill, so a second copy
+  leyyo/core registers itself in `src/leyyo/guard.ts`, imported right after the polyfill, so a second copy
   fails before it reaches the shared registries. Every other leyyo package registers itself the
   same way. `createTestStage()` gives a store of its own to `$testStage` / `$testUnstage`. A
   driver built on another driver gives `buildsOn` (`register(name, import.meta.url, { buildsOn })`);

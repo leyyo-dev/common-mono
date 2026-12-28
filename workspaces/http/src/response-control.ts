@@ -1,4 +1,5 @@
 import { token } from '@leyyo/core';
+import { FQN } from './leyyo/namespace.ts';
 
 /**
  * The attributes of a cookie an answer sets, as the `Set-Cookie` header has them (`maxAge` in
@@ -52,4 +53,4 @@ export interface HttpResponseControl {
 }
 
 /** The status and headers of the running HTTP call's answer: `ctx.find(HTTP_RESPONSE)`. */
-export const HTTP_RESPONSE = token<HttpResponseControl>('leyyo.http.Response');
+export const HTTP_RESPONSE = token<HttpResponseControl>(FQN.of('Response'));

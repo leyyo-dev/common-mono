@@ -29,8 +29,10 @@
     "skipLibCheck": true,
     // types defaults to [] in TS 6; Node types are added explicitly.
     "types": ["node"],
-    // Inside the monorepo, packages resolve to their source without a build (condition in package.json exports).
-    "customConditions": ["@leyyo/source"],
+    // Inside the monorepo, packages resolve to their source without a build (condition in package.json
+    // exports). Each Leyyo monorepo has its own condition: packages of another one come from the
+    // registry and must resolve to their dist/.
+    "customConditions": ["@leyyo/common-mono"],
     "noEmit": true
   }
 }
