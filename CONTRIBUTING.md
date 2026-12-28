@@ -61,7 +61,7 @@ Workspaces refer to each other with `"*"`. The developer tools (bump, commit, pu
   linked source maps carry the mappings but not the sources (no `sourcesContent`), and `src` is
   not shipped. The other packages keep tsc's output.
 - The sources left the maps on 2026-12-27 (the user, on the proposal of the session that works
-  the nvl items; nest-vs-leyyo-mono `workspaces/footprint`): they were 2.2 MB of the 7.0 MB
+  the nvl items; vs-nest-mono `workspaces/footprint`): they were 2.2 MB of the 7.0 MB
   package, a fifth of an application's runtime install (11.2 MB). A `where` (`developerWhere`) and Node.js's
   `--enable-source-maps` map a frame through the mappings alone, so every line an error names
   stays the line of the source; only a debugger stepping into the core shows no source text.
@@ -404,7 +404,7 @@ except where a line names the user.
 Decided by the session that worked the todo (common-1892, common-1893, server-532), not by the
 user.
 
-- **What was measured.** The soak application of `nest-vs-leyyo-mono` (copied, built packages, core
+- **What was measured.** The soak application of `vs-nest-mono` (copied, built packages, core
   2.0.278 and server 2.0.144 before the change), Apple M3 Max, Node.js 26.12.1, a shared machine at
   a load average of 13 to 55, the sides in turn. Bytes come from `total_allocated_bytes` of
   `node:v8` and pauses from `PerformanceObserver` (`gc`); both hold under load, latency does not.
@@ -523,7 +523,7 @@ Decided by proposal, by the session that works the nvl items (nvl-1016), not by 
 
 - A conflict of two decorators on one target (`def.conflicts`) used to be thrown when the second
   decorator was applied, so an import failed on it alone and a start found nothing else: five
-  mistakes at once were reported one in the first start (nest-vs-leyyo-mono `workspaces/mistakes`,
+  mistakes at once were reported one in the first start (vs-nest-mono `workspaces/mistakes`,
   nvl-t123). The process-wide registry now holds such a conflict during the setup
   (`registry.$leyyo.holdConflicts()`, set in `globalRegistry`), and the next `registry.check()`
   throws it, first and once; the start runs that check among its others, so the conflict comes
@@ -569,7 +569,7 @@ Decided by proposal, by the session that works the nvl items (nvl-1026), not by 
   without `{{` costs one `includes` more.
 - An error's text keeps a placeholder without a param as it is (common-t2114, the user's rule of
   2026-12-24); only a caller's text drops the placeholders of `$internal` and of a revived error.
-  So nest-vs-leyyo-mono `workspaces/live` (nvl-t292, an error's text) is unchanged.
+  So vs-nest-mono `workspaces/live` (nvl-t292, an error's text) is unchanged.
 - Tests: `workspaces/i18n/test/i18n.test.ts` (common-t2246).
 
 ## Notes on a language nobody translated (2026-12-26)

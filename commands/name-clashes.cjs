@@ -23,7 +23,7 @@ const ts = require('typescript');
 
 const LEYYO = path.resolve(__dirname, '..', '..');
 /** Repositories of samples and measurements; their packages are not for an application. */
-const SKIPPED = new Set(['nest-vs-leyyo-mono', 'playbook-mono', 'samples-mono']);
+const SKIPPED = new Set(['vs-nest-mono', 'playbook-mono', 'samples-mono']);
 
 /**
  * The package whose types name the rules and formats of other packages (`Email` of core, as a type

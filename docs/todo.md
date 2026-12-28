@@ -178,6 +178,8 @@ See `docs/security-review-2026-11.md`.
 
 #### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
+- [common-2301][low] Document `httpAnswerHeaders` in the `@leyyo/common-http` README; the package exports it and the README does not name it (feature map, 2026-12-29).
+
 ### app
 
 #### From the SDK list (user, 2026-11-18)
@@ -210,6 +212,8 @@ See `docs/security-review-2026-11.md`.
 
 #### Stores (the user, 2026-12-07)
 
+- [broker-657][low] Update the "In NestJS" texts of broker-mono's `docs/use-cases.md` to the installed NestJS 12.7.6: `@nestjs/resilience` has `@Timeout` and `@Retry`, `@nestjs/outbox` has an inbox, and `@Idempotent` exists (feature map, 2026-12-29).
+
 ### bucket
 
 #### Impala products (user, 2026-12-03)
@@ -239,6 +243,7 @@ See `docs/security-review-2026-11.md`.
 - [bucket-5][nth] **Multipart limits.** A stream upload to S3 uses the 5 MB parts of `Upload`, so an
   object ends at about 50 GB (10 000 parts); Azure uses 8 MB blocks (about 400 GB). A
   `.bucket({ partSizeBytes })` option when an application needs more.
+- [bucket-393][low] Add `multipart` to the `op` list of the metrics in the bucket base README; `metrics.ts` has it (feature map, 2026-12-29).
 
 ### cache
 
@@ -260,6 +265,8 @@ See `docs/security-review-2026-11.md`.
 
 See `common-mono/docs/security-review-2026-11.md`.
 
+- [caller-497][low] Bring caller-mono's documents in line with the code (feature map, 2026-12-29): the root README puts the memory idempotency store in `@leyyo/caller-testing`, it lives in `@leyyo/caller-idempotency`; `docs/design.md` section 8 is behind the idempotency README (uploaded files in the fingerprint, the session in the scope); the session-records README names SQL Server and Oracle but lists four containers; the `FiscalWide` types exist and nothing fills them: fill them or remove them.
+
 ### cli
 
 - [cli-2][nth] Port what is left of the legacy `@leyyo/leyyo-cli`: the package.json rule engine
@@ -272,7 +279,7 @@ See `common-mono/docs/security-review-2026-11.md`.
   `src/leyyo.<name>.gen.ts`; leyyo `fil.2.5`) once every project that uses leyyo stands on
   `src/leyyo/`: nothing needs it then. Before the first release on npm, so the old layout is never
   published.
-  - Waits for nest-vs-leyyo-mono, the only repository with packages on the old layout (26 on
+  - Waits for vs-nest-mono, the only repository with packages on the old layout (26 on
     2026-12-28); every other one moved.
   - cli-mono: the old places in `workspaces/manifest/src/project-layout.ts` and what asks it (`extract`,
     `generate`, `doctor` with `leyyo.cli.layout`, `convert`, `@leyyo/cli-eslint`, `@leyyo/cli-ts`),
@@ -309,6 +316,8 @@ See `common-mono/docs/security-review-2026-11.md`.
 #### From an outside review of the site (user, 2026-11-24)
 
 #### From the nvl measurements (vs-nestjs session, 2026-12-03)
+
+- [cli-1165][low] Bring the READMEs of cli-mono in line with the code (feature map, 2026-12-29): the eslint README lacks the rules `leyyo/fqn-short-form`, `leyyo/namespace-private` and `leyyo/error-def-fqn`; the runner README's command table lacks `assets`, `banner`, `minify`, `guard`, `clean-check`, `id` and `hub`; the base README says 42 generate kinds where the runner's table lists 46; `docs/use-cases.md` says coverage goes to `dist/leyyo.coverage.json`, the build README says `coverage/leyyo.coverage.json`.
 
 ### cloud
 
@@ -422,6 +431,7 @@ those with an SMTP host. Each becomes a driver once its cloud publishes a send A
   README): every driver moved off its SDK (Tencent, ACS, Alibaba on `@leyyo/http-signers`) and
   every driver on `@leyyo/cloud-*` (SES and Yandex, Azure Graph and ACS with Entra ID, Gmail with
   domain-wide delegation and `subject`) has run only against fakes.
+- [email-360][low] Name `@nestjs/mail` as NestJS's way of sending mail in `common-mono/docs/use-cases.md`: it names `@nestjs-modules/mailer`, while `@nestjs/mail` 1.0.1 is the installed and measured package (feature map, 2026-12-29).
 
 ### entity
 
@@ -469,6 +479,7 @@ See `common-mono/docs/security-review-2026-11.md`. The binding of an encrypted f
 #### Records contract (the user, 2026-12-07)
 
 - [record-16][np] Add `@leyyo/record-firebird` to leyyo/record-mono on `@leyyo/sql-firebird` (sql-387) once Firebird ships JSON functions (the user, 2026-12-16). Firebird 5 has no JSON type and no JSON functions, so a condition or an index on a property of the stored JSON is not possible; `JSON_VALUE`, `JSON_QUERY`, `JSON_EXISTS` and `JSON_TABLE` are pull requests for Firebird 6 (JSON kept as text), not confirmed released (checked 2026-12-16). With them, the store keeps the `(key, value, cas)` table of the other SQL stores and indexes properties with `COMPUTED BY` indexes. A store on Firebird 5 that scans every query in the process (no property or unique indexes) was weighed and turned down; it waits for Firebird 6 (the user, 2026-12-17).
+- [entity-1228][low] Rewrite the opening line of the `@leyyo/entity` README: it still lists "trash" and says "work in progress" beside "Stability: stable" (feature map, 2026-12-29).
 
 ### error
 
@@ -488,7 +499,7 @@ Error reporting to outside trackers (leyyo/error-mono; the error classes stay in
 #### Impala products (user, 2026-12-03)
 
 - Measured with the sample's store (vs-nestjs, server 2.0.82, core 2.0.170, file-chunked 0.2.14, 2026-12-10): tus is about five times faster (1000 MB in 942 ms against 5.3 s; per 8 MiB chunk about 44 ms and 80 ms of CPU against 8 ms and 16 ms) and 117–129 MiB lower at the peak; find where the time of a chunk goes (copies, the checksum, the store's writes).
-  - Also (vs-nestjs list of 2026-12-10, nest-vs-leyyo-mono b4b470f, server 2.0.82): three uploads at once 6.9 s against 1.0 s; peak RSS 478–501 against 349–384 MiB.
+  - Also (vs-nestjs list of 2026-12-10, vs-nest-mono b4b470f, server 2.0.82): three uploads at once 6.9 s against 1.0 s; peak RSS 478–501 against 349–384 MiB.
 - [file-173][imp] Once impala-rd's export product holds code, connect leyyo to it: leyyo/file-mono
   writes downloads (`xlsx`, chunked) inside a service and has no hook for an export run elsewhere,
   so ask the user where the leyyo/impala split lies when impala's side exists. Write its site page.
@@ -516,6 +527,7 @@ leyyo/saga-mono), `@leyyo/flow-entity` and the planned flow engine; see its `doc
 
 - [flow-263][nth] Wait for the same event several times in one wait (the user, 2026-12-03): a `count` on `SagaWait` (`waitFor: { event, key, count, timeoutMs }`, `workspaces/saga/src/saga.ts`) and on the `Wait` node of the engine (`workspaces/engine/src/logic-nodes.ts`, `_runWait`); the step's result or the node's output is then the list of the data of the signals, in the order they came, and the timeout says how many came. Today it takes a `Foreach` or `While` around a `Wait` in the engine, and one waiting step per event in a saga. Decide first whether two signals with the same data count twice (a sender that retries) or need an id of their own.
 - [flow-264][nth] Match a waiting run by a condition on the signal's data beside its key (the user, 2026-12-03): a `where` on `SagaWait` and on the `Wait` node, in the filter operators of `pag` (data, never a function: the run is kept in a store and another pod may take the signal), checked after the runs are found by the key (`saga-waits.ts` `signal`, `flow-engine.ts` `signal`); a signal that does not match leaves the run waiting. Today the sender checks before it signals, or an `If` node after the `Wait` does, which cannot go back to waiting without a loop.
+- [flow-422][low] Bring flow-mono's documents in line with the code (feature map, 2026-12-29): `docs/design.md` 4.1 lists a built-in `retry` logic node that the code does not have; the engine README says running through a queue "comes next" though it is built; the records README names nine databases and its tests run six.
 
 ### graphdb
 
@@ -546,6 +558,10 @@ maxDepth, where })`, `hasPath(from, to, { types, maxDepth })`, `ancestors` / `de
     transaction, and `run(query)` as the escape hatch.
   - Edge properties are filterable in every walk (an owner, an expiry), since products scope
     their graphs by them.
+
+### graphql
+
+- [graphql-278][low] Settle `docs/design.md` of graphql-mono, which contradicts itself on whether a taken name gets a number (feature map, 2026-12-29).
 
 ### grpc
 
@@ -583,7 +599,12 @@ maxDepth, where })`, `hasPath(from, to, { types, maxDepth })`, `ancestors` / `de
 
 See `common-mono/docs/security-review-2026-11.md`.
 
+- [http-392][low] Correct the count in the http-mono README: it says six libraries, there are seven providers with `@leyyo/http-node` (feature map, 2026-12-29).
+- [http-393][low] Make http-t328 steady on `@leyyo/http-ky` (a connection that breaks before the body is read): under `npm test -- --coverage` of the publish it failed once on 2026-12-29 with "Missing expected rejection (HttpClientNetworkError)" and passed on the next run; the shared suite is `workspaces/testing/src/client-suite.ts`.
+
 ### i18n
+
+- [i18n-153][low] Narrow section 6 of `i18n-mono/docs/design.md`: "no plural texts" holds only for the text server (feature map, 2026-12-29).
 
 ### legacy
 
@@ -628,6 +649,8 @@ See `common-mono/docs/security-review-2026-11.md`.
 
 A new monorepo, leyyo/lock-mono (the user, 2026-12-02): one lease and fence for every repo that holds a claim (review 2 finding family 5.1).
 
+- [lock-109][low] Settle what the lock records README says of its tests: it says the suite ran on SQL Server and Oracle, `docs/design.md` says it did not (feature map, 2026-12-29).
+
 ### migrate
 
 #### From the nvl measurements (vs-nestjs session, 2026-12-03)
@@ -657,10 +680,11 @@ A new monorepo, leyyo/lock-mono (the user, 2026-12-02): one lease and fence for 
   YugabyteDB, TiDB) and the Spanner emulator; run them on real clusters, the migrations (`migrateCheck`)
   included: CockroachDB's advisory lock across nodes, Spanner's lease row and schema changes on a
   real instance.
+- [newsql-160][low] Update `docs/use-cases.md` of newsql-mono: it calls CockroachDB's `40003` handling planned, the code has it (feature map, 2026-12-29).
 
 ### nvl
 
-The NestJS comparison repository leyyo-dev/nest-vs-leyyo-mono (private until leyyo is on npm).
+The NestJS comparison repository leyyo-dev/vs-nest-mono (private until leyyo is on npm).
 
 - [nvl-7][acc] Turn on the CI of the scenarios (the schedule and push triggers commented out in `.github/workflows/scenarios.yml`) once the leyyo packages are on a registry GitHub Actions can reach (the user, 2026-11-27: mid, the user's "hepsine mid yaz" through the vs-nestjs session, 2026-11-27, to be set later; from the NestJS comparison, `~/.claude/orgs/leyyo/notes/nestjs-advantages-2026-11-27.md` and `nestjs-complaints-2026-11-26.md`). (the user, 2026-12-02: acc, needs an npm publish)
 
@@ -672,7 +696,7 @@ The work is led by the comparison session; the code they change is in server-mon
   - Profile of 2026-12-12 (core 2.0.214, server 2.0.105, the soak app, 30 000 keep-alive reads with `--cpu-prof`, 8 connections): about 30 µs of CPU a read, `writev` 4.5 of it, no leyyo function above 0.8 µs self; the `$leyyo` view of `HandlerContext` no longer makes three named closures a call (reads +4%, about 40k -> 42k req/s). Left: a re-measure against NestJS by vs-nestjs on core 2.0.214. `asl.capture` takes the core's own store, no longer `AsyncLocalStorage.snapshot` (2026-12-14, the user asked again after keeping it on 2026-12-13): 0.03 against 0.59 µs and 180 against 610 bytes a call (Node 26); the context of another library goes along through `asl.carry({ capture, run })`, which `@leyyo/app-otel` uses for the OpenTelemetry context (common-t1923, app-t207).
   - Re-measured on 2.0.82 (vs-nestjs, server 2.0.82, core 2.0.170, file-chunked 0.2.14, 2026-12-10): a normal request before the slow clients 0.44–0.51 ms against 0.27–0.32 (Express) and 0.21–0.29 (Fastify); first-minute p50 too noisy that run, repeated on core 2.0.171.
   - On core 2.0.171 (vs-nestjs, core 2.0.171, server 2.0.82, `~/.claude/orgs/leyyo/notes/nvl-scratch/loop171.cjs`, 2026-12-10): `GET /parts/top` on one keep-alive connection p50 0.216 ms against 0.129 (Express) and 0.120 (Fastify), p99 0.681 against 0.222 / 0.260; on a new connection per request 0.43–0.54 ms, unchanged.
-  - On 2.0.86 (vs-nestjs list of 2026-12-10, nest-vs-leyyo-mono 10021fe, core 2.0.175, server 2.0.86): requests after the first in the first minute p50 higher in all six comparisons by 0.34–0.89 ms (all three runs of the day); slow-client's normal request median 0.28–0.43 against 0.19–0.29 ms; a small request on keep-alive beside `GET /parts` p50 0.19 against 0.12 ms; server 2.0.87 no longer reads a request without a body (`isWithoutBody`); re-measure.
+  - On 2.0.86 (vs-nestjs list of 2026-12-10, vs-nest-mono 10021fe, core 2.0.175, server 2.0.86): requests after the first in the first minute p50 higher in all six comparisons by 0.34–0.89 ms (all three runs of the day); slow-client's normal request median 0.28–0.43 against 0.19–0.29 ms; a small request on keep-alive beside `GET /parts` p50 0.19 against 0.12 ms; server 2.0.87 no longer reads a request without a body (`isWithoutBody`); re-measure.
   - Profile of 2026-12-11 (core 2.0.184, server 2.0.92, the slow-client app, 40 000 keep-alive `GET /parts/top` with `--cpu-prof` on a busy machine, so rough; scripts and profiles were in the leyyo-refactor scratchpad): about 43 µs of CPU a request against 23 (NestJS), GC 204 against 37 ms over the run, so allocation is much of it. Cut (2026-12-11, core 2.0.188): an absent value of a union that allows it is that member at once, and a failed trial records one shared marker instead of an error (common-t1855, common-t1856): `parseInput` of a DTO with five absent optional fields and a `null` 93 → 4.2 µs a call. Cut (2026-12-11, core 2.0.191): `HandlerContext` follows a source without the `signal` option of `addEventListener`, which cost 2.4 of the 2.6 µs (common-t1858); the two `AbortController`s cost 0.05 µs together and stay. Cut (2026-12-11, core 2.0.192): a call of a compiled handler makes no named closure (`HandlerCall` methods, `toBody` per handler, the checks passed inline), so the bundle's `keepNames` names none per call; a bare call 4.2 → 2.9 µs. Cut (2026-12-11, server 2.0.99): `_answerRoute` reads what the call left (locale, `Prefer`) in one `inScope` run with module functions, the cookie `Map` only when a cookie is set, five closures fewer. The cuts left, by expected gain: (5) the prepare callback: measured again on 2026-12-11 at about 1.8 µs without the `follow` listener (cut (3)), each step 0.15–0.25 µs and `httpCall.setAll` 0.49 µs (core 2.0.191); left only if a profile still shows it; (6) core output view options: the caller is read only with a field guard since core 2.0.193; the `VIEW` lookup and the spreads are left (small); (8) `new URL`: since server 2.0.95 a plain target is split by hand (`requestTarget.split`, 0.03 against 0.2 µs, server-t582); `requestTarget.check` is left; (9) about 14 async layers a request, three cut in server 2.0.100 (no `await` of a mounted route's load, of the content look without files, or of `replyFinisher.finish` without compression, server-t584); left: no `readBody` without a body, the `_answer` wrapper (1–1.5 µs); (10) per-route work per request (`headersOf` is one loop and `bodyLimitsOf` is kept per route since server 2.0.94): `mediaVersion.pick` (headers without parameters return version 1 at once since common-http 2.0.73, common-t1874), the `loopWatch.enter` label, config reads (`isBaggageTrusted`, the access log), the answer listeners about 0.9 µs (about 2.5 µs together). The first call of a route (server-537) builds the types.json expressions, the output plan, the DTO field plans, the metric children and the controller; they could be built in `setImmediate` chunks after `listen`, behind an option.
   - Cut 2026-12-18 (core 2.0.262, server 2.0.130): one call body per handler, the handler's per-handler
     arrows as methods of one `steps` object, no closures per log line, error stack or input field, a
@@ -704,8 +728,8 @@ The work is led by the comparison session; the code they change is in server-mon
     context, validation, output plan and metrics. Close it with the same soak.
 - [server-533][per] Lower the cost of a route at start: start to first answer grows +654 µs per route as built and +434 µs bundled against +255/+124 µs (Express) and +301/+195 µs (Fastify), so the lead at 50 routes is gone at about 200; cut so far (2026-12-10, a profile of `main-200`): the router sorted every route again on each add (now a binary insert, server-t550) and the effective decorators were rebuilt on every read (`classesBy` at start; now kept, common-t1788); cut (2026-12-11, server 2.0.102, core 2.0.199; a vitest bench of 40 controllers and 200 routes, mount 68 → 45 ms): a route problem made a `DeveloperError` with its stack also for a route it did not close (every route without security), and `compileHandler` found the default view set by catching an error per handler; and the route warnings of a mount read one stack for their `where`, not one each (server 2.0.103, 45 → 31 ms); left: re-measure, then the input plans built per route (`compileHandler`, `parseInput`); RSS at first answer at 200 routes 9–11 % above Express (vs-nestjs, nvl measurements of 2026-12-10, core 2.0.168, server 2.0.78, server-node 2.0.23; the user, 2026-12-10: "geri kalanları da hot yap").
   - Re-measured (vs-nestjs, server 2.0.82, core 2.0.170, file-chunked 0.2.14, 2026-12-10): per route 535 / 316 µs (built / bundled) against 237 / 122 (Express) and 344 / 152 (Fastify), was 654 / 434; heap per route 48.7 / 36.7 KB against 23.5 / 17.9; at 200 routes the bundle is now level with Express (184 against 189 ms); the first GET of forty lists 27.7 / 29.0 ms against 15.2 / 15.4 (Express) and 11.4 / 12.0 (Fastify), unchanged by the fixes.
-  - Also (vs-nestjs list of 2026-12-10, nest-vs-leyyo-mono b4b470f, server 2.0.82): RSS per route 159 / 142 KB against 74 / 83, RSS at 200 routes as built 136 against 127 MB; the first GET of a list costs 0.69–0.91 ms against 0.28–0.53 (the plans of a route made at its first call); the lead at 50 routes (34–100 ms) is used up at 200 by the per-route cost.
-  - On 2.0.86 (vs-nestjs list of 2026-12-10, nest-vs-leyyo-mono 10021fe, core 2.0.175, server 2.0.86), unchanged: a route costs 512 / 312 µs of start against 232 / 119 (Express) and 359 / 176 (Fastify); the first GET of forty lists 26 ms against 15 (Express) and 11 (Fastify); RSS at 200 routes as built 135 against 124 MB.
+  - Also (vs-nestjs list of 2026-12-10, vs-nest-mono b4b470f, server 2.0.82): RSS per route 159 / 142 KB against 74 / 83, RSS at 200 routes as built 136 against 127 MB; the first GET of a list costs 0.69–0.91 ms against 0.28–0.53 (the plans of a route made at its first call); the lead at 50 routes (34–100 ms) is used up at 200 by the per-route cost.
+  - On 2.0.86 (vs-nestjs list of 2026-12-10, vs-nest-mono 10021fe, core 2.0.175, server 2.0.86), unchanged: a route costs 512 / 312 µs of start against 232 / 119 (Express) and 359 / 176 (Fastify); the first GET of forty lists 26 ms against 15 (Express) and 11 (Fastify); RSS at 200 routes as built 135 against 124 MB.
   - On 2.0.216 (vs-nestjs, 2026-12-12): 397 / 234 µs against 212 / 108 (Express) and 243 / 152 (Fastify). A profile of `main-50` and `main-200` (2026-12-12) splits a route of the build as about half Node.js loading and compiling the 7 files of a resource (NestJS: 6, both ESM), a third running their decorators, the rest mounting; the bundle leaves out the loading, so Leyyo's own part is about the 126 µs the bundles differ by. Cut then (core 2.0.221, server 2.0.106; start of `main-200` about 5–10 ms less, inside the noise of 15 runs): `classesBy` reads one index of all decorators instead of every class per ask, `registry.check` skips a class that passed in the same registry state (common-t1906), the router splits each path once. Cut then (core 2.0.228, common-t1914): a mount of 40 controllers and 200 routes reads `decoratorsOf` 3779 times, about 3 of its 30 ms; a read of a linked class no longer walks its chain, and a member's entries come from an index kept with the effective entries (0.33 -> 0.14 µs a read). Cut then (core 2.0.229, common-t1018): decorating 200 controllers of five routes and their DTOs took 16.2 ms, about a fifth of it in the conflict checks, which went through every conflict pair for every entry; a decorator named in no conflict is now skipped at once (11.4 ms, about 5 µs a route). Re-measured on core 2.0.229 (vs-nestjs, 2026-12-13, 20 starts a row, load 3): 363 / 203 µs a route (built / bundled; 398 / 210 on 2.0.226) against 211 / 118 (Express) and 243 / 154 (Fastify), still about 1.7x Express; the whole start stays ahead of Express (+34% / +19% as built). Left: the rest of the per-route gap, about half of it Node.js loading the files of a resource (see the profile above).
   - On core 2.0.224 / server 2.0.109 (vs-nestjs, 2026-12-12, load 2.1–3.6): 383 / 206 µs a route against 215 / 106 (Express) and 270 / 148 (Fastify), within the ranges of the morning; RSS per route 146 KB against 66 KB as built.
   - Profile of the bundled `main-200` (2026-12-12, core 2.0.224): of 247 ms, Node compiles the 3.1 MB bundle 34 ms; the first decoration loads `CommonConfig`, whose `TZ` check (`Intl.DateTimeFormat`, loading the zone data) took 9.6 ms; mounting 200 routes 15 ms (`compileHandler` 5.9). Cut (core 2.0.225, common-t1910): the default `UTC` is taken without `Intl`.
@@ -735,14 +759,14 @@ The work is led by the comparison session; the code they change is in server-mon
     (Fastify), was 654 / 434 at the beginning. Leyyo answers first at 200 routes too: 210 against 256
     ms built, 148 against 173 ms bundled (Express); by the per-route costs the lead ends at about 490
     routes built and 430 bundled. The answer time does not grow with the routes.
-- [server-562][per] Find what the first minute adds (vs-nestjs list of 2026-12-10, nest-vs-leyyo-mono b4b470f, server 2.0.82): p99 at 60 s 4.00 against 2.95 ms (plain eager) and 4.15 against 3.21 (units, bundled); RSS grows 16–33 MB over the minute against 4–22; the first call of billing on the bundled eager row 3.1 ms median against 1.2.
+- [server-562][per] Find what the first minute adds (vs-nestjs list of 2026-12-10, vs-nest-mono b4b470f, server 2.0.82): p99 at 60 s 4.00 against 2.95 ms (plain eager) and 4.15 against 3.21 (units, bundled); RSS grows 16–33 MB over the minute against 4–22; the first call of billing on the bundled eager row 3.1 ms median against 1.2.
   - The RSS part read 2026-12-14 from the preload pass of `first-minute-2026-12-12-226.json`: the
     heap kept after a full collection grows 1.2 MB over the minute on both sides (Leyyo 45.4 ->
     46.6, NestJS 47.1 -> 47.9 MB, plain build), so nothing is kept; the larger RSS growth without a
     forced collection is the garbage of each request waiting for its collection (48.9 against 25.2
     KiB a request): common-1892.
   - Read 2026-12-11: the periodic work in the first minute is small (the loop watch ticks every 100 ms; `endpoint-memory` refresh; retries only on failures); the candidates are work done at the first call of a route (type expressions of types.json, the output plan, metrics children, lazy units) and the JIT. Needs a profile of the first minute (`--cpu-prof` and heap snapshots at 5 s and 60 s), run only when vs-nestjs is not measuring on the machine.
-  - On one vCPU (vs-nestjs, nest-vs-leyyo-mono 09ab8a0, core 2.0.184, server 2.0.92, `--cpus=1`, 512 MB, 2026-12-11): Leyyo wakes faster plain (`@Lazy()` 282–568 against 505–781 ms, ahead in 8 of 8), but the lead is spent within the minute: later requests 17–454 ms more by the medians in all 12 comparisons, time answering at 60 s from a bundle 1,825–1,979 against 1,466–1,676 ms, p99 at 60 s 5.17–5.77 against 4.12–4.57 ms (NestJS ahead in 7 of 12), the first call of billing on the eager row 4.4–17.1 against 1.1–7.7 ms, RSS at 60 s 3–9 MB more. Bundled, NestJS's lazy row gains 170–443 ms and the waking lead is gone. The per-request cost (server-532) shows more on one core.
+  - On one vCPU (vs-nestjs, vs-nest-mono 09ab8a0, core 2.0.184, server 2.0.92, `--cpus=1`, 512 MB, 2026-12-11): Leyyo wakes faster plain (`@Lazy()` 282–568 against 505–781 ms, ahead in 8 of 8), but the lead is spent within the minute: later requests 17–454 ms more by the medians in all 12 comparisons, time answering at 60 s from a bundle 1,825–1,979 against 1,466–1,676 ms, p99 at 60 s 5.17–5.77 against 4.12–4.57 ms (NestJS ahead in 7 of 12), the first call of billing on the eager row 4.4–17.1 against 1.1–7.7 ms, RSS at 60 s 3–9 MB more. Bundled, NestJS's lazy row gains 170–443 ms and the waking lead is gone. The per-request cost (server-532) shows more on one core.
   - 2026-12-18: the first call is about 60–67 µs at 200 routes against about 20 µs later: JIT warm-up
     and the first-use plans (types.json expressions, the output plan), which `SERVER_SHOULD_WARM_UP`
     covers in production; left: re-measure the first minute in vs-nestjs with the cuts of server-532.
@@ -794,14 +818,14 @@ The work is led by the comparison session; the code they change is in server-mon
     copied by the spreads of the request in `@leyyo/server`, so it cannot be made lazy without
     them), and the rest of the per-request functions (server-532).
 - [common-1892][per] Cut the short-lived garbage of a request (soak of 2026-12-11, nvl-66,
-  `nest-vs-leyyo-mono` `workspaces/soak/results/soak-2026-12-11.json`, core 2.0.196 / server 2.0.101):
+  `vs-nest-mono` `workspaces/soak/results/soak-2026-12-11.json`, core 2.0.196 / server 2.0.101):
   heapUsed starts at 59 MiB under load and heapTotal settles near 200 MiB against about 60 MiB of
   NestJS; RSS grows 208 -> 304 MiB in the first 30 min, then +3.7 MiB/h. The heapUsed floor is flat
   (22 -> 24 MiB): no leak. A sampling profile of the shop (core 2.0.212) gives per request: a list
   of 20 about 53 KiB (core 2.0.213), a read 38, a write 54, a refused write 105, a missing route 28. A present scalar of
   `T | undefined` that is a `T` as it is skips the check walk since 2026-12-14 (`isValue`,
   common-t1918; six such fields 2.75 -> 1.91 µs a cast). Measured 2026-12-14 on the first-minute app of
-  nest-vs-leyyo-mono (coupons, billing, rentals in turn, a sampling profile that keeps collected
+  vs-nest-mono (coupons, billing, rentals in turn, a sampling profile that keeps collected
   objects): 48.9 KiB a request against 25.2 (NestJS); luxon is 6.3 of both, Leyyo's own about 37. Cut the same day: `headerAliases.find` reads the lower-case name at once and scans without
   an array or a text per header (six reads 2.0 -> 0.9 µs, common-t1920); a union's members are
   sorted once, not per visit; a small walk resolves its refs without a map of its own; the
@@ -879,9 +903,13 @@ The work is led by the comparison session; the code they change is in server-mon
 
 #### NestJS ahead in the comparisons (the user, 2026-12-24)
 
-From the vs-nestjs list of 2026-12-24: every case where NestJS is ahead, on a feature Leyyo supports, that is not one of the deliberate trade-offs (`/trade-offs/` of the site) and not by design (trash, restore and history are attached by the product). R:n is a Scoreboard line of nest-vs-leyyo-mono's root README; W:topic:n is a line of `workspaces/<topic>/README.md`. Cases already covered by server-532, server-533, server-562, common-1892, common-1893 and nvl-1012 are not repeated.
+From the vs-nestjs list of 2026-12-24: every case where NestJS is ahead, on a feature Leyyo supports, that is not one of the deliberate trade-offs (`/trade-offs/` of the site) and not by design (trash, restore and history are attached by the product). R:n is a Scoreboard line of vs-nest-mono's root README; W:topic:n is a line of `workspaces/<topic>/README.md`. Cases already covered by server-532, server-533, server-562, common-1892, common-1893 and nvl-1012 are not repeated.
 
 #### From the audit's NestJS comparison (report 05 of 2026-12-24, checked against the code at 23:50; the user, 2026-12-24: all of them)
+
+- [nvl-1147][mid] Turn the rows of `vs-nest-mono/docs/verdicts.md`, "Where NestJS is ahead" (37 rows on 2026-12-29), into todo items of their repositories, or close them with a written decision: each is a gap of Leyyo with no gain behind it or a chosen price where NestJS stays ahead (a field without a rule is writable by everyone; no `Retry-After` on an open circuit's 503; a `POST` retry found at the first call, not at the start; the output check runs after the write; `repo.update` without a revision loses updates; reserved heap under load about three times NestJS's; no status field in the log; and the rest).
+- [nvl-1148][mid] Verify the NestJS column of the feature map (`vs-nest-mono/docs/map/*.json`, 12,720 rows on 2026-12-29): the `absent` values were read from the types and READMEs of the installed packages or from Leyyo's own `use-cases.md`, never run. Check first the areas whose official NestJS package is not installed (`@nestjs/elasticsearch`, `@nestjs/mongoose`, `@nestjs/graphql`, `@nestjs/serve-static`, `@nestjs/bull`) and the files whose writers were cut off before reporting (sms, payment, llm, orm, record, websocket, grpc, security, protect, doc, scheduler, delayed, outbox); a value that cannot be shown becomes `unknown`.
+- [nvl-1149][low] Measure again the rows of `vs-nest-mono/docs/reasons` that carry `pending` or kind `unknown` (11 unknown on 2026-12-29: the bundled waking request, the small request on a kept-alive connection, soak latency, the first POST of cold-start), and run upload-content-check with `@leyyo/file-probe` imported in the sample; the soak rows of the Scoreboard still show the runs of 2026-12-11 and 12 though the README has the run of 2026-12-24.
 
 ### orm
 
@@ -1060,6 +1088,8 @@ See `common-mono/docs/security-review-2026-11.md`. The unauthenticated revocatio
 
 #### Format types (user, 2026-11-15)
 
+- [rule-301][low] Bring rule-mono's documents in line with the code (feature map, 2026-12-29): the `@leyyo/rule` README lists `isPlainObject`, which `src/index.ts` does not export (export it or drop the line); `docs/use-cases.md` says every pipe is idempotent and calls the Standard Schema bridge planned, while the pipe README names pipes that are not and the bridge exists.
+
 ### scanner
 
 #### Later (user, 2026-11-26)
@@ -1071,6 +1101,7 @@ See `common-mono/docs/security-review-2026-11.md`. The unauthenticated revocatio
   samples of the docs; check the object key encoding of the EventBridge event (`objectKey`) and the
   exact CloudEvents form of Defender's event there (`SCANNER_AWS_*` without `_ENDPOINT`,
   `SCANNER_AZURE_*`, `dsr.7.1`).
+- [scanner-134][low] Say in the ClamAV README that the `transport-exceptions` health entry is the core's, not scanner-mono's (feature map, 2026-12-29).
 
 ### scheduler
 
@@ -1096,6 +1127,8 @@ Postponed on 2026-11-06 while designing (see `design.md`).
 #### Docs out of date (user, 2026-11-17)
 
 Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
+
+- [search-492][low] Correct the use cases of search-mono: they say `@nestjs/terminus` has a health indicator for Elasticsearch; the installed terminus has none (feature map, 2026-12-29).
 
 ### security
 
@@ -1262,6 +1295,8 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 #### Edge readiness (user, 2026-11-22)
 
+- [sql-522][low] Correct two documents of sql-mono and newsql-mono (feature map, 2026-12-29): the design docs give the pool-acquire default as 10 s where the code has 15 s; `connectionScope: 'request'` is documented in sql, document, cache and email though it is only reserved and every driver refuses it: say so where it is named.
+
 ### template
 
 ### test
@@ -1310,6 +1345,8 @@ memory.
 Webhooks of leyyo/webhook-mono (2026-11-26): sending to URLs that users register, and the signature
 check of received ones; see its `docs/design.md`. Nothing is open (2026-11-26).
 
+- [webhook-202][low] Correct `docs/use-cases.md` of webhook-mono: it says NestJS has no webhook receiver; `@nestjs/webhooks` 1.0.1 has one (dispatch in the caller's transaction, `processInTransaction`, bulk replay), so say what each side has (feature map, 2026-12-29).
+
 ### websocket
 
 #### Impala products (user, 2026-12-03)
@@ -1343,9 +1380,9 @@ check of received ones; see its `docs/design.md`. Nothing is open (2026-11-26).
 
 ### Before the first npm release
 
-Tests and measurements over 10 minutes, and every timing measurement of nest-vs-leyyo-mono whatever its length, run only before an npm publish (leyyo rule `npm.2`, the user, 2026-12-28): these wait for the measurements of the release. Their code parts (a fix the measurement is to show) can be done before.
+Tests and measurements over 10 minutes, and every timing measurement of vs-nest-mono whatever its length, run only before an npm publish (leyyo rule `npm.2`, the user, 2026-12-28): these wait for the measurements of the release. Their code parts (a fix the measurement is to show) can be done before.
 
-- [nvl-1012][per] Run the soak again (nest-vs-leyyo-mono `workspaces/soak`, 60 min at 250 requests a second, the Leyyo row; the NestJS rows of 2026-12-24, 02:00–05:00, stand) on `@leyyo/core` 2.0.282 and `@leyyo/server` 2.0.147, at 20:00 on 2026-12-24 (the user), for common-1892, common-1893 and server-532. The leyyo-refactor session holds its work from the START to the END. Then the RSS, `heapTotal`, p50 and p99 against NestJS go into the README of the topic and to leyyo-refactor.
+- [nvl-1012][per] Run the soak again (vs-nest-mono `workspaces/soak`, 60 min at 250 requests a second, the Leyyo row; the NestJS rows of 2026-12-24, 02:00–05:00, stand) on `@leyyo/core` 2.0.282 and `@leyyo/server` 2.0.147, at 20:00 on 2026-12-24 (the user), for common-1892, common-1893 and server-532. The leyyo-refactor session holds its work from the START to the END. Then the RSS, `heapTotal`, p50 and p99 against NestJS go into the README of the topic and to leyyo-refactor.
 - [nvl-1055][per] first-minute (measured again 2026-12-27 on core 2.0.319 / server 2.0.168, nest-vs 63f549f and f192e32; the eager first calls are equal now, on the developer machine and on one vCPU): bundled, `@Lazy()` wakes a little after `LazyModuleLoader`: on rentals 195 ms against 186 on the developer machine, 252 against 223 on one vCPU and 512 MB (equal within the ranges), while bundling makes it 32 % slower on `/ping` (137 to 181 ms) and `LazyModuleLoader` 10 % faster. Find what the bundle adds to a lazy wake (a module run at first import that `node dist` does not run) and measure the bundled lazy rows again. The RSS at 60 s, plain eager 216 MB against 196, is server-562.
 - [nvl-1057][per] watch-loop (measured again 2026-12-28, 00:00-02:30, `@leyyo/create` 2.0.128 with `@leyyo/cli` 2.0.186; a type error is served, a syntax error keeps the app of before): a save takes 955 ms to the first answer against 544 (NestJS tsc), 1,181 against 584 with 30 more resources; without the generator step 608 and 694. So `leyyo gen` is about 350 ms of a save (490 with 30 more resources), and the parsed files the watch keeps since cli 2.0.186 do not show in the loop. Make the generator step of a save cheap (the same work as nvl-1062), then measure the loop again.
 - [nvl-1058][per] hung-downstream (measured again alone 2026-12-27, nest-vs cde15e3): with a time limit the highest RSS is 211.3 MiB against 180 (was 234.2 against 186.8); the same application on `@leyyo/http-axios` is 185.6. The rest is Node.js's `fetch`: undici holds about 28 MiB once it sent its first calls (30 calls: +30 MiB against +2 on `node:http`). Add a client provider on `node:http` (http-mono) and decide whether `leyyo new` takes it as its default instead of `@leyyo/http-fetch`; then measure the row again.
@@ -1441,12 +1478,12 @@ Tests and measurements over 10 minutes, and every timing measurement of nest-vs-
 #### From the notes (user, 2026-11-17)
 
 - [common-84][low] Phase 2 (the user, 2026-11-28): rewrite a repo's git history to drop the old local test password `Fener77!!`
-  - Learned 2026-12-02 on nest-vs-leyyo-mono: a rewrite plus a force push is not enough on GitHub, which keeps the old commits reachable by their SHA (`repos/<org>/<repo>/commits/<sha>` answered for 480adcd, 45cdc51 and f1352c1 after the push). Before a rewritten repo goes public it is either deleted and recreated from the clean history, or GitHub Support purges its unreachable objects ("remove cached views and dereferenced commits"); then verify with requests for the old SHAs, never with a clone. nest-vs-leyyo-mono is done: recreated from a fresh single-branch clone of the clean history (`main` at `7cd4e5a`), the old repo deleted, the old SHAs 404 anonymously, public again on 2026-12-02. The method for the other 20 repos: rewrite locally, create a NEW repo from a fresh single-branch clone of the clean history, delete the old one, check the old SHAs anonymously (web 404, API 422), then make it public.
+  - Learned 2026-12-02 on vs-nest-mono: a rewrite plus a force push is not enough on GitHub, which keeps the old commits reachable by their SHA (`repos/<org>/<repo>/commits/<sha>` answered for 480adcd, 45cdc51 and f1352c1 after the push). Before a rewritten repo goes public it is either deleted and recreated from the clean history, or GitHub Support purges its unreachable objects ("remove cached views and dereferenced commits"); then verify with requests for the old SHAs, never with a clone. vs-nest-mono is done: recreated from a fresh single-branch clone of the clean history (`main` at `7cd4e5a`), the old repo deleted, the old SHAs 404 anonymously, public again on 2026-12-02. The method for the other 20 repos: rewrite locally, create a NEW repo from a fresh single-branch clone of the clean history, delete the old one, check the old SHAs anonymously (web 404, API 422), then make it public.
     right before that repo goes public, one repo at a time (the user, 2026-11-28): a backup first,
     then `git filter-repo --replace-text`, a force push (allowed for this by the user), and the other
     sessions told to fetch again. 20 repos hold it in their history (broker, cache, cli, columnar,
     common, docker-compose, document, email, history, legacy, mqtt, newsql, playbook, pubsub, queue,
-    samples, scanner, search, site, sql). nest-vs-leyyo-mono was rewritten and force-pushed on
+    samples, scanner, search, site, sql). vs-nest-mono was rewritten and force-pushed on
     2026-12-02 (`filter-branch --tree-filter`, as git-filter-repo is not installed; its mirror backup
     is its `_backup/history-2026-12-02.git`). No working tree holds it since 2026-11-28 (leyyo dck.2.5).
 
@@ -1582,7 +1619,7 @@ Tests and measurements over 10 minutes, and every timing measurement of nest-vs-
 
 ### nvl
 
-- [nvl-1064][per] Work the cases where both sides are equal, to get Leyyo ahead, once the NestJS-ahead items of Phase 1 are done (the user, 2026-12-24; moved to Phase 2 on 2026-12-27). Only parity that comes from NestJS's own engineering counts; parity that Node.js itself sets gets no work. These are the vs-nestjs list of 2026-12-24, Scoreboard rows of nest-vs-leyyo-mono's root README (R):
+- [nvl-1064][per] Work the cases where both sides are equal, to get Leyyo ahead, once the NestJS-ahead items of Phase 1 are done (the user, 2026-12-24; moved to Phase 2 on 2026-12-27). Only parity that comes from NestJS's own engineering counts; parity that Node.js itself sets gets no work. These are the vs-nestjs list of 2026-12-24, Scoreboard rows of vs-nest-mono's root README (R):
   - validation 73, 78; others 92, 93; cycles 103, 105, 107; mistakes 108, 110, 111, 112; input 120; rules 130, 132, 134, 136; decorators 149, 152; types 160–163, 168–171; secrets 178; tenancy 185, 186; live 200; conflict 204; rate-limit 209–215; list 246; roles 256, 257; texts 279, 280; config 289–296; testing 304–310; trace 315; first-endpoint 325, 327, 329.
   - abort 351; idempotency 359, 367–372; nightly-job 378, 380; signup-email 388, 390, 393 (the mail's latency 7–44 against 6–13 ms), 394, 395, 400–408; soft-delete 411, 417–419; history 424, 425; migration 439–442; db-down 449–451, 460–464; lost-update 466–470, 472; context 479, 480; metrics 488; logs 495, 497–500; upload 505–509.
   - lazy 517 (first `/reports` 32.3 against 27.9 ms); lazy-curve 526, 531, 534; cold-start 552; first-minute 556, 579–581; large-upload 590, 592, 597, 598; hung-downstream 611–614; slow-client 635, 638, 639; sse 653 (7.3 against 5.6 and 6.5 MiB), 656; soak 661–663.

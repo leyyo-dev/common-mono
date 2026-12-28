@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.324 (2026-12-29)
+
+The comparison repository is named vs-nest-mono; todo: the document mismatches the feature map found, the rows where NestJS stays ahead, the map's NestJS column to verify
+
 ## 2.0.323 (2026-12-28)
 
 errors keep the ids of the call they were created in: errorOrigin, and error.origin on a log line of another flow (common-2287); the outside review and the SMS gateways placed in the todo

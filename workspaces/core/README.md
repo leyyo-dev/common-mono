@@ -152,7 +152,7 @@ const repositoryDef = registry.define({ fqn, targets: ['class'], stereotype: 're
 ## Services that need each other
 
 Two services that use each other take each other as `@Inject` accessors: an accessor is read on
-first use, after both exist. Measured on built ESM processes (nest-vs-leyyo-mono, nvl-36):
+first use, after both exist. Measured on built ESM processes (vs-nest-mono, nvl-36):
 
 - **In two files that import each other**, `@Inject(OrdersService)` reads the class when the
   decorator runs, while that file is still loading. Node then stops the import with its own

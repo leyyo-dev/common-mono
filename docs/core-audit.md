@@ -193,7 +193,7 @@ Breaks: many monos use at least `@Url`/`@Port`; they would add a dependency. The
 
 Recommendation: leave for later; first move only `mapped` and rule sets (few users), keep the validators.
 
-Status 2026-12-18 (common-2007): not moved. `mapped` and the rule sets now have users in `cli-mono`, `doc-mono`, `entity-mono`, `rule-mono` and the `nest-vs-leyyo-mono` samples, so a move breaks five repos (`prd.3.3`); it stays until the user decides it.
+Status 2026-12-18 (common-2007): not moved. `mapped` and the rule sets now have users in `cli-mono`, `doc-mono`, `entity-mono`, `rule-mono` and the `vs-nest-mono` samples, so a move breaks five repos (`prd.3.3`); it stays until the user decides it.
 
 ## 7. Tracing, propagation, correlation settings (`asl/`)
 

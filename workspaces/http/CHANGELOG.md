@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.104 (2026-12-29)
+
+The comparison repository is named vs-nest-mono; todo: the document mismatches the feature map found, the rows where NestJS stays ahead, the map's NestJS column to verify
+
 ## 2.0.103 (2026-12-28)
 
 leyyo build and leyyo extract in place of the build chain (cli-1087); the text of @Transitions

@@ -958,7 +958,7 @@ idempotency, resilience, locks, durable workflows, an outbox, webhooks, mail and
 has these areas is no longer an advantage; that they share one record store, one error model and one
 call context is.
 
-Run side by side (section 27; the scoreboard of leyyo/nest-vs-leyyo-mono has one row per criterion),
+Run side by side (section 27; the scoreboard of leyyo/vs-nest-mono has one row per criterion),
 the largest group of rows is equal, and the rest are split between the two, somewhat more of them
 towards Leyyo. Leyyo is ahead mainly in what happens when a developer forgets something: validation,
 output, personal data in logs, isolation, repeated and lost work. NestJS is ahead mainly in size and
@@ -1072,7 +1072,7 @@ years of use have found in Nest, and more may come.
 ## 27. Measured against NestJS
 
 What the sections above claim was run against a real NestJS 12, side by side, in the public
-repository `leyyo-dev/nest-vs-leyyo-mono`: the same application of a bike shop written twice per
+repository `leyyo-dev/vs-nest-mono`: the same application of a bike shop written twice per
 topic, each side as its own documentation sets it up, started as real processes from the built
 output, with one test per row that fails when either side changes its answer. Versions of the run
 this section describes (2026-12-02): `@nestjs/*` 12.6.3 on Express, `@nestjs/cqrs` 12.1.3,

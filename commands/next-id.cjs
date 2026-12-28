@@ -85,7 +85,7 @@ function check() {
   const problems = [];
   const at = (file, text, index) => `${path.relative(LEYYO, file)}:${text.slice(0, index).split('\n').length}`;
   const add = (project, kind, n, where) => {
-    // The sample application of nest-vs-leyyo-mono numbers its own tests, the same on both sides.
+    // The sample application of vs-nest-mono numbers its own tests, the same on both sides.
     if (SAMPLE_PROJECTS.has(project)) return;
     const id = `${project}-${kind}${n}`;
     if (n > (ids[project] ?? 0)) problems.push(`${where}: ${id} is above the counter of ${project} (${ids[project] ?? 0})`);

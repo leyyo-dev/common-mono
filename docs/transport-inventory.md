@@ -2,7 +2,7 @@
 
 The first step of todo [common-1660]: every package of every mono that opens a connection or takes
 a URL, and how it treats TLS today. Read-only; nothing was changed. Not covered: `site`,
-`.site-wt`, `nest-vs-leyyo-mono`, `samples-mono`, and the inbound side of servers (server-mono,
+`.site-wt`, `vs-nest-mono`, `samples-mono`, and the inbound side of servers (server-mono,
 websocket-mono, the receivers), which never open a connection that leaves the machine.
 
 Each line: `package — finding — file:line — default today — what the policy should do`. Paths are

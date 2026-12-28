@@ -1,7 +1,7 @@
 # Benchmark against NestJS
 
 Measurements of Leyyo next to NestJS (todo common-78). Each part names its method and the script
-that repeats it; the scripts and the full results live in leyyo/nest-vs-leyyo-mono, next to the
+that repeats it; the scripts and the full results live in leyyo/vs-nest-mono, next to the
 scenario comparisons.
 
 ## Footprint of a new application (2026-11-30)
@@ -27,5 +27,5 @@ Measured again on 2026-11-30, after the shared test suites moved into the `-test
 production package declares `vitest` any more) and `@leyyo/core` began to ship as bundled ES
 modules (its import went from 63 ms to 25 ms).
 
-Method, every start and the script: leyyo/nest-vs-leyyo-mono, `workspaces/footprint/README.md`
+Method, every start and the script: leyyo/vs-nest-mono, `workspaces/footprint/README.md`
 (`node workspaces/footprint/commands/footprint.cjs`).
