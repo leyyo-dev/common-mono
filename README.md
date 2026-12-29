@@ -16,6 +16,8 @@
 <!-- banner:end -->
 <!-- prettier-ignore-end -->
 
+_Leyyo’s shared core, DTO infrastructure, error types, and infrastructure contracts._
+
 🟩 leyyo
 🟩 monorepo
 
