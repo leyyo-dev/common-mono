@@ -36,13 +36,13 @@ Monorepo of the Leyyo platform. The components are published to npm on their own
 
 ## Commands
 
-| Command                     | What it does                                                          |
-| --------------------------- | --------------------------------------------------------------------- |
-| `npm run check`             | type check, lint, format check, knip and the tests of every workspace |
-| `npm run fix`               | formats and fixes lint errors                                         |
-| `npm run build`             | builds every workspace, in order                                      |
-| `npm run test:dist`         | tests the built `dist/` output                                        |
-| `npm run dev` / `npm start` | runs the playground                                                   |
+| Command                     | What it does                                                                                                    |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `npm run check`             | type check, lint, format check, knip and the tests of every workspace                                           |
+| `npm run fix`               | formats and fixes lint errors                                                                                   |
+| `npm run build`             | builds every workspace, in order; in a fresh checkout `prebuild` first compiles what `leyyo build` itself needs |
+| `npm run test:dist`         | tests the built `dist/` output                                                                                  |
+| `npm run dev` / `npm start` | runs the playground                                                                                             |
 
 Versions, commits and publishing go through the global leyyo CLI (`npm i -g @leyyo/cli-runner`):
 `leyyo commit "<message>"`, `leyyo bump`, `leyyo publish`.

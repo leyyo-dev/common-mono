@@ -31,6 +31,7 @@
     "node": ">=24"
   },
   "scripts": {
+    "prebuild": "node -e \"process.exit(+!require('node:fs').existsSync('workspaces/core/dist/index.js'))\" || (tsc -p workspaces/core/tsconfig.build.json && tsc -p workspaces/http/tsconfig.build.json && tsc -p workspaces/i18n/tsconfig.build.json)",
     "build": "npm run build --workspaces",
     "test": "vitest run",
     "lint": "leyyo-build lint",
