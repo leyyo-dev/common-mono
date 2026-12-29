@@ -51,7 +51,11 @@ export const callHandler: AslRuleSet<CallHandlerFields> = defineAslRules<CallHan
     source: 'leyyo.core.PlainText',
     isOk: 'boolean',
     errorType: { type: 'leyyo.core.PlainText', attribute: 'error.type' },
-    errorStatus: 'leyyo.core.Integer',
+    errorStatus: {
+      type: 'leyyo.core.Integer',
+      attribute: 'http.response.status_code',
+      attributeKinds: ['http'],
+    },
   },
 );
 

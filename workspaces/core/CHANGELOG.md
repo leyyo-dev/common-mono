@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.326 (2026-12-29)
+
+core: field rules kept per class, errors copy less, errorStatus on the call; i18n logs a missing text; todo: the items of 2026-12-29 closed
+
 ## 2.0.325 (2026-12-29)
 
 The core is bundled again: an older leyyo doctor --fix had dropped the step (common-t2304), and check runs extract, files and lists again; todo: the guard against an older CLI (cli-1170), .leyyo-dist (cli-1171)

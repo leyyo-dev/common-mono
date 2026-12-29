@@ -515,7 +515,11 @@ export class Logger {
         problems.push(`mapContext: ${result.problem}`);
       }
     }
-    const attributes = context === undefined ? undefined : callAttributes.read();
+    const own = merged === undefined ? undefined : callAttributes.take(merged);
+    const attributes = {
+      ...(context === undefined ? undefined : callAttributes.read()),
+      ...own?.attributes,
+    };
     if (error !== NO_ERROR) {
       // A developer error or warning on a line goes to the developer's to-dos too (common-1719).
       developerSink.offer(error);
@@ -525,14 +529,14 @@ export class Logger {
       time: new Date(),
       ...(name === undefined ? {} : { logger: name }),
       message,
-      ...(merged === undefined ? {} : { fields: merged }),
+      ...(own === undefined ? {} : { fields: own.fields }),
       ...(error === NO_ERROR
         ? {}
         : { error: withOrigin(toLoggedError(error, name, options, track), error, context) }),
       ...(durationMs === undefined ? {} : { durationMs }),
       ...(context === undefined ? {} : { context }),
       ...(mapped === undefined ? {} : { mapped }),
-      ...(attributes === undefined || Object.keys(attributes).length === 0 ? {} : { attributes }),
+      ...(Object.keys(attributes).length === 0 ? {} : { attributes }),
       ...(this._tags.length === 0 ? {} : { tags: this._tags }),
       ...(track.isTruncated ? { truncated: true as const } : {}),
       ...(problems.length === 0 ? {} : { problems }),

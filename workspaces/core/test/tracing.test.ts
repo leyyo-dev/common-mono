@@ -12,6 +12,7 @@ import {
   defineHost,
   DeveloperError,
   callAttributes,
+  callHandler,
   LogSchemaProvider,
   LogSchemaSetup,
   logger,
@@ -386,6 +387,32 @@ describe('call attributes, one name for logs and traces', () => {
     });
     assert.ok(lines[0]?.problems?.[0]?.includes('written to every line as "http.route"'));
     testMatch.like(lines[0]?.attributes, { 'http.route': '/ok' });
+  });
+});
+
+describe('the status of an HTTP answer as an attribute (log-109)', () => {
+  test('[common-t2305] a failed call carries its status in an http context only', async () => {
+    const lines = logger.$testCapture();
+    for (const kind of ['http', 'cron']) {
+      await asl.$test({ kind }, () => {
+        callHandler.set('errorStatus', 404);
+        logger.named('tracing-test').info(kind);
+        return Promise.resolve();
+      });
+    }
+    assert.equal(lines[0]?.attributes?.['http.response.status_code'], 404);
+    assert.equal(lines[1]?.attributes, undefined);
+  });
+
+  test('[common-t2306] a line outside a context gives an attribute itself; other fields stay fields', () => {
+    const lines = logger.$testCapture();
+    logger.named('tracing-test').info('http request', {
+      status: 201,
+      'http.response.status_code': 201,
+      'shop.own': 'x',
+    });
+    assert.deepEqual(lines[0]?.attributes, { 'http.response.status_code': 201 });
+    assert.deepEqual(lines[0].fields, { status: 201, 'shop.own': 'x' });
   });
 });
 

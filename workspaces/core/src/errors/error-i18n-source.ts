@@ -8,6 +8,12 @@ import type { ErrorParams } from './types.ts';
 export interface ErrorI18nSource {
   /** Returns the template for `key` in `locale`, or `undefined` when there is none. */
   text(key: string, locale: string): string | undefined;
+  /**
+   * Told when an error is answered with the message of its class, since no key of it has a text in
+   * `locale`; `fqn` is the class of the error. Not told of a developer error, which no caller
+   * reads, nor of an error of another service, whose message that service wrote.
+   */
+  missing?(fqn: string, locale: string): void;
 }
 
 /** Fills `{{name}}` placeholders from params; unknown placeholders are left as they are. */
@@ -91,11 +97,26 @@ function paramText(value: unknown): string {
 export function localizeError(error: BaseError, locale: string, source: ErrorI18nSource): string {
   // The text goes to the caller: filled with the masked params, like the message of its JSON.
   const template = findErrorText(error, locale, source);
+  if (template === undefined) {
+    noteMissing(error, locale, source);
+  }
   // The error of another service came without its `$internal`, so a text of this service may name a
   // param it never got: that placeholder is dropped as an internal one is.
   return template === undefined
     ? publicMessageOf(error)
     : formatPublicText(template, publicParamsOf(error), errorStateOf(error)?.isRevived === true);
+}
+
+/** Tells the source that no key of `error` has a text, when a text could be written for it. */
+function noteMissing(error: BaseError, locale: string, source: ErrorI18nSource): void {
+  const fqn = peekFqn(error.constructor);
+  if (
+    fqn !== undefined &&
+    !(error instanceof DeveloperError) &&
+    errorStateOf(error)?.isRevived !== true
+  ) {
+    source.missing?.(fqn, locale);
+  }
 }
 
 /**

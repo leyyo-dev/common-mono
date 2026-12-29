@@ -1,4 +1,4 @@
-import { fieldGuard } from '../auth/auth.ts';
+import { everyFieldVisible, fieldGuard } from '../auth/auth.ts';
 import type { AnyClass } from '../registry/registry.ts';
 import { substituteType, type TypeNode } from '../types/node.ts';
 import { cast } from '../types/cast.ts';
@@ -426,7 +426,7 @@ class OutputPlanImpl implements OutputPlan {
     if (plan === null) {
       return null;
     }
-    if (fieldGuard.hasHook) {
+    if (fieldGuard.hasHook && fieldGuard.viewerOf(cls, run.options.caller) !== everyFieldVisible) {
       // What the caller may see decides per answer.
       return this._stepsFor(cls, plan, run);
     }

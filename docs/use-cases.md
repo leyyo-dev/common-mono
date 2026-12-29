@@ -3370,3 +3370,18 @@ the same output as a run from scratch (cli-t1078).
 **Why this shape.** The text on disk decides what is parsed again, so the files the generator
 writes itself and changes the watcher does not report are read again too; a watcher event alone
 could miss them.
+
+## A renamed class or path field takes its strings along (2026-12-29)
+
+**Situation.** Some names are written twice in an application: a DTO class and the string that
+names its type, a field of the request and the `:param` of the route, a text key and the entry of
+the language file. An editor renames the class or the field; the string stays behind, and the
+application finds out at its start or, for a text, when a user sees the key.
+
+**What Leyyo offers.** Lint names the string while it is typed: `leyyo/type-name`,
+`leyyo/route-param` and `leyyo/lazy-record` of `@leyyo/cli-eslint` are errors, and `--fix` writes the
+new name where there is one answer. `leyyo/text-key` is a warning, and silent in a package that
+reads its texts from a server, whose keys are not in the files.
+
+**Why this shape.** The strings are what lets a request type be an interface and a class load on
+its first call. A rule keeps both, without a typed copy of every name that somebody maintains.

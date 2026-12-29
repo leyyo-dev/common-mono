@@ -425,7 +425,7 @@ function maskedEntryOf(error: BaseError): MaskedEntry {
   const entry: MaskedEntry = {
     masker: publicMasker,
     params,
-    values: Object.entries(params),
+    values: { ...params },
     result: Object.freeze(result),
     internal,
   };
@@ -435,15 +435,34 @@ function maskedEntryOf(error: BaseError): MaskedEntry {
   return entry;
 }
 
-/** Whether `params` still hold exactly the own entries `values` were taken from. */
-function isSameShallow(
-  values: readonly (readonly [string, unknown])[],
-  params: ErrorParams,
-): boolean {
-  if (Object.keys(params).length !== values.length) {
-    return false;
+/** Whether `params` still hold exactly the own fields `values` were copied from. */
+function isSameShallow(values: ErrorParams, params: ErrorParams): boolean {
+  // `for in` walks the keys without making a list of them; an inherited one is no field.
+  let count = 0;
+  for (const key in params) {
+    if (Object.hasOwn(params, key)) {
+      if (!Object.hasOwn(values, key) || values[key] !== params[key]) {
+        return false;
+      }
+      count++;
+    }
   }
-  return values.every(([key, value]) => Object.hasOwn(params, key) && params[key] === value);
+  for (const key in values) {
+    if (Object.hasOwn(values, key)) {
+      count--;
+    }
+  }
+  return count === 0;
+}
+
+/** Whether an object has a reserved field of its own (`$status`, `$variant`). */
+function hasReserved(params: ErrorParams): boolean {
+  for (const key in params) {
+    if (key.startsWith('$') && Object.hasOwn(params, key)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /**
@@ -478,6 +497,9 @@ function maskParams(params: ErrorParams): ErrorParams {
   // In loops, without the entry arrays of `entries`, `filter` and `fromEntries` (common-1892).
   const result: ErrorParams = {};
   if (typeof masked === 'object' && masked !== null) {
+    if (!hasReserved(params) && !hasReserved(masked as ErrorParams)) {
+      return { ...masked };
+    }
     const values = masked as Record<string, unknown>;
     for (const key of Object.keys(values)) {
       if (!key.startsWith('$')) {
@@ -499,6 +521,9 @@ function maskParams(params: ErrorParams): ErrorParams {
  */
 function wireParamsOf(error: BaseError): ErrorParams {
   const masked = maskedEntryOf(error).result;
+  if (!hasReserved(masked)) {
+    return { ...masked };
+  }
   const wire: ErrorParams = {};
   for (const key of Object.keys(masked)) {
     if (!key.startsWith('$')) {

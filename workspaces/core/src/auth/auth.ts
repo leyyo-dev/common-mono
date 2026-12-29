@@ -125,11 +125,19 @@ class PermissionCheckImpl implements PermissionCheck {
 /** The permission questions of the process. */
 export const permissionCheck: PermissionCheck = new PermissionCheckImpl();
 
+/**
+ * The answer of `viewerOf` for a class no rule hides a field of: every field is seen. A hook gives
+ * this very function back for such a class, so the output pipeline uses the steps it keeps for the
+ * class and asks nothing per field (common-1892).
+ */
+export const everyFieldVisible = (): true => true;
+
 /** Answers which fields of a class a caller may see; set by a security package. */
 export interface FieldGuardHook {
   /**
    * Whether the caller may see each field of the class, the rules read once; the output pipeline
-   * uses it for every DTO instance it copies.
+   * uses it for every DTO instance it copies. A class whose fields are all seen by every caller is
+   * answered with `everyFieldVisible`.
    */
   viewerOf(cls: AnyClass, caller: AccessCaller): (field: string) => boolean;
   /**
@@ -220,7 +228,7 @@ class FieldGuardImpl implements FieldGuard {
 
   viewerOf(cls: AnyClass, caller?: AccessCaller): (field: string) => boolean {
     const hook = this._hook;
-    return hook === undefined ? () => true : hook.viewerOf(cls, caller ?? callerOfScope());
+    return hook === undefined ? everyFieldVisible : hook.viewerOf(cls, caller ?? callerOfScope());
   }
 
   mayHide(cls: AnyClass, field: string): boolean {

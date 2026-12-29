@@ -332,6 +332,35 @@ describe('errors', () => {
       'ord_7 numaralı sipariş kilitli',
     ]);
   });
+  test('[common-t2307] an error with a text in no file is warned about once per language the application serves, never in English', () => {
+    @ErrorDef({ fqn: 'test.shop.OrderSlowError', message: 'order slow' })
+    class OrderSlowError extends NotFoundError {}
+    const lines = logger.$testCapture();
+    onTestFinished(() => {
+      logger.$testReset();
+    });
+    const warned = (): unknown[][] =>
+      lines
+        .filter((l) => l.message === 'a text is missing in the language of the call')
+        .map((l) => [l.fields?.['root'], l.fields?.['key'], l.fields?.['language']]);
+    // No texts of the application: nothing to forget.
+    assert.equal(errorI18n.localize(new OrderSlowError(), 'tr'), 'order slow');
+    testMatch.same(warned(), []);
+    i18n.$testReset();
+    write('app', 'tr', { 'test.shop.OrderStatus': { closed: 'Kapalı' } });
+    for (const language of ['tr', 'tr-TR', 'en']) {
+      assert.equal(errorI18n.localize(new OrderSlowError(), language), 'order slow');
+    }
+    testMatch.same(warned(), [['test.shop.error', 'OrderSlowError', 'tr']]);
+    // The plain text of the class serves a variant without one, so nothing is missing.
+    write('app', 'tr', { 'test.shop.error': { OrderSlowError: 'sipariş yavaş' } });
+    i18n.$testReset();
+    const variant = new OrderSlowError({ $variant: 'day' });
+    assert.equal(errorI18n.localize(variant, 'tr'), 'sipariş yavaş');
+    errorI18n.localize(new DeveloperError('test.shop.wrong-setup', 'wrong'), 'tr');
+    assert.equal(warned().length, 1);
+  });
+
   test('[common-t2133] an error told in another language than the call is warned about once per text and language; one with no text in any file is not', () => {
     @ErrorDef({ fqn: 'test.shop.OrderGoneError', message: 'order gone' })
     class OrderGoneError extends NotFoundError {}

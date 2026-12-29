@@ -109,6 +109,9 @@ class ParamToolImpl implements ParamTool {
         }
       }
     }
+    if (!Object.hasOwn(flatParams, '$sensitive')) {
+      return [flatParams, {}];
+    }
     const sensitive = this._toSensitive(flatParams['$sensitive']);
     delete flatParams['$sensitive'];
     return [flatParams, sensitive];
@@ -118,7 +121,13 @@ class ParamToolImpl implements ParamTool {
     return { ...this._toSensitive(explicitParams['$sensitive']), params: innerSensitive };
   }
 
-  flatten(input: ErrorParams, seenParams = new Set<object>()): ErrorParams {
+  flatten(input: ErrorParams, given?: Set<object>): ErrorParams {
+    if (given === undefined && isPlainObject(input) && !Object.hasOwn(input, 'params')) {
+      // The params of most errors: one level, nothing to merge; a spread keeps a `__proto__` key a
+      // plain field, as `setOwn` does (common-1892).
+      return { ...input };
+    }
+    const seenParams = given ?? new Set<object>();
     if (seenParams.has(input)) {
       return {};
     }

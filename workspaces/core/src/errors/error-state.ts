@@ -13,7 +13,8 @@ export interface StackHolder {
 export interface MaskedEntry {
   readonly masker: ((value: unknown) => unknown) | undefined;
   readonly params: ErrorParams;
-  readonly values: readonly (readonly [string, unknown])[];
+  /** The own fields `params` had then. */
+  readonly values: ErrorParams;
   readonly result: ErrorParams;
   /** The masked params of the class's `internalParams`, taken out of `result` (only the log has them). */
   readonly internal: ErrorParams | undefined;

@@ -71,6 +71,12 @@ export interface AslFieldRule {
    * @see OpenTelemetry Semantic Conventions
    */
   readonly attribute?: string;
+  /**
+   * Context kinds the attribute is written in, e.g. `['http']` for `http.response.status_code` of
+   * a field that every kind of call has; every kind when left out. The field itself is set in all
+   * of them (log-109).
+   */
+  readonly attributeKinds?: readonly AslKind[];
 }
 
 /** The rules of every field of `T`; a type alone is short for `{ type }`. */
@@ -200,8 +206,22 @@ export function aslInboundFilter(key: Token<unknown>, filter: (value: unknown) =
  * @internal
  */
 export function aslAttributeFields(): readonly AslField[] {
-  return ruleSets.flatMap((set) => set.fields.filter((f) => f.rule.attribute !== undefined));
+  // Rule sets are only added, so their count says whether the list is still whole; every log line
+  // reads it (common-1892).
+  if (attributeFields.count !== ruleSets.length) {
+    attributeFields = {
+      count: ruleSets.length,
+      fields: ruleSets.flatMap((set) => set.fields.filter((f) => f.rule.attribute !== undefined)),
+    };
+  }
+  return attributeFields.fields;
 }
+
+/** What `aslAttributeFields` found, and in how many rule sets. */
+let attributeFields: { readonly count: number; readonly fields: readonly AslField[] } = {
+  count: 0,
+  fields: [],
+};
 
 /**
  * Defines context fields with a type and rules, under an FQN; each field gets its own token

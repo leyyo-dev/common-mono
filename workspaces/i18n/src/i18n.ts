@@ -177,6 +177,21 @@ class I18nImpl implements I18n {
         ? undefined
         : this._merged.get(found)?.get(`${root}${SEPARATOR}${name}`);
     },
+    missing: (fqn, locale) => {
+      const language = locale.split('-')[0] ?? locale;
+      const at = fqn.lastIndexOf('.');
+      // The messages in code are English, so an English caller misses nothing; an application
+      // with no texts of its own has no translation to forget.
+      if (at > 0 && language !== 'en' && this._served() !== undefined) {
+        this._warnMissing(
+          `${fqn.slice(0, at)}.error`,
+          fqn.slice(at + 1),
+          language,
+          undefined,
+          'The message of the error class is shown.',
+        );
+      }
+    },
   };
 
   readonly ota = {
@@ -288,7 +303,8 @@ class I18nImpl implements I18n {
    * Warns once per text and language that an error is told in another language than the call's:
    * its text is found in a language of the fallback chain other than the call's, or it is in no
    * language of the chain but in another file (the error's own message in code is told then). An
-   * error with a text in no file is not warned about: its message in code is its text.
+   * error with a text in no file is told by `errorSource.missing`: only the whole lookup knows
+   * that no other key of the error (its rule, its variant) has a text either.
    */
   private _noteErrorText(
     root: string,

@@ -83,8 +83,9 @@ missing in the language of the call`, with `root`, `key`, `language` and `shownI
   text `RecordNotFoundError` of the root `leyyo.entity.error`. An error told in another language
   than the call's is warned about as `show` warns, once per text and language: its text is found in
   another language of the chain (`shownIn`), or a file has it but no language of the chain does (the
-  message of the class is told then; common-t2133). An error whose text is in no file is not warned
-  about: the message of its class is its text.
+  message of the class is told then; common-t2133). An error whose text is in no file is told with the message of its class and warned about
+  the same way (common-t2307), unless the caller's language is English or the application has no
+  texts of its own.
 - `i18n.watch()` reads the files again when one changes (a Kubernetes ConfigMap update);
   `i18n.useRemote(source)` and `i18n.loadRemote()` add a text server; `i18n.ota.apply(language,
 entries, { actor })` changes texts while running.
@@ -105,8 +106,8 @@ i18n.show('velo.shop.Stock', 'left', { params: { count: 5 } }); // '5 bikes left
 ```
 
 A text without forms takes `count` as any param. Turkish needs only `#other`; Polish takes `#one`,
-`#few`, `#many` and `#other`. The `t` helper of `@leyyo/template` fills its texts itself and
-picks no form yet.
+`#few`, `#many` and `#other`. The `t` helper of `@leyyo/template` picks the form the
+same way, by the `count` among its params.
 
 ## The languages a caller gets
 
