@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.106 (2026-12-29)
+
+The core is bundled again: an older leyyo doctor --fix had dropped the step (common-t2304), and check runs extract, files and lists again; todo: the guard against an older CLI (cli-1170), .leyyo-dist (cli-1171)
+
 ## 2.0.105 (2026-12-29)
 
 docs: httpAnswerHeaders in the README of @leyyo/common-http; todo: the gaps of the comparison, sixteen document items done

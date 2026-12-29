@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.71 (2026-12-29)
+
+The core is bundled again: an older leyyo doctor --fix had dropped the step (common-t2304), and check runs extract, files and lists again; todo: the guard against an older CLI (cli-1170), .leyyo-dist (cli-1171)
+
 ## 2.0.70 (2026-12-29)
 
 The comparison repository is named vs-nest-mono; todo: the document mismatches the feature map found, the rows where NestJS stays ahead, the map's NestJS column to verify

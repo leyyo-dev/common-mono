@@ -61,6 +61,14 @@ function reportOf(spec: string, execArgv: readonly string[]): Report {
 }
 
 describe('bundle of the core', () => {
+  test('[common-t2304] the build script runs the bundle after leyyo build', () => {
+    // The tests below bundle on their own, so they pass also when the build leaves the bundle out.
+    const { scripts } = JSON.parse(readFileSync(join(CORE, 'package.json'), 'utf8')) as {
+      scripts: Record<string, string>;
+    };
+    assert.equal(scripts['build'], 'leyyo build && node ../../commands/bundle-core.cjs');
+  });
+
   test('[common-t1579] has one file per exports entry and the worker; the chunks sit beside them', () => {
     const dir = bundle();
     const scripts = scriptsOf(dir);
