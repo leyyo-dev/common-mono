@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.105 (2026-12-29)
+
+docs: httpAnswerHeaders in the README of @leyyo/common-http; todo: the gaps of the comparison, sixteen document items done
+
 ## 2.0.104 (2026-12-29)
 
 The comparison repository is named vs-nest-mono; todo: the document mismatches the feature map found, the rows where NestJS stays ahead, the map's NestJS column to verify

@@ -178,7 +178,7 @@ See `docs/security-review-2026-11.md`.
 
 #### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
-- [common-2301][low] Document `httpAnswerHeaders` in the `@leyyo/common-http` README; the package exports it and the README does not name it (feature map, 2026-12-29).
+- [common-2302][low] Find what makes more garbage per request under steady load: the reserved heap (`heapTotal`) is about three times NestJS's (152 to 200 MiB against 61 to 63) though what stays alive is the same, and p99 is a few tenths of a millisecond behind (rows soak-rss, soak-latency) (vs-nest-mono `docs/verdicts.md`, 2026-12-29).
 
 ### app
 
@@ -212,7 +212,7 @@ See `docs/security-review-2026-11.md`.
 
 #### Stores (the user, 2026-12-07)
 
-- [broker-657][low] Update the "In NestJS" texts of broker-mono's `docs/use-cases.md` to the installed NestJS 12.7.6: `@nestjs/resilience` has `@Timeout` and `@Retry`, `@nestjs/outbox` has an inbox, and `@Idempotent` exists (feature map, 2026-12-29).
+- [broker-657][low] Read again the "What it brings" bullets and the "At parity" list of broker-mono's `docs/use-cases.md` against the "In NestJS" paragraphs corrected on 2026-12-29 (`@Retry`, `@Timeout`, the inbox of `@nestjs/outbox`, `@Idempotent`): they were written against the older claims and may say more than Leyyo has ahead. Verify the paragraphs on the call time limit and the message deadline too.
 
 ### bucket
 
@@ -243,7 +243,6 @@ See `docs/security-review-2026-11.md`.
 - [bucket-5][nth] **Multipart limits.** A stream upload to S3 uses the 5 MB parts of `Upload`, so an
   object ends at about 50 GB (10 000 parts); Azure uses 8 MB blocks (about 400 GB). A
   `.bucket({ partSizeBytes })` option when an application needs more.
-- [bucket-393][low] Add `multipart` to the `op` list of the metrics in the bucket base README; `metrics.ts` has it (feature map, 2026-12-29).
 
 ### cache
 
@@ -265,7 +264,8 @@ See `docs/security-review-2026-11.md`.
 
 See `common-mono/docs/security-review-2026-11.md`.
 
-- [caller-497][low] Bring caller-mono's documents in line with the code (feature map, 2026-12-29): the root README puts the memory idempotency store in `@leyyo/caller-testing`, it lives in `@leyyo/caller-idempotency`; `docs/design.md` section 8 is behind the idempotency README (uploaded files in the fingerprint, the session in the scope); the session-records README names SQL Server and Oracle but lists four containers; the `FiscalWide` types exist and nothing fills them: fill them or remove them.
+- [caller-497][low] Fill the `FiscalWide` types of `@leyyo/caller-types` or remove them: its README says "the backend fills `values`" and nothing does (feature map, 2026-12-29).
+- [caller-498][low] Let one stated reason cover both memory stores behind `@Idempotent` (the keys and the locks of running calls): today each needs its own outside development and test, where NestJS has one switch (row idempotency-memory-exception) (vs-nest-mono `docs/verdicts.md`, 2026-12-29).
 
 ### cli
 
@@ -317,7 +317,9 @@ See `common-mono/docs/security-review-2026-11.md`.
 
 #### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
-- [cli-1165][low] Bring the READMEs of cli-mono in line with the code (feature map, 2026-12-29): the eslint README lacks the rules `leyyo/fqn-short-form`, `leyyo/namespace-private` and `leyyo/error-def-fqn`; the runner README's command table lacks `assets`, `banner`, `minify`, `guard`, `clean-check`, `id` and `hub`; the base README says 42 generate kinds where the runner's table lists 46; `docs/use-cases.md` says coverage goes to `dist/leyyo.coverage.json`, the build README says `coverage/leyyo.coverage.json`.
+- [cli-1166][low] Stop a build that calls `tsc` alone from losing a new `@Lazy()` route silently: without the extraction step the route is missing and nothing says so (row build-cost-steps) (vs-nest-mono `docs/verdicts.md`, 2026-12-29).
+- [cli-1167][low] Decide what the watch loop does with a type error: today tsx serves the wrong code and a warning names the file, where `nest start --watch` does not restart (row watch-loop-type-error) (vs-nest-mono `docs/verdicts.md`, 2026-12-29).
+- [cli-1168][low] Help the editor with names written as strings: a rename of a DTO class leaves `@Field('velo.shop.Extra[]')` behind and a rename of a `@Path()` field leaves the route string behind; tsserver follows neither. A lint rule with a fix, or the language server plugin (rows ide-nested-dto-references, ide-rename-nested-dto, ide-rename-path-param, ide-import-type) (vs-nest-mono `docs/verdicts.md`, 2026-12-29).
 
 ### cloud
 
@@ -431,7 +433,8 @@ those with an SMTP host. Each becomes a driver once its cloud publishes a send A
   README): every driver moved off its SDK (Tencent, ACS, Alibaba on `@leyyo/http-signers`) and
   every driver on `@leyyo/cloud-*` (SES and Yandex, Azure Graph and ACS with Entra ID, Gmail with
   domain-wide delegation and `subject`) has run only against fakes.
-- [email-360][low] Name `@nestjs/mail` as NestJS's way of sending mail in `common-mono/docs/use-cases.md`: it names `@nestjs-modules/mailer`, while `@nestjs/mail` 1.0.1 is the installed and measured package (feature map, 2026-12-29).
+- [email-360][low] Correct the three "In NestJS" paragraphs of email-mono's `docs/use-cases.md` that still describe nodemailer or a generic mailer module (the message checks, the module built at start, notifications) against the installed `@nestjs/mail` 1.0.1; three others were corrected on 2026-12-29.
+- [email-361][low] Keep the provider's answer in the failed list: it holds the class name of the error only, and the SMTP text (`550 5.1.1 No such user here`) is in one log line (row signup-email-rejected-reason) (vs-nest-mono `docs/verdicts.md`, 2026-12-29).
 
 ### entity
 
@@ -479,7 +482,8 @@ See `common-mono/docs/security-review-2026-11.md`. The binding of an encrypted f
 #### Records contract (the user, 2026-12-07)
 
 - [record-16][np] Add `@leyyo/record-firebird` to leyyo/record-mono on `@leyyo/sql-firebird` (sql-387) once Firebird ships JSON functions (the user, 2026-12-16). Firebird 5 has no JSON type and no JSON functions, so a condition or an index on a property of the stored JSON is not possible; `JSON_VALUE`, `JSON_QUERY`, `JSON_EXISTS` and `JSON_TABLE` are pull requests for Firebird 6 (JSON kept as text), not confirmed released (checked 2026-12-16). With them, the store keeps the `(key, value, cas)` table of the other SQL stores and indexes properties with `COMPUTED BY` indexes. A store on Firebird 5 that scans every query in the process (no property or unique indexes) was weighed and turned down; it waits for Firebird 6 (the user, 2026-12-17).
-- [entity-1228][low] Rewrite the opening line of the `@leyyo/entity` README: it still lists "trash" and says "work in progress" beside "Stability: stable" (feature map, 2026-12-29).
+- [entity-1229][low] Offer an `onDelete` that refuses: today a relation is `keep` by default, so the record is deleted and the other side names it `?{id}`, where a foreign key refuses the delete (row soft-delete-permanent-delete). And say what a write without a revision does when many writers meet (row lost-update-unconditional-many) (vs-nest-mono `docs/verdicts.md`, 2026-12-29).
+- [entity-1230][low] Measure history-transaction again: when the row was measured the repository had no transaction over the writes of two records, so the first write stayed when the second failed (vs-nest-mono `docs/verdicts.md`, 2026-12-29).
 
 ### error
 
@@ -507,6 +511,8 @@ Error reporting to outside trackers (leyyo/error-mono; the error classes stay in
 
 The flows of files over HTTP: a new monorepo, leyyo/file-mono (the user, 2026-11-26). It builds on `@leyyo/server` (the routes) and `@leyyo/bucket` (where a file ends), and holds the upload rules and the probe too: `@leyyo/bucket-upload` and `@leyyo/bucket-probe` moved here as `@leyyo/file-upload` and `@leyyo/file-probe` (the user, 2026-11-26). bucket-mono keeps the storages only.
 
+- [file-348][low] Lose nothing when the process is killed inside a chunk: since `@leyyo/file-chunked` 0.2.33 up to a second of bytes waits in memory before its store takes them, where `@tus/file-store` writes each byte as it comes; and look at the processor time per chunk, 1.6 to 1.7 times tus (rows large-upload-kill-mid-chunk, large-upload-chunk-cost) (vs-nest-mono `docs/verdicts.md`, 2026-12-29).
+
 ### flow
 
 #### Impala products (user, 2026-12-03)
@@ -527,7 +533,6 @@ leyyo/saga-mono), `@leyyo/flow-entity` and the planned flow engine; see its `doc
 
 - [flow-263][nth] Wait for the same event several times in one wait (the user, 2026-12-03): a `count` on `SagaWait` (`waitFor: { event, key, count, timeoutMs }`, `workspaces/saga/src/saga.ts`) and on the `Wait` node of the engine (`workspaces/engine/src/logic-nodes.ts`, `_runWait`); the step's result or the node's output is then the list of the data of the signals, in the order they came, and the timeout says how many came. Today it takes a `Foreach` or `While` around a `Wait` in the engine, and one waiting step per event in a saga. Decide first whether two signals with the same data count twice (a sender that retries) or need an id of their own.
 - [flow-264][nth] Match a waiting run by a condition on the signal's data beside its key (the user, 2026-12-03): a `where` on `SagaWait` and on the `Wait` node, in the filter operators of `pag` (data, never a function: the run is kept in a store and another pod may take the signal), checked after the runs are found by the key (`saga-waits.ts` `signal`, `flow-engine.ts` `signal`); a signal that does not match leaves the run waiting. Today the sender checks before it signals, or an `If` node after the `Wait` does, which cannot go back to waiting without a loop.
-- [flow-422][low] Bring flow-mono's documents in line with the code (feature map, 2026-12-29): `docs/design.md` 4.1 lists a built-in `retry` logic node that the code does not have; the engine README says running through a queue "comes next" though it is built; the records README names nine databases and its tests run six.
 
 ### graphdb
 
@@ -558,10 +563,6 @@ maxDepth, where })`, `hasPath(from, to, { types, maxDepth })`, `ancestors` / `de
     transaction, and `run(query)` as the escape hatch.
   - Edge properties are filterable in every walk (an owner, an expiry), since products scope
     their graphs by them.
-
-### graphql
-
-- [graphql-278][low] Settle `docs/design.md` of graphql-mono, which contradicts itself on whether a taken name gets a number (feature map, 2026-12-29).
 
 ### grpc
 
@@ -599,12 +600,15 @@ maxDepth, where })`, `hasPath(from, to, { types, maxDepth })`, `ancestors` / `de
 
 See `common-mono/docs/security-review-2026-11.md`.
 
-- [http-392][low] Correct the count in the http-mono README: it says six libraries, there are seven providers with `@leyyo/http-node` (feature map, 2026-12-29).
 - [http-393][low] Make http-t328 steady on `@leyyo/http-ky` (a connection that breaks before the body is read): under `npm test -- --coverage` of the publish it failed once on 2026-12-29 with "Missing expected rejection (HttpClientNetworkError)" and passed on the next run; the shared suite is `workspaces/testing/src/client-suite.ts`.
+- [http-394][low] Send `Retry-After` with the 503 of an open circuit: the error holds `retryAfterMs`, the answer has no header and its body is masked, so a caller cannot tell an open circuit from another 503 (row hung-downstream-retry-after) (vs-nest-mono `docs/verdicts.md`, 2026-12-29).
+- [http-395][low] Find a retry on a `POST` route and a route with no time limit when the application starts, all in one error, not at the first call (row hung-downstream-post-retry-start) (vs-nest-mono `docs/verdicts.md`, 2026-12-29).
+- [http-396][low] Say in the http base README what the default client costs in memory: `@leyyo/http-fetch` (undici) keeps about 27 MiB of compiled parser once calls go out, `@leyyo/http-axios` and `@leyyo/http-node` do not; decide whether the default stays (rows hung-downstream-memory, hung-downstream-memory-before) (vs-nest-mono `docs/verdicts.md`, 2026-12-29).
 
 ### i18n
 
-- [i18n-153][low] Narrow section 6 of `i18n-mono/docs/design.md`: "no plural texts" holds only for the text server (feature map, 2026-12-29).
+- [i18n-153][low] Rewrite "Plural texts (planned, todo [2])" in i18n-mono's `docs/use-cases.md`: it says plurals are not built, while `i18n.find` of `@leyyo/common-i18n` picks a plural form from `params.count` (common-t2257); only the text server has none.
+- [i18n-154][low] Check text keys before the application runs: a mistyped key of a text that is not an error compiles, where `@nestjs/i18n` types its keys from the English files; a lint rule or a `leyyo` check over the language files (row texts-typed-keys). And write a line when an error has a text in no file; today the class's message is answered silently (row texts-missing-text-log) (vs-nest-mono `docs/verdicts.md`, 2026-12-29).
 
 ### legacy
 
@@ -645,11 +649,13 @@ See `common-mono/docs/security-review-2026-11.md`.
 
 #### Open standards (user, 2026-11-22)
 
+### log
+
+- [log-109][low] Give the log line a field for the status of the answer: a failure carries it inside the text `ctx.fields`, and a 201 or a 422 leaves no line outside development (row logs-status-field) (vs-nest-mono `docs/verdicts.md`, 2026-12-29).
+
 ### lock
 
 A new monorepo, leyyo/lock-mono (the user, 2026-12-02): one lease and fence for every repo that holds a claim (review 2 finding family 5.1).
-
-- [lock-109][low] Settle what the lock records README says of its tests: it says the suite ran on SQL Server and Oracle, `docs/design.md` says it did not (feature map, 2026-12-29).
 
 ### migrate
 
@@ -680,7 +686,6 @@ A new monorepo, leyyo/lock-mono (the user, 2026-12-02): one lease and fence for 
   YugabyteDB, TiDB) and the Spanner emulator; run them on real clusters, the migrations (`migrateCheck`)
   included: CockroachDB's advisory lock across nodes, Spanner's lease row and schema changes on a
   real instance.
-- [newsql-160][low] Update `docs/use-cases.md` of newsql-mono: it calls CockroachDB's `40003` handling planned, the code has it (feature map, 2026-12-29).
 
 ### nvl
 
@@ -907,7 +912,7 @@ From the vs-nestjs list of 2026-12-24: every case where NestJS is ahead, on a fe
 
 #### From the audit's NestJS comparison (report 05 of 2026-12-24, checked against the code at 23:50; the user, 2026-12-24: all of them)
 
-- [nvl-1147][mid] Turn the rows of `vs-nest-mono/docs/verdicts.md`, "Where NestJS is ahead" (37 rows on 2026-12-29), into todo items of their repositories, or close them with a written decision: each is a gap of Leyyo with no gain behind it or a chosen price where NestJS stays ahead (a field without a rule is writable by everyone; no `Retry-After` on an open circuit's 503; a `POST` retry found at the first call, not at the start; the output check runs after the write; `repo.update` without a revision loses updates; reserved heap under load about three times NestJS's; no status field in the log; and the rest).
+- [nvl-1147][mid] Measure again and correct the Scoreboard as the items written from `vs-nest-mono/docs/verdicts.md`, "Where NestJS is ahead" (2026-12-29: security-387, security-388, http-394, http-395, http-396, log-109, file-348, server-781, server-782, i18n-154, cli-1166, cli-1167, cli-1168, migrate-50, email-361, entity-1229, entity-1230, caller-498, test-191, common-2302, common-2303) are closed; a row that stays behind keeps its plain reason.
 - [nvl-1148][mid] Verify the NestJS column of the feature map (`vs-nest-mono/docs/map/*.json`, 12,720 rows on 2026-12-29): the `absent` values were read from the types and READMEs of the installed packages or from Leyyo's own `use-cases.md`, never run. Check first the areas whose official NestJS package is not installed (`@nestjs/elasticsearch`, `@nestjs/mongoose`, `@nestjs/graphql`, `@nestjs/serve-static`, `@nestjs/bull`) and the files whose writers were cut off before reporting (sms, payment, llm, orm, record, websocket, grpc, security, protect, doc, scheduler, delayed, outbox); a value that cannot be shown becomes `unknown`.
 - [nvl-1149][low] Measure again the rows of `vs-nest-mono/docs/reasons` that carry `pending` or kind `unknown` (11 unknown on 2026-12-29: the bundled waking request, the small request on a kept-alive connection, soak latency, the first POST of cold-start), and run upload-content-check with `@leyyo/file-probe` imported in the sample; the soak rows of the Scoreboard still show the runs of 2026-12-11 and 12 though the README has the run of 2026-12-24.
 
@@ -1088,8 +1093,6 @@ See `common-mono/docs/security-review-2026-11.md`. The unauthenticated revocatio
 
 #### Format types (user, 2026-11-15)
 
-- [rule-301][low] Bring rule-mono's documents in line with the code (feature map, 2026-12-29): the `@leyyo/rule` README lists `isPlainObject`, which `src/index.ts` does not export (export it or drop the line); `docs/use-cases.md` says every pipe is idempotent and calls the Standard Schema bridge planned, while the pipe README names pipes that are not and the bridge exists.
-
 ### scanner
 
 #### Later (user, 2026-11-26)
@@ -1101,7 +1104,6 @@ See `common-mono/docs/security-review-2026-11.md`. The unauthenticated revocatio
   samples of the docs; check the object key encoding of the EventBridge event (`objectKey`) and the
   exact CloudEvents form of Defender's event there (`SCANNER_AWS_*` without `_ENDPOINT`,
   `SCANNER_AZURE_*`, `dsr.7.1`).
-- [scanner-134][low] Say in the ClamAV README that the `transport-exceptions` health entry is the core's, not scanner-mono's (feature map, 2026-12-29).
 
 ### scheduler
 
@@ -1128,8 +1130,6 @@ Postponed on 2026-11-06 while designing (see `design.md`).
 
 Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
-- [search-492][low] Correct the use cases of search-mono: they say `@nestjs/terminus` has a health indicator for Elasticsearch; the installed terminus has none (feature map, 2026-12-29).
-
 ### security
 
 #### From the notes (user, 2026-11-17)
@@ -1140,6 +1140,9 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 #### Security review (common-221, 2026-11-27)
 
 See `common-mono/docs/security-review-2026-11.md`.
+
+- [security-387][mid] Decide the default for a field with no rule: today it is writable by everyone, so a field added later without `@CanUpdate` is written silently (200) where CASL refuses it (403) (row input-field-added-later). Close by default, or warn at the start for each field of a guarded entity that has no rule (vs-nest-mono `docs/verdicts.md`, 2026-12-29).
+- [security-388][mid] Refuse or name at the start a route that states no role when the application has rules for the whole app: today such a new route answers every signed-in user, where `@nestjs/authorization` denies it and names it with its fix (row roles-new-route-app-rules) (vs-nest-mono `docs/verdicts.md`, 2026-12-29).
 
 ### server
 
@@ -1204,6 +1207,8 @@ at startup, also written to `.TODO.md` on a developer machine.
 #### Security review (common-221, part 2, 2026-12-02)
 
 - [server-452][acc] Prove the peer of the GCP provider once on a deployed function: `_peerOf` takes the right-most `X-Forwarded-For` entry (`workspaces/gcp/src/functions.ts` near 136), which Google's front end appends and a client cannot forge (from Google's docs, not checked live; send a forged header and compare). Write in `gcp/README.md` that the Functions Framework run outside Google (a local run, GKE, a VM) has a fully client-chosen `X-Forwarded-For` and no setting to read the socket, so `peer` is forgeable there; add such a setting, or refuse to start outside Cloud Functions and Cloud Run without one. (the user, 2026-12-02: acc, needs a GCP account)
+- [server-781][low] Profile the two places where the server is behind with no gain shown: the RSS held per client that reads nothing of an 11 MB answer (heap and buffers are the same as NestJS's), and the 0.06 to 0.09 ms more of a small request on a kept-alive connection (rows slow-client-unread-answer-rss, slow-client-unread-answer-rss-fastify, slow-client-small-request) (vs-nest-mono `docs/verdicts.md`, 2026-12-29).
+- [server-782][low] Bound an event stream whose source cannot be paused and whose route does not say `source: 'push'`: today the burst queues inside the handler unseen until the 5 s cut; warn, or count it (row sse-push-nothing-written). And end a generator's wait sooner when the reader leaves (row sse-reader-leaves) (vs-nest-mono `docs/verdicts.md`, 2026-12-29).
 
 ### site
 
@@ -1295,11 +1300,11 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 #### Edge readiness (user, 2026-11-22)
 
-- [sql-522][low] Correct two documents of sql-mono and newsql-mono (feature map, 2026-12-29): the design docs give the pool-acquire default as 10 s where the code has 15 s; `connectionScope: 'request'` is documented in sql, document, cache and email though it is only reserved and every driver refuses it: say so where it is named.
-
 ### template
 
 ### test
+
+- [test-191][low] Decide whether a test application is strict by default: today a dependency the test forgot runs as the real class unless the test says `classes` and `strict: true` (row testing-unmocked-dependency) (vs-nest-mono `docs/verdicts.md`, 2026-12-29).
 
 ### timeseries
 
@@ -1344,8 +1349,6 @@ memory.
 
 Webhooks of leyyo/webhook-mono (2026-11-26): sending to URLs that users register, and the signature
 check of received ones; see its `docs/design.md`. Nothing is open (2026-11-26).
-
-- [webhook-202][low] Correct `docs/use-cases.md` of webhook-mono: it says NestJS has no webhook receiver; `@nestjs/webhooks` 1.0.1 has one (dispatch in the caller's transaction, `processInTransaction`, bulk replay), so say what each side has (feature map, 2026-12-29).
 
 ### websocket
 

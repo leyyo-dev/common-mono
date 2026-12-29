@@ -294,6 +294,36 @@ import { HTTP_RESPONSE } from '@leyyo/common-http';
 ctx?.find(HTTP_RESPONSE)?.setHeader('ETag', '"rev-7"');
 ```
 
+### Without `HTTP_RESPONSE`: `httpAnswerHeaders`
+
+A transport that gives its handlers no `HTTP_RESPONSE` (GraphQL over HTTP of leyyo/graphql-mono:
+many resolvers run in one answer) still sends the headers a package writes for every counted call
+(`RateLimit` and `RateLimit-Policy` of leyyo/caller-mono's `@leyyo/caller-limit`).
+`httpAnswerHeaders` (type `HttpAnswerHeaders`) keeps them in a bag of the active call:
+
+| Member             | What it does                                                                                 |
+| ------------------ | -------------------------------------------------------------------------------------------- |
+| `open()`           | the transport opens an empty bag before its handlers run; a second `open` keeps the first    |
+| `isOpen`           | whether the active call has an open bag, so a package makes its headers only then            |
+| `set(name, value)` | writes a header into the bag and answers whether one was open; the last value of a name wins |
+| `read()`           | the headers written, for the transport to send; empty when no bag was open                   |
+
+```ts
+import { HTTP_RESPONSE, httpAnswerHeaders } from '@leyyo/common-http';
+
+// a package that sets a header of the answer
+const control = ctx?.find(HTTP_RESPONSE);
+if (control !== undefined) {
+  control.setHeader('RateLimit', value);
+} else {
+  httpAnswerHeaders.set('RateLimit', value); // false, and nothing written, without an open bag
+}
+```
+
+Without an open bag `set` writes nothing, also outside a call: an HTTP route has its
+`HTTP_RESPONSE`, and a call of another transport has no answer headers. A call never sees the bag
+of another (common-t2230 to common-t2232).
+
 ## The request of a call: `HTTP_REQUEST`
 
 The same server puts the request of every call, as `HttpRequest` (method, path, route
