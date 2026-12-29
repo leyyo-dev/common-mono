@@ -320,8 +320,6 @@ See `common-mono/docs/security-review-2026-11.md`.
 - [cli-1166][low] Stop a build that calls `tsc` alone from losing a new `@Lazy()` route silently: without the extraction step the route is missing and nothing says so (row build-cost-steps) (vs-nest-mono `docs/verdicts.md`, 2026-12-29).
 - [cli-1167][low] Decide what the watch loop does with a type error: today tsx serves the wrong code and a warning names the file, where `nest start --watch` does not restart (row watch-loop-type-error) (vs-nest-mono `docs/verdicts.md`, 2026-12-29).
 - [cli-1168][low] Help the editor with names written as strings: a rename of a DTO class leaves `@Field('velo.shop.Extra[]')` behind and a rename of a `@Path()` field leaves the route string behind; tsserver follows neither. A lint rule with a fix, or the language server plugin (rows ide-nested-dto-references, ide-rename-nested-dto, ide-rename-path-param, ide-import-type) (vs-nest-mono `docs/verdicts.md`, 2026-12-29).
-- [cli-1170][mid] Let `leyyo doctor --fix` stop when the running CLI is older than the `@leyyo/cli-runner` the project depends on. On 2026-12-29 a global 2.0.185 rewrote the scripts of common-mono, http-mono and cli-mono to its older forms: `@leyyo/core` 2.0.324 was published without its bundle, `@leyyo/cli` without its inlined figlet, and `check` lost `x:extract`, `x:files` and `x:lists`.
-- [cli-1171][low] Let the scaffold and `leyyo doctor` put `.leyyo-dist/` into `.gitignore` (Prettier and ESLint read it there): `leyyo build` keeps the last `dist` in it while it runs, and a check that runs beside a build failed on its files on 2026-12-29; a build that is killed leaves the folder behind.
 
 ### cloud
 
@@ -1075,6 +1073,12 @@ attached like a data source, several by name; queue and entity move onto it, ent
 #### Security review (common-221, 2026-11-27)
 
 See `common-mono/docs/security-review-2026-11.md`. The unauthenticated revocation flag found there is protect-3.
+
+### publish
+
+The work of leyyo/publish, the release run by hand.
+
+- [publish-1][low] Compare the Leyyo version about to go to npm with the one published before it, before every npm publish, to see whether the release got slower (the user, 2026-12-29): only the new version is run, and its results are always compared with the saved results of the previous release. The `measure` step of `all` runs the new version already, so `npm run compare` in leyyo/publish, a step of `all` between `measure` and `release`, runs nothing again: it reads the results of that run and those kept from the previous release. After a publish, `release` keeps the results of its run as the ones the next release is compared with (committed, with the versions of `@leyyo/*`, the machine and its figures, Node.js and the load). "Slower" only when the ranges are apart; then `release` stops, and goes on only with a stated reason (`--slower-because "..."`), kept in the summary of the run. The two runs are of different days, so a load of our own measures the machine, without NestJS or any other package (the user, 2026-12-29): `commands/machine.cjs` in leyyo/publish, plain Node.js on a pinned Node.js version, never changed once its first results are kept (a change starts a new series, and one release runs both). It has one part per kind of work: processor (parse and hash a fixed text), files (write, read and load a few thousand small modules), process starts, memory (allocate and collect) and requests over the loopback. It runs for about a minute before and after each measurement, some 30 minutes over the whole run, not once for 30 minutes: a machine that slows down in the middle of 11 hours (heat, battery, another program) is seen where it happens, and that measurement is run again. When the machine's figures of the two releases are within each other's ranges, the Leyyo results are compared as they are; when they are apart, a row is not called slower unless it moved more than the machine did in its kind of work; on another machine model it says that the two cannot be compared. The first npm publish has nothing before it: it compares nothing, says so and keeps its results. Reason: `@leyyo/core` 2.0.324 was published to Verdaccio without its bundle and only a full comparison run showed it. (Was nvl-1150.)
 
 ### queue
 
