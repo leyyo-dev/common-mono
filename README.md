@@ -27,12 +27,12 @@
 
 Monorepo of the Leyyo platform. The components are published to npm on their own; each workspace versions on its own.
 
-| Workspace  | Folder                  | Package              | Runs in                                   |
-| ---------- | ----------------------- | -------------------- | ----------------------------------------- |
-| core       | `workspaces/core`       | `@leyyo/core`        | Node.js only (`x-be-component`)           |
-| http       | `workspaces/http`       | `@leyyo/common-http` | Node.js only (`x-be-component`)           |
-| i18n       | `workspaces/i18n`       | `@leyyo/common-i18n` | Node.js only (`x-be-component`)           |
-| playground | `workspaces/playground` | `@leyyo/playground`  | a private demo application (`x-bare-app`) |
+| Workspace                                                                              | Package                                                                  | Runs in                                   |
+| -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ----------------------------------------- |
+| [core](https://github.com/leyyo-dev/common-mono/tree/main/workspaces/core)             | [`@leyyo/core`](https://www.npmjs.com/package/@leyyo/core)               | Node.js only (`x-be-component`)           |
+| [http](https://github.com/leyyo-dev/common-mono/tree/main/workspaces/http)             | [`@leyyo/common-http`](https://www.npmjs.com/package/@leyyo/common-http) | Node.js only (`x-be-component`)           |
+| [i18n](https://github.com/leyyo-dev/common-mono/tree/main/workspaces/i18n)             | [`@leyyo/common-i18n`](https://www.npmjs.com/package/@leyyo/common-i18n) | Node.js only (`x-be-component`)           |
+| [playground](https://github.com/leyyo-dev/common-mono/tree/main/workspaces/playground) | [`@leyyo/playground`](https://www.npmjs.com/package/@leyyo/playground)   | a private demo application (`x-bare-app`) |
 
 ## Commands
 
