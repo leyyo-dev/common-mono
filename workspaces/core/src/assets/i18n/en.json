@@ -340,6 +340,11 @@
     "allow": "Allow",
     "reject": "Reject"
   },
+  "leyyo.core.AuditSignalKind": {
+    "configure": "Setting changed",
+    "sign-in": "Sign-in",
+    "sign-out": "Sign-out"
+  },
   "leyyo.core.InputWrite": {
     "create": "Create",
     "change": "Change"

@@ -1,4 +1,8 @@
 {
+  "leyyo.core.AuditSignalKind": "2.0.0",
+  "leyyo.core.AuditSignalKind#configure": "2.0.0",
+  "leyyo.core.AuditSignalKind#sign-in": "2.0.0",
+  "leyyo.core.AuditSignalKind#sign-out": "2.0.0",
   "leyyo.core.BadGatewayError": "2.0.0",
   "leyyo.core.BadRequestError": "2.0.0",
   "leyyo.core.CallDeadlineError": "2.0.0",

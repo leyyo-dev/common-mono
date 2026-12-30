@@ -1065,6 +1065,14 @@ export {
   type ErrorReportHook,
   type ErrorReportListener,
 } from './log/error-report-hook.ts';
+export {
+  auditSignal,
+  type AuditSignal,
+  type AuditSignalEvent,
+  type AuditSignalListener,
+} from './auth/audit-signal.ts';
+export type { AuditSignalKind } from './auth/audit-signal-kind.ts';
+export { AuditSignalKindItems } from './auth/audit-signal-kind.ts';
 
 export {
   backgroundWork,

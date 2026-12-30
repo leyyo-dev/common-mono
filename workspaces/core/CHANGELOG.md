@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.327 (2026-12-30)
+
+core: auditSignal, where the packages tell sign-ins, sign-outs and settings changed from the hub (security-395, security-396)
+
 ## 2.0.326 (2026-12-29)
 
 core: field rules kept per class, errors copy less, errorStatus on the call; i18n logs a missing text; todo: the items of 2026-12-29 closed

@@ -924,16 +924,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 - [security-400][mid] Tell the permissions an application checks (`@HasPermission`, the gates, the scopes) in the manifest and
   to the hub, with their endpoints, so an administrator picks from a list. Today only live topics carry theirs.
 
-#### Audit events (the user, 2026-12-30)
-
-`@leyyo/security-audit` (leyyo/security-mono) makes the audit events and hands them over one way; keeping,
-searching, sealing and judging them, and turning them into the form of a SIEM, belongs to a product (`prd`).
-
-- [security-395][mid] Record sign-ins and sign-outs (`@leyyo/caller-session`, `@leyyo/security-passport`,
-  `userSignOut`) and the settings changed from the hub, today only log lines of `leyyo.audit.hub`.
-- [security-396][mid] Add `@IgnoreAudit('<reason>')` to `@leyyo/entity`: the reads of an entity or of a method are
-  not kept (`withoutReads`); refused at the start beside `@Audited`.
-
 #### From the notes (user, 2026-11-17)
 
 - [security-8][nth] An **`mtls` scheme** (client certificates), when a partner needs it without a service

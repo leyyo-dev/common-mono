@@ -14,6 +14,7 @@ import { ExtraModeItems } from './pipeline/extra-mode.ts';
 import { ConnectionDirectionItems } from './provider/connection-direction.ts';
 import { TransportTlsItems } from './infra/transport-tls.ts';
 import { DeprecationKindItems } from './registry/deprecation-kind.ts';
+import { AuditSignalKindItems } from './auth/audit-signal-kind.ts';
 import { InputWriteItems } from './auth/input-write.ts';
 
 defineLiteral(LanguageCodeItems, 'leyyo.core.LanguageCode');
@@ -29,4 +30,5 @@ defineLiteral(LogLevelItems, 'leyyo.core.LogLevel');
 defineLiteral(ConnectionDirectionItems, 'leyyo.core.ConnectionDirection');
 defineLiteral(TransportTlsItems, 'leyyo.core.TransportTls');
 defineLiteral(DeprecationKindItems, 'leyyo.core.DeprecationKind');
+defineLiteral(AuditSignalKindItems, 'leyyo.core.AuditSignalKind');
 defineLiteral(InputWriteItems, 'leyyo.core.InputWrite');

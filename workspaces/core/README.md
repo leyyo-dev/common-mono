@@ -601,6 +601,13 @@ the core records (a failure after the caller went away is that leaving's 4xx), t
 handler (`target`); it runs in the call's context and trace span. A listener that throws is logged
 once (`an error reporter failed`) and swallowed: reporting never fails a call nor the exit.
 
+### What an audit trail keeps: `auditSignal`
+
+The packages of leyyo tell through `auditSignal.report({ action, kind, ... })` what an audit trail
+keeps and no handler shows: a sign-in, a sign-out, a setting changed from the hub. They know nobody
+who keeps it; `@leyyo/security-audit` listens. Ids and names only, never a value. An application
+records its own with `audit` of that package.
+
 ## Stopping a call
 
 `ctx.signal` of a handler is an `AbortSignal` aborted when its call should stop: `@Timeout`
