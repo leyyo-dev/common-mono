@@ -342,6 +342,8 @@
   },
   "leyyo.core.AuditSignalKind": {
     "configure": "Setting changed",
+    "delete": "Data deleted",
+    "hold": "Deletion held back",
     "sign-in": "Sign-in",
     "sign-out": "Sign-out"
   },

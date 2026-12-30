@@ -628,6 +628,167 @@ describe('retries', () => {
     assert.equal(recording.handlers.has('test-retry.changed'), false);
   });
 
+  test('[common-t2318] redeclare sends what an area has now; one that fails is tried again with the newest', async () => {
+    vi.useFakeTimers();
+    logger.$testCapture();
+    const recording = testTool.transport();
+    let isDown = false;
+    const declared: unknown[] = [];
+    let count = 0;
+    hub.area({
+      name: 'test-redeclare',
+      declare: () => ({ count }),
+    });
+    await hub.redeclare('test-redeclare');
+    hub.use(
+      {
+        ...recording,
+        request: (channel, data) => recording.request(channel, data),
+        consume: (channel, handler, options) => recording.consume(channel, handler, options),
+        send: (channel, data) => {
+          if (isDown) {
+            return Promise.reject(new Error('central app down'));
+          }
+          if (channel === 'test-redeclare.declared') {
+            declared.push((data as { count: number }).count);
+          }
+          return Promise.resolve();
+        },
+      },
+      { areas: ['test-redeclare'] },
+    );
+    // Not started: the start declares it.
+    await hub.redeclare('test-redeclare');
+    testMatch.same(declared, []);
+    await hub.start();
+    count = 1;
+    await hub.redeclare('test-redeclare');
+    await hub.redeclare('no-such-area');
+    testMatch.same(declared, [0, 1]);
+    isDown = true;
+    count = 2;
+    await hub.redeclare('test-redeclare');
+    isDown = false;
+    count = 3;
+    await vi.advanceTimersByTimeAsync(5_000);
+    testMatch.same(declared, [0, 1, 3]);
+    await hub.stop();
+    await hub.redeclare('test-redeclare');
+    testMatch.same(declared, [0, 1, 3]);
+  });
+
+  test('[common-t2319] sourced reads the endpoints of a role from their areas, without a transport; one that fails is left out', () => {
+    const lines = logger.$testCapture();
+    const endpoint = {
+      area: 'test-sourced',
+      tech: 'memory',
+      role: 'server',
+      target: '/orders',
+      handler: 'OrderController.list',
+    } as const;
+    callEndpointTool.registerSource('test-sourced', 'server', () => [endpoint]);
+    callEndpointTool.registerSource('test-sourced', 'client', () => [
+      { ...endpoint, role: 'client' },
+    ]);
+    callEndpointTool.registerSource('test-sourced-broken', 'server', () => {
+      throw new Error('broken');
+    });
+    testMatch.same(
+      callEndpointTool.sourced('server').filter((e) => e.area.startsWith('test-sourced')),
+      [endpoint],
+    );
+    testMatch.same(callEndpointTool.declared, []);
+    assert.ok(lines.some((l) => l.fields?.['endpoints'] === 'test-sourced-broken server'));
+    callEndpointTool.registerSource('test-sourced-broken', 'server', () => []);
+  });
+
+  test('[common-t2321] refresh takes the state of an area again and tells whether it was applied', async () => {
+    logger.$testCapture();
+    const recording = testTool.transport();
+    let answer: () => Promise<unknown> = () => Promise.resolve({ value: 1 });
+    let isOn = true;
+    const applied: unknown[] = [];
+    hub.area({
+      name: 'test-refresh',
+      resync: {
+        channel: 'test-refresh.state',
+        isOn: () => isOn,
+        request: () => ({}),
+        apply: (data) => {
+          if ((data as { value: number }).value === 3) {
+            throw new Error('wrong shape');
+          }
+          applied.push(data);
+        },
+      },
+    });
+    hub.use(
+      {
+        ...recording,
+        send: (channel, data) => recording.send(channel, data),
+        consume: (channel, handler, options) => recording.consume(channel, handler, options),
+        request: <R>() => answer() as Promise<R>,
+      },
+      { areas: ['test-refresh'] },
+    );
+    assert.equal(await hub.refresh('test-refresh'), false);
+    await hub.start();
+    answer = () => Promise.resolve({ value: 2 });
+    assert.equal(await hub.refresh('test-refresh'), true);
+    testMatch.same(applied, [{ value: 1 }, { value: 2 }]);
+    answer = () => Promise.resolve({ value: 3 });
+    assert.equal(await hub.refresh('test-refresh'), false);
+    answer = () => Promise.reject(new Error('central app down'));
+    assert.equal(await hub.refresh('test-refresh'), false);
+    assert.equal(await hub.refresh('no-such-area'), false);
+    answer = () => Promise.resolve({ value: 2 });
+    isOn = false;
+    assert.equal(await hub.refresh('test-refresh'), false);
+    isOn = true;
+    await hub.stop();
+    assert.equal(await hub.refresh('test-refresh'), false);
+  });
+
+  test('[common-t2322] an area that hears a signed channel in both modes gets a message in each, a replay in none', async () => {
+    logger.$testCapture();
+    const keys = { current: 'k'.repeat(32) };
+    const heard: string[] = [];
+    const handlers: ((data: unknown) => Promise<void>)[] = [];
+    hub.area({
+      name: 'test-both',
+      signingKeys: () => keys,
+      channels: (['broadcast', 'shared'] as const).map((mode) => ({
+        channel: 'test-both.changed',
+        mode,
+        apply: () => {
+          heard.push(mode);
+        },
+      })),
+    });
+    const recording = testTool.transport();
+    hub.use(
+      {
+        ...recording,
+        send: (channel, data) => recording.send(channel, data),
+        request: (channel, data) => recording.request(channel, data),
+        consume: (_channel, handler) => {
+          handlers.push(async (data) => {
+            await handler(data);
+          });
+          return Promise.resolve(() => Promise.resolve());
+        },
+      },
+      { areas: ['test-both'] },
+    );
+    await hub.start();
+    const message = await hubSigning.sign('test-both.changed', { a: 1 }, keys);
+    for (const handler of [...handlers, ...handlers]) {
+      await handler(message);
+    }
+    testMatch.same(heard, ['broadcast', 'shared']);
+    await hub.stop();
+  });
+
   test('[common-t724] hub.stop ends the retries of the channels', async () => {
     vi.useFakeTimers();
     let consumes = 0;

@@ -93,17 +93,21 @@ export class HubSignatureGate {
   /**
    * The data of a downstream message without its signature, when its signature holds (or no key
    * is set outside production: `hubSigning.openCommand`); a refused message is warned about, at
-   * most once a minute per channel and reason.
+   * most once a minute per channel and reason. `reader` is the mode the channel is heard in: an
+   * area that hears one channel in both gets a message twice, and neither is a replay.
    */
   async open(
     area: HubArea,
     channel: string,
     data: unknown,
+    reader?: string,
   ): Promise<{ ok: true; data: unknown } | { ok: false }> {
     const opened = await hubSigning.openCommand(
       channel,
       data,
       hubSigning.keysOf(area.signingKeys?.()),
+      undefined,
+      reader,
     );
     if (opened.ok) {
       return opened;

@@ -2,13 +2,16 @@ import { BaseError } from '../errors/base.error.ts';
 import { systemInfo } from '../config/system.ts';
 import { logger } from '../log/logger.ts';
 import type { HookTransport } from './hook-transport.ts';
-import type { HubArea, HubChannel } from './hub-area.ts';
+import type { HubArea, HubChannel, HubResync } from './hub-area.ts';
 import { hubCallGuard } from './hub-call-guard.ts';
 import { HubRetry } from './hub-retry.ts';
 import type { HubSignatureGate } from './hub-signature-gate.ts';
 import { hubSigning } from './hub-signing.ts';
 
 const log = logger.named('leyyo.core.Hub');
+
+/** What became of a state asked for: `left` when it was not applied, or the hub stopped. */
+type StateAnswer = 'applied' | 'left' | 'unreachable';
 
 /** A step of an area that failed, tried again in the background; answers the steps still left. */
 type FailedStep = () => Promise<readonly FailedStep[]>;
@@ -52,6 +55,23 @@ export class HubAreaRunner {
     if (this._failed.length > 0) {
       this._retry.schedule();
     }
+  }
+
+  /** Declares an area again; what fails is tried again later. */
+  async redeclare(transport: HookTransport, area: HubArea): Promise<void> {
+    const generation = this._generation;
+    if (!(await this._declareArea(transport, area, 'warn')) && generation === this._generation) {
+      this._failed.push(this._declareLater(transport, area));
+      this._retry.schedule();
+    }
+  }
+
+  /** Takes the state of an area again, now; answers whether it was applied. */
+  async refresh(transport: HookTransport, area: HubArea): Promise<boolean> {
+    return (
+      area.resync !== undefined &&
+      (await this._askState(transport, area, area.resync, 'debug')) === 'applied'
+    );
   }
 
   /** Tells the areas that have a transport that the hub stops (`HubArea.halt`). */
@@ -115,7 +135,7 @@ export class HubAreaRunner {
         channel.channel,
         async (data) => {
           try {
-            const opened = await this._gate.open(area, channel.channel, data);
+            const opened = await this._gate.open(area, channel.channel, data, channel.mode);
             if (!opened.ok) {
               return;
             }
@@ -202,20 +222,33 @@ export class HubAreaRunner {
     if (!(await this._takeState(transport, area, 'warn'))) {
       failed.push(this._takeStateLater(transport, area));
     }
+    if (!(await this._declareArea(transport, area, 'warn'))) {
+      failed.push(this._declareLater(transport, area));
+    }
+    return failed;
+  }
+
+  /**
+   * Builds the declaration of an area and sends it.
+   * @returns `false` when it could not be sent; one that cannot be built is logged, not tried again.
+   */
+  private async _declareArea(
+    transport: HookTransport,
+    area: HubArea,
+    level: 'warn' | 'debug',
+  ): Promise<boolean> {
+    const generation = this._generation;
     let declaration: object | undefined;
     try {
       declaration = await area.declare?.();
     } catch (e) {
       log.warn('a hub declaration could not be built', BaseError.cast(e), { area: area.name });
     }
-    if (
-      declaration !== undefined &&
-      generation === this._generation &&
-      !(await this._declare(transport, area, declaration, 'warn'))
-    ) {
-      failed.push(this._declareLater(transport, area, declaration));
-    }
-    return failed;
+    return (
+      declaration === undefined ||
+      generation !== this._generation ||
+      this._declare(transport, area, declaration, level)
+    );
   }
 
   /** The state is taken again once the channel is listened to: what came down before was missed. */
@@ -235,9 +268,10 @@ export class HubAreaRunner {
     return step;
   }
 
-  private _declareLater(transport: HookTransport, area: HubArea, declaration: object): FailedStep {
+  /** Built again at each try, so a late one never puts an old declaration over a newer. */
+  private _declareLater(transport: HookTransport, area: HubArea): FailedStep {
     const step: FailedStep = async () =>
-      (await this._declare(transport, area, declaration, 'debug')) ? [] : [step];
+      (await this._declareArea(transport, area, 'debug')) ? [] : [step];
     return step;
   }
 
@@ -255,6 +289,16 @@ export class HubAreaRunner {
     if (resync?.isOn() !== true) {
       return true;
     }
+    return (await this._askState(transport, area, resync, level)) !== 'unreachable';
+  }
+
+  /** Asks for the state and applies it; what fails is logged. */
+  private async _askState(
+    transport: HookTransport,
+    area: HubArea,
+    resync: HubResync,
+    level: 'warn' | 'debug',
+  ): Promise<StateAnswer> {
     const generation = this._generation;
     const params = { area: area.name, channel: resync.channel };
     let answer: unknown;
@@ -274,20 +318,21 @@ export class HubAreaRunner {
         BaseError.cast(e),
         params,
       );
-      return false;
+      return 'unreachable';
     }
     if (generation !== this._generation) {
-      return true;
+      return 'left';
     }
     try {
       const opened = await this._gate.open(area, resync.channel, answer);
       if (opened.ok) {
         await resync.apply(opened.data);
+        return 'applied';
       }
     } catch (e) {
       log.warn('the hub state could not be applied', BaseError.cast(e), params);
     }
-    return true;
+    return 'left';
   }
 
   /** Sends the declaration of an area up; `false` when the hub did not take it. */

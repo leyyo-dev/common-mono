@@ -425,12 +425,6 @@ those with an SMTP host. Each becomes a driver once its cloud publishes a send A
 
 ### entity
 
-#### Needs of the central products (the user, 2026-12-30)
-
-- [entity-1255][mid] Add a hold on records: a purge (`purgeTrash`, `trash.purge()`) and a permanent remove leave a held record
-  alone. A hold comes from the center, signed, is counted per case (one released leaves the others) and is recorded
-  as an audit event. Today the purge asks nobody and removes about 5 minutes after the delete.
-
 Postponed on 2026-11-01 while designing (see `design.md`).
 
 - [entity-746][acc] Run `recordStoreSuite` of `@leyyo/record-testing` and the feature store suites on it (webhook, lock, caller idempotency and sessions, scheduler, delayed, file-chunked, flow) on Cosmos DB, Firestore and DynamoDB once an account is at hand (`DOCUMENT_COSMOS_*`, the Firestore and DynamoDB keys); memory, PostgreSQL, MySQL, SQL Server, Oracle, MongoDB and Couchbase pass (2026-12-02). Then drop their "not yet run" notes in the READMEs of the record stores. (Was entity-712.)
@@ -822,13 +816,6 @@ attached like a data source, several by name; queue and entity move onto it, ent
 
 ### protect
 
-#### Needs of the central products (the user, 2026-12-30)
-
-- [protect-149][mid] Add the erasure of a person: one command that every entity with `@Pii` fields of the person answers, by
-  removing or anonymizing, with what was done and what was left with its reason. It asks for holds first (the hold
-  item of `entity`), and covers the copies leyyo makes (caches, search documents, the outbox).
-  - @see GDPR 17
-
 #### Keys
 
 - [protect-115][acc] Run the remaining KMS drivers of protect-mono against real services (Vault is
@@ -909,14 +896,6 @@ Postponed on 2026-11-06 while designing (see `design.md`).
 Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 ### security
-
-#### Needs of the central products (the user, 2026-12-30)
-
-- [security-399][mid] Bring revocations to the services: a signed channel from the center that ends a session (`sid`), a token
-  (`jti`) or the loaded rights of a user on every pod, behind `isSessionRevoked` and `isTokenRevoked`. Bounded by the
-  life of a token, caught up after a restart. Today the two hooks exist and the application fills them.
-- [security-400][mid] Tell the permissions an application checks (`@HasPermission`, the gates, the scopes) in the manifest and
-  to the hub, with their endpoints, so an administrator picks from a list. Today only live topics carry theirs.
 
 #### From the notes (user, 2026-11-17)
 
@@ -1130,6 +1109,10 @@ Webhooks of leyyo/webhook-mono (2026-11-26): sending to URLs that users register
 check of received ones; see its `docs/design.md`. Nothing is open (2026-11-26).
 
 ### websocket
+
+- [websocket-272][low] Close the connections of a session the center revoked, on every pod: listen to
+  `revocations.onRevoked` of `@leyyo/security` (`session`, `token`). Today a revoked session gets live
+  events until its connection ends or its token expires.
 
 #### Impala products (user, 2026-12-03)
 

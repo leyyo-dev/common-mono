@@ -59,6 +59,19 @@ export interface Hub {
    */
   area(area: HubArea): void;
   /**
+   * Sends the declaration of an area again (`{area}.declared`), when what it declares changed while
+   * the service runs (a lazy class was loaded). Nothing before the start, after the stop, or
+   * without a transport for the area; a failure is logged and tried again in the background.
+   */
+  redeclare(area: string): Promise<void>;
+  /**
+   * Takes the state of an area again (`HubArea.resync`), before work that must not run on an old one
+   * (a purge that asks which records are held).
+   * @returns Whether it was taken and applied; `false` before the start, after the stop, without a
+   * transport or a resync that is on, or when the central application did not answer (logged).
+   */
+  refresh(area: string): Promise<boolean>;
+  /**
    * Attaches where domain topics are heard: the default without `areas`, else the one of those
    * areas. Only the application does it, once per area.
    * @throws {DeveloperError} `leyyo.core.pool.attach-from-package`,
@@ -199,6 +212,22 @@ class HubImpl implements Hub {
       );
     }
     this._areas.set(area.name, area);
+  }
+
+  async redeclare(name: string): Promise<void> {
+    const area = this._areas.get(name);
+    const transport = this.transportOf(name);
+    if (this._isStarted && area !== undefined && transport !== undefined) {
+      await this._runner.redeclare(transport, area);
+    }
+  }
+
+  async refresh(name: string): Promise<boolean> {
+    const area = this._areas.get(name);
+    const transport = this.transportOf(name);
+    return this._isStarted && area?.resync?.isOn() === true && transport !== undefined
+      ? this._runner.refresh(transport, area)
+      : false;
   }
 
   async start(): Promise<void> {

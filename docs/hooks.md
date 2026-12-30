@@ -648,7 +648,8 @@ change itself swallowed because it was written after the change, or `errors.watc
   within `HUB_SIGNATURE_MAX_AGE_MS` (5 minutes by default) of the pod's clock either way, a message
   seen within that window is refused again (at most 100,000 kept), and the areas still skip a
   version they applied already. A message is seen by the SHA-256 of what its signature covers, the
-  text above, never by the spelling of the signature: the base64url decoder skips padding and
+  text above, per mode it is heard in (one pod may hear a channel both `broadcast` and `shared`; that
+  is no replay), never by the spelling of the signature: the base64url decoder skips padding and
   characters outside its alphabet and takes `+/` for `-_`, so `sig + '='` checked as the same
   signature under a new key and ran again within the window (review 2, 01c-01, 2026-12-02; the same
   rule as the webhooks of leyyo/webhook-mono, `docs/design.md` section 9). MACs are compared in constant time (`timingSafeEqual`).
@@ -876,7 +877,8 @@ reports them through the transport of the hub's area `calls` (or the default):
 | `{area}.endpoint-declared` | a route is mounted, a client is made; again every 7 days                                                | `CallEndpoint`, `kind: declared` |
 | `{area}.endpoint-observed` | the first call really served or made, once per process and endpoint; again every 7 days when used since | `CallEndpoint`, `kind: observed` |
 
-- `CallEndpoint`: `{ service, pod, serviceVersion?, area, tech, role, target, method?, remote?, source?, kind, at }`.
+- `CallEndpoint`: `{ service, pod, serviceVersion?, area, tech, role, target, method?, remote?, source?, handler?, kind, at }`.
+  `handler` is the class and the method that answer an HTTP route (`OrderController.confirm`).
   `method` is the HTTP method, or the type of a WebSocket event on its path (`order.created`).
   `target` is a template, never a concrete URL: an HTTP path with its `:param` segments and the
   context path, a gRPC method (`orders.OrderService/GetOrder`), a WebSocket path. A client gives
@@ -919,3 +921,63 @@ reports them through the transport of the hub's area `calls` (or the default):
 - Metadata only (section 1): no counts, durations or failures; the metrics of each package carry
   them. A call costs one boolean write (`callEndpointTool.observer`).
 - No stop event, like section 7.1: the central application ages what it has not seen for a while.
+
+## 10. Security (built 2026-12-30)
+
+A service tells what it checks (leyyo/security-mono, `accessCatalog`), at start and after a lazy class
+was loaded (`hub.redeclare('security')`):
+
+| Channel             | Direction | Data                                 |
+| ------------------- | --------- | ------------------------------------ |
+| `security.declared` | upstream  | `{ service, checks, gates, unread }` |
+
+- `checks`: `{ kind, name, resource?, isDenied?, endpoints, fields }`; `kind` is `permission`, `role`,
+  `group`, `scope` or `gate`. An endpoint is `{ handler, context, method?, target? }`; `handler`
+  is the one of the call endpoints (section 9).
+- `unread`: the lazy classes not loaded yet, by FQN; their checks are missing from the list.
+
+The central application takes back a session, a token or the loaded grants of a user
+(leyyo/security-mono, `revocations`), on every pod (`broadcast`):
+
+| Channel                | Direction  | Data                                                            |
+| ---------------------- | ---------- | --------------------------------------------------------------- |
+| `security.revoked`     | downstream | `SecurityRevocation`                                            |
+| `security.revocations` | request    | `{ service }`, answered `{ revocations: SecurityRevocation[] }` |
+
+- `SecurityRevocation`: `{ service?, kind, id, until?, reason?, by? }`; `kind` is `session` (`sid`),
+  `token` (`jti`) or `grants` (the user's id). `until`, the `exp` of the last token it touches, is
+  needed for the first two; the center answers every one whose `until` has not passed.
+- Off by default: `SECURITY_CAN_REVOKE_FROM_HUB=true`.
+
+## 11. Holds (built 2026-12-30)
+
+The central application keeps records from being removed for good (leyyo/entity-mono, `recordHolds`):
+
+| Channel        | Direction  | Data                                                                             |
+| -------------- | ---------- | -------------------------------------------------------------------------------- |
+| `hold.changed` | downstream | `{ placed: RecordHold }` or `{ released: { hold } }` or `{ released: { case } }` |
+| `hold.list`    | request    | `{ service }`, answered `{ holds: RecordHold[] }`                                |
+
+- `RecordHold`: `{ id, case, entity, isolation?, ids?, reason?, by? }`; `id` is unique, `entity` an
+  FQN, and without `ids` every record of the entity is held. `released` may have `reason` and `by`.
+- The answer has every hold that stands. One of a wrong shape makes the whole answer refused, and
+  then nothing is removed.
+- `hold.changed` is heard twice: by every pod, which keeps it, and by one pod of the service, which
+  tells the audit trail. The list is asked for at the start and before a purge (`hub.refresh`).
+- Off by default: `RecordHoldSettings.canHoldFromHub`.
+
+## 12. Erasure of a person (built 2026-12-30)
+
+One command removes or anonymizes the records of a person (leyyo/entity-mono, `erasure`):
+
+| Channel             | Direction  | Data                                                                     |
+| ------------------- | ---------- | ------------------------------------------------------------------------ |
+| `erasure.declared`  | upstream   | `{ service, canErase, plans, unlinked }`                                 |
+| `erasure.requested` | downstream | `{ id, entity, person, service?, isolation?, reason?, by? }`             |
+| `erasure.reported`  | upstream   | `{ id, service, entity, person, at, isDone, results, unlinked, error? }` |
+
+- `person` is the id of a record of `entity`. One pod of each service runs it (`shared`) and reports.
+- No report means the pod stopped or the report was lost: send the same request again, it does only
+  what is left. The same for `isDone: false`, once the holds are released.
+- The report holds the person's id: it is personal data.
+- Off by default: `ErasureSettings.canEraseFromHub`.

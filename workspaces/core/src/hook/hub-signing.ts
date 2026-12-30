@@ -114,8 +114,16 @@ export interface HubSigning {
    * the time, the key id and the payload), never by the spelling of the signature, so a signature
    * written another way (padding, the base64 alphabet, characters outside it) is still a replay.
    * Never rejects for the message's sake: a refusal names its reason.
+   * `reader` tells apart those of one pod that each get the message of a channel (one consumer
+   * hears it for every pod, another for the service): it is a replay only for the one that saw it.
    */
-  open(channel: string, data: unknown, keys: HubSigningKeys, now?: number): Promise<HubOpened>;
+  open(
+    channel: string,
+    data: unknown,
+    keys: HubSigningKeys,
+    now?: number,
+    reader?: string,
+  ): Promise<HubOpened>;
   /**
    * Whether a command needs a key: in production (`deployment.environment`, which is `production`
    * until `DEPLOY_ENV` or `NODE_ENV` states the environment) outside local runs (`IS_LOCAL`).
@@ -134,6 +142,7 @@ export interface HubSigning {
     data: unknown,
     keys: HubSigningKeys,
     now?: number,
+    reader?: string,
   ): Promise<HubOpened>;
   /**
    * The keys of what services send up: `HUB_REPORT_KEY` and `HUB_PREVIOUS_REPORT_KEY`; none while
@@ -293,6 +302,7 @@ class HubSigningImpl implements HubSigning {
     data: unknown,
     keys: HubSigningKeys,
     now: number = Date.now(),
+    reader = '',
   ): Promise<HubOpened> {
     const record = isPlainObject(data) ? data : undefined;
     const signature = record?.[HUB_SIGNATURE_FIELD];
@@ -361,7 +371,7 @@ class HubSigningImpl implements HubSigning {
     // Keyed by what the signature fixes, not by its text: the decoder skips characters outside
     // the alphabet and padding, so `sig + '='` or `sig + '.'` checks as the same signature, and a
     // runtime's Ed25519 check may take another encoding of it (review 01c-01).
-    if (!this._remember(await this._digestOf(text), at + maxAgeMs, now)) {
+    if (!this._remember(`${reader}\u0000${await this._digestOf(text)}`, at + maxAgeMs, now)) {
       return { ok: false, reason: 'replayed' };
     }
     return { ok: true, data: payload, isSigned: true };
@@ -377,11 +387,12 @@ class HubSigningImpl implements HubSigning {
     data: unknown,
     keys: HubSigningKeys,
     now: number = Date.now(),
+    reader?: string,
   ): Promise<HubOpened> {
     if (keys.current === undefined && this.isKeyRequired) {
       return { ok: false, reason: 'unsigned' };
     }
-    return this.open(channel, data, keys, now);
+    return this.open(channel, data, keys, now, reader);
   }
 
   reportKeysOf(): HubSigningKeys {

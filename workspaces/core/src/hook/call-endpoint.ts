@@ -39,6 +39,11 @@ export interface CallEndpoint {
   readonly remote?: string;
   /** A client's: the name of its connection (a pool of clients), when it has one. */
   readonly source?: string;
+  /**
+   * A server's: the class and the method that answer it (`OrderController.confirm`), when a class
+   * does. The checks a service declares (`security.declared`) name their handlers the same way.
+   */
+  readonly handler?: string;
   readonly kind: CallKind;
   /**
    * When it was reported, ISO 8601.
@@ -86,6 +91,11 @@ export interface CallEndpointTool {
    * the last one wins.
    */
   registerSource(area: string, role: CallRole, read: () => Iterable<CallEndpointInput>): void;
+  /**
+   * The endpoints of a role as their areas have them now (`registerSource`), with or without a
+   * transport: read at every call and kept nowhere. An area that fails is logged and left out.
+   */
+  sourced(role: CallRole): readonly CallEndpointInput[];
   /** Sends the refresh now. Only for tests. */
   $testRefresh(): void;
   /** Forgets every endpoint and stops the refresh. Only for tests. */
@@ -156,6 +166,23 @@ class CallEndpointToolImpl implements CallEndpointTool {
 
   registerSource(area: string, role: CallRole, read: () => Iterable<CallEndpointInput>): void {
     this._sources.set(`${area} ${role}`, read);
+  }
+
+  sourced(role: CallRole): readonly CallEndpointInput[] {
+    const endpoints: CallEndpointInput[] = [];
+    for (const [key, read] of this._sources) {
+      if (!key.endsWith(` ${role}`)) {
+        continue;
+      }
+      try {
+        endpoints.push(...read());
+      } catch (e) {
+        log.warn('the call endpoints of an area could not be read', BaseError.cast(e), {
+          endpoints: key,
+        });
+      }
+    }
+    return endpoints;
   }
 
   /**
