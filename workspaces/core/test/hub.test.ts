@@ -162,6 +162,50 @@ describe('areas on their own', () => {
   });
 });
 
+describe('what of the hub is used', () => {
+  test('[common-t2326] an area without a transport uses nothing; with one its channels follow their settings', () => {
+    let canSet = false;
+    const none = (): void => undefined;
+    hub.area({
+      name: 'used-a',
+      declare: () => ({}),
+      channels: [
+        { channel: 'used-a.changed', mode: 'broadcast', apply: none },
+        { channel: 'used-a.set', mode: 'shared', isOn: () => canSet, apply: none },
+      ],
+      resync: { channel: 'used-a.state', isOn: () => canSet, request: () => ({}), apply: none },
+    });
+    hub.area({ name: 'used-b', declare: () => ({}) });
+    const states = (): unknown[] => hub.areas().filter((a) => a.area.startsWith('used-'));
+    const areaA = (isAttached: boolean, on: boolean[]): object => ({
+      area: 'used-a',
+      isAttached,
+      channels: [
+        { channel: 'used-a.changed', direction: 'downstream', mode: 'broadcast', isOn: on[0] },
+        { channel: 'used-a.set', direction: 'downstream', mode: 'shared', isOn: on[1] },
+        { channel: 'used-a.state', direction: 'request', isOn: on[2] },
+      ],
+    });
+    canSet = true;
+    testMatch.same(states(), [
+      areaA(false, [false, false, false]),
+      { area: 'used-b', isAttached: false, channels: [] },
+    ]);
+    const transport: HookTransport = {
+      send: () => Promise.resolve(),
+      request: () => Promise.reject(new DeveloperError('not-used')),
+      consume: () => Promise.resolve(() => Promise.resolve()),
+    };
+    hub.use(transport, { areas: ['used-a'] });
+    testMatch.same(states(), [
+      areaA(true, [true, true, true]),
+      { area: 'used-b', isAttached: false, channels: [] },
+    ]);
+    canSet = false;
+    testMatch.same(states()[0], areaA(true, [true, false, false]));
+  });
+});
+
 describe('declarations', () => {
   test('[common-t1944] a declaration may be a promise; one that fails is logged and the others still go', async () => {
     config.load({ sources: [testTool.source({})] });

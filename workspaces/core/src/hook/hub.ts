@@ -4,7 +4,7 @@ import { testResets } from '../registry/test-resets.ts';
 import type { DigestKey, HookTransport } from './hook-transport.ts';
 import { sourceHooks } from './source-hook.ts';
 import { hubSigning } from './hub-signing.ts';
-import type { HubArea } from './hub-area.ts';
+import type { HubArea, HubAreaState } from './hub-area.ts';
 import { HubAreaRunner } from './hub-area-runner.ts';
 import { HubSignatureGate } from './hub-signature-gate.ts';
 import { HubSlots } from './hub-slots.ts';
@@ -15,7 +15,7 @@ import {
   type HubTopics,
 } from './hub-topic-router.ts';
 
-export type { HubArea, HubChannel, HubResync } from './hub-area.ts';
+export type { HubArea, HubChannel, HubResync, HubAreaState, HubChannelState } from './hub-area.ts';
 export type {
   HubNeedOptions,
   HubTopicListener,
@@ -58,6 +58,11 @@ export interface Hub {
    * @throws {DeveloperError} `leyyo.core.hub.area-taken` for a name registered twice.
    */
   area(area: HubArea): void;
+  /**
+   * The registered areas, sorted, with what of each is used: whether it has a transport, and which
+   * of its channels are on.
+   */
+  areas(): readonly HubAreaState[];
   /**
    * Sends the declaration of an area again (`{area}.declared`), when what it declares changed while
    * the service runs (a lazy class was loaded). Nothing before the start, after the stop, or
@@ -212,6 +217,36 @@ class HubImpl implements Hub {
       );
     }
     this._areas.set(area.name, area);
+  }
+
+  areas(): readonly HubAreaState[] {
+    return [...this._areas.values()]
+      .map((area) => {
+        const isAttached = this.transportOf(area.name) !== undefined;
+        const { resync } = area;
+        return {
+          area: area.name,
+          isAttached,
+          channels: [
+            ...(area.channels ?? []).map((c) => ({
+              channel: c.channel,
+              direction: 'downstream' as const,
+              mode: c.mode,
+              isOn: isAttached && c.isOn?.() !== false,
+            })),
+            ...(resync === undefined
+              ? []
+              : [
+                  {
+                    channel: resync.channel,
+                    direction: 'request' as const,
+                    isOn: isAttached && resync.isOn(),
+                  },
+                ]),
+          ],
+        };
+      })
+      .sort((a, b) => (a.area < b.area ? -1 : 1));
   }
 
   async redeclare(name: string): Promise<void> {

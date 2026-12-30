@@ -55,3 +55,25 @@ export interface HubArea {
    */
   halt?(): void;
 }
+
+/** Whether a channel the service listens to, or asks, is used in this process. */
+export interface HubChannelState {
+  readonly channel: string;
+  /** `downstream`: listened to; `request`: the state asked for at start (`HubArea.resync`). */
+  readonly direction: 'downstream' | 'request';
+  /** Of a downstream one: `broadcast` or `shared`. */
+  readonly mode?: HubChannel['mode'];
+  /** The area has a transport and the setting of the channel is on. */
+  readonly isOn: boolean;
+}
+
+/**
+ * How an area stands in this process (`hub.areas()`). An area no code registered is not here: what a
+ * package offers beside these is in its manifest.
+ */
+export interface HubAreaState {
+  readonly area: string;
+  /** Whether it has a transport, its own or the default; without one nothing goes up or comes down. */
+  readonly isAttached: boolean;
+  readonly channels: readonly HubChannelState[];
+}

@@ -987,15 +987,20 @@ One command removes or anonymizes the records of a person (leyyo/entity-mono, `e
 A service says who it is (leyyo/app-mono, `hubAreas.service()`), at start and again within every
 `HUB_SERVICE_INTERVAL_MS` (5 minutes):
 
-| Channel            | Direction | Data                                                                                                       |
-| ------------------ | --------- | ---------------------------------------------------------------------------------------------------------- |
-| `service.declared` | upstream  | `{ service, application, component, environment, instance, startedAt, name?, serviceVersion?, manifest? }` |
+| Channel            | Direction | Data                                                                                                             |
+| ------------------ | --------- | ---------------------------------------------------------------------------------------------------------------- |
+| `service.declared` | upstream  | `{ service, application, component, environment, instance, startedAt, name?, serviceVersion?, manifest?, hub? }` |
 
 - `application`, `component` and `environment` are codes of the deployment, never guessed; without
   one of them nothing goes up.
 - `instance` is `{pod}:{pid}`. An instance not heard from for two or three intervals has stopped; no
   message says so.
 - The payload type is `ServiceDeclaration` of `@leyyo/app-types`.
+- `hub` says what of the hub the service uses (`hub.areas()` of `@leyyo/core`, 2026-12-31): each
+  registered area, whether it has a transport (`isAttached`), and its downstream and request channels
+  with `isOn`. The manifest of a package names every channel it offers (entries of kind `hub-area`);
+  one that is not in `hub`, or not on, is not used here. What goes up (`{area}.declared`, ...) has no
+  switch of its own: it goes when the area is attached.
 - `manifest.digest` is the content id of the manifest the service was built with
   (`systemInfo.manifestDigest`, 2026-12-31): it names what `leyyo sync manifest` published, so the
   manifest itself never goes up. Every replica of a build names the same one, and two versions side by

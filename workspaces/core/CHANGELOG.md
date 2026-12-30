@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.331 (2026-12-31)
+
+hub.areas(): which areas have a transport and which of their channels are on
+
 ## 2.0.330 (2026-12-31)
 
 systemInfo.manifestDigest: the manifest a running service was built with
