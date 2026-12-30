@@ -1110,10 +1110,6 @@ check of received ones; see its `docs/design.md`. Nothing is open (2026-11-26).
 
 ### websocket
 
-- [websocket-272][low] Close the connections of a session the center revoked, on every pod: listen to
-  `revocations.onRevoked` of `@leyyo/security` (`session`, `token`). Today a revoked session gets live
-  events until its connection ends or its token expires.
-
 #### Impala products (user, 2026-12-03)
 
 - [websocket-189][imp] Once impala-rd's notifications server is built (WebSocket, inbox), connect

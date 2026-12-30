@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.329 (2026-12-30)
+
+core: revocationSignal, where a package tells that a session or a token was revoked (websocket-272)
+
 ## 2.0.328 (2026-12-30)
 
 core: hub.refresh and hub.redeclare, call endpoints with their handler, audit kinds hold and delete; a message heard in two modes is no replay (security-399, security-400, entity-1255, protect-149)

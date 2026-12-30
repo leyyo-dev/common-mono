@@ -1071,6 +1071,12 @@ export {
   type AuditSignalEvent,
   type AuditSignalListener,
 } from './auth/audit-signal.ts';
+export {
+  revocationSignal,
+  type RevocationSignal,
+  type RevocationSignalListener,
+  type RevokedCredential,
+} from './auth/revocation-signal.ts';
 export type { AuditSignalKind } from './auth/audit-signal-kind.ts';
 export { AuditSignalKindItems } from './auth/audit-signal-kind.ts';
 

@@ -601,6 +601,15 @@ the core records (a failure after the caller went away is that leaving's 4xx), t
 handler (`target`); it runs in the call's context and trace span. A listener that throws is logged
 once (`an error reporter failed`) and swallowed: reporting never fails a call nor the exit.
 
+### Revoked sessions and tokens: `revocationSignal`
+
+`revocationSignal.report({ kind: 'session', id: sid })` tells the packages of this process that a
+session (`sid`) or a token (`jti`) is refused from now on. `revocations` of `@leyyo/security`
+reports what the central application revoked, on every pod; `@leyyo/websocket` closes the
+connections. An application that ends sessions itself reports them too, after it made
+`isSessionRevoked` refuse them, or the client only connects again. What keeps a call open listens:
+`revocationSignal.listen({ name, revoked: ({ kind, id }) => ... })` (common-t2323).
+
 ### What an audit trail keeps: `auditSignal`
 
 The packages of leyyo tell through `auditSignal.report({ action, kind, ... })` what an audit trail
