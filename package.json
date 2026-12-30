@@ -25,6 +25,7 @@
     "workspaces/core",
     "workspaces/http",
     "workspaces/i18n",
+    "workspaces/testing",
     "workspaces/playground"
   ],
   "engines": {

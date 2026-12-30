@@ -29,12 +29,13 @@ _Leyyo’s shared core, DTO infrastructure, error types, and infrastructure cont
 
 Monorepo of the Leyyo platform. The components are published to npm on their own; each workspace versions on its own.
 
-| Workspace                                                                              | Package                                                                  | Runs in                                   |
-| -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ----------------------------------------- |
-| [core](https://github.com/leyyo-dev/common-mono/tree/main/workspaces/core)             | [`@leyyo/core`](https://www.npmjs.com/package/@leyyo/core)               | Node.js only (`x-be-component`)           |
-| [http](https://github.com/leyyo-dev/common-mono/tree/main/workspaces/http)             | [`@leyyo/common-http`](https://www.npmjs.com/package/@leyyo/common-http) | Node.js only (`x-be-component`)           |
-| [i18n](https://github.com/leyyo-dev/common-mono/tree/main/workspaces/i18n)             | [`@leyyo/common-i18n`](https://www.npmjs.com/package/@leyyo/common-i18n) | Node.js only (`x-be-component`)           |
-| [playground](https://github.com/leyyo-dev/common-mono/tree/main/workspaces/playground) | [`@leyyo/playground`](https://www.npmjs.com/package/@leyyo/playground)   | a private demo application (`x-bare-app`) |
+| Workspace                                                                              | Package                                                                        | Runs in                                   |
+| -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | ----------------------------------------- |
+| [core](https://github.com/leyyo-dev/common-mono/tree/main/workspaces/core)             | [`@leyyo/core`](https://www.npmjs.com/package/@leyyo/core)                     | Node.js only (`x-be-component`)           |
+| [http](https://github.com/leyyo-dev/common-mono/tree/main/workspaces/http)             | [`@leyyo/common-http`](https://www.npmjs.com/package/@leyyo/common-http)       | Node.js only (`x-be-component`)           |
+| [i18n](https://github.com/leyyo-dev/common-mono/tree/main/workspaces/i18n)             | [`@leyyo/common-i18n`](https://www.npmjs.com/package/@leyyo/common-i18n)       | Node.js only (`x-be-component`)           |
+| [testing](https://github.com/leyyo-dev/common-mono/tree/main/workspaces/testing)       | [`@leyyo/common-testing`](https://www.npmjs.com/package/@leyyo/common-testing) | Node.js only, in tests (`x-be-component`) |
+| [playground](https://github.com/leyyo-dev/common-mono/tree/main/workspaces/playground) | [`@leyyo/playground`](https://www.npmjs.com/package/@leyyo/playground)         | a private demo application (`x-bare-app`) |
 
 ## Commands
 

@@ -739,6 +739,9 @@ import.meta.url)` adds the `assets` folder next to a package's guard file (next 
   to `@leyyo/app-config`; the core keeps `@Settings`, `settings.get`, the files,
   `settings.load({ values })`, `settings.onChange` (registration, like config) and
   `settings.$leyyo.useChanges()`.
+- **`@leyyo/common-testing`** (`workspaces/testing`): `MemoryHub.create()`, the other side of a hook
+  transport in memory: it answers requests, takes what is sent and publishes to several services and
+  pods, copied through JSON; messages can be held, reversed or refused (`isDown`).
 - **`@leyyo/common-i18n`** (`workspaces/i18n`): `i18n.find(root, key, { language, params })` over
   the `assets/i18n/{language}.json` files (packages, then the application), text servers and OTA;
   the call's language, then its base; variations are keys of their own; objects below a root
