@@ -249,12 +249,6 @@ See `docs/security-review-2026-11.md`.
 
 ### caller
 
-#### Needs of the central products (the user, 2026-12-30)
-
-- [caller-507][mid] Give the organization (tenant) of the call one place, a field of `caller` filled from a verified claim,
-  and let `useTenant` of `@leyyo/caller-idempotency` and `@leyyo/caller-cache` read it by default. Today each is
-  wired by hand, and one forgotten may answer an organization from the cache of another.
-
 #### Impala products (user, 2026-12-03)
 
 - [caller-357][imp] Once impala-rd's gateway is built, let it fill the caller: the gateway writes
