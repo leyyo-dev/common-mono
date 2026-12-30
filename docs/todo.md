@@ -249,6 +249,12 @@ See `docs/security-review-2026-11.md`.
 
 ### caller
 
+#### Needs of the central products (the user, 2026-12-30)
+
+- [caller-507][mid] Give the organization (tenant) of the call one place, a field of `caller` filled from a verified claim,
+  and let `useTenant` of `@leyyo/caller-idempotency` and `@leyyo/caller-cache` read it by default. Today each is
+  wired by hand, and one forgotten may answer an organization from the cache of another.
+
 #### Impala products (user, 2026-12-03)
 
 - [caller-357][imp] Once impala-rd's gateway is built, let it fill the caller: the gateway writes
@@ -424,6 +430,12 @@ those with an SMTP host. Each becomes a driver once its cloud publishes a send A
   domain-wide delegation and `subject`) has run only against fakes.
 
 ### entity
+
+#### Needs of the central products (the user, 2026-12-30)
+
+- [entity-1255][mid] Add a hold on records: a purge (`purgeTrash`, `trash.purge()`) and a permanent remove leave a held record
+  alone. A hold comes from the center, signed, is counted per case (one released leaves the others) and is recorded
+  as an audit event. Today the purge asks nobody and removes about 5 minutes after the delete.
 
 Postponed on 2026-11-01 while designing (see `design.md`).
 
@@ -816,6 +828,13 @@ attached like a data source, several by name; queue and entity move onto it, ent
 
 ### protect
 
+#### Needs of the central products (the user, 2026-12-30)
+
+- [protect-149][mid] Add the erasure of a person: one command that every entity with `@Pii` fields of the person answers, by
+  removing or anonymizing, with what was done and what was left with its reason. It asks for holds first (the hold
+  item of `entity`), and covers the copies leyyo makes (caches, search documents, the outbox).
+  - @see GDPR 17
+
 #### Keys
 
 - [protect-115][acc] Run the remaining KMS drivers of protect-mono against real services (Vault is
@@ -896,6 +915,24 @@ Postponed on 2026-11-06 while designing (see `design.md`).
 Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 ### security
+
+#### Needs of the central products (the user, 2026-12-30)
+
+- [security-399][mid] Bring revocations to the services: a signed channel from the center that ends a session (`sid`), a token
+  (`jti`) or the loaded rights of a user on every pod, behind `isSessionRevoked` and `isTokenRevoked`. Bounded by the
+  life of a token, caught up after a restart. Today the two hooks exist and the application fills them.
+- [security-400][mid] Tell the permissions an application checks (`@HasPermission`, the gates, the scopes) in the manifest and
+  to the hub, with their endpoints, so an administrator picks from a list. Today only live topics carry theirs.
+
+#### Audit events (the user, 2026-12-30)
+
+`@leyyo/security-audit` (leyyo/security-mono) makes the audit events and hands them over one way; keeping,
+searching, sealing and judging them, and turning them into the form of a SIEM, belongs to a product (`prd`).
+
+- [security-395][mid] Record sign-ins and sign-outs (`@leyyo/caller-session`, `@leyyo/security-passport`,
+  `userSignOut`) and the settings changed from the hub, today only log lines of `leyyo.audit.hub`.
+- [security-396][mid] Add `@IgnoreAudit('<reason>')` to `@leyyo/entity`: the reads of an entity or of a method are
+  not kept (`withoutReads`); refused at the start beside `@Audited`.
 
 #### From the notes (user, 2026-11-17)
 
@@ -1437,6 +1474,12 @@ Tests and measurements over 10 minutes, and every timing measurement of vs-nest-
   `SEARCH_ALGOLIA_APP_ID` and `SEARCH_ALGOLIA_API_KEY`.
 - [search-2][acc] Run the **Azure AI Search suite**: not run yet; no service here and no emulator. Run it
   with `SEARCH_AZURE_ENDPOINT` and `SEARCH_AZURE_API_KEY`.
+
+### security
+
+#### Audit events (the user, 2026-12-30)
+
+- [security-398][low] Add `leyyo list audit`: what a service records, what it leaves out and the reason.
 
 ### server
 
