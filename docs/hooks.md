@@ -981,3 +981,18 @@ One command removes or anonymizes the records of a person (leyyo/entity-mono, `e
   what is left. The same for `isDone: false`, once the holds are released.
 - The report holds the person's id: it is personal data.
 - Off by default: `ErasureSettings.canEraseFromHub`.
+
+## 13. Running services (built 2026-12-30)
+
+A service says who it is (leyyo/app-mono, `hubAreas.service()`), at start and again within every
+`HUB_SERVICE_INTERVAL_MS` (5 minutes):
+
+| Channel            | Direction | Data                                                                                            |
+| ------------------ | --------- | ----------------------------------------------------------------------------------------------- |
+| `service.declared` | upstream  | `{ service, application, component, environment, instance, startedAt, name?, serviceVersion? }` |
+
+- `application`, `component` and `environment` are codes of the deployment, never guessed; without
+  one of them nothing goes up.
+- `instance` is `{pod}:{pid}`. An instance not heard from for two or three intervals has stopped; no
+  message says so.
+- The payload type is `ServiceDeclaration` of `@leyyo/app-types`.
