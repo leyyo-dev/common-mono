@@ -996,3 +996,14 @@ A service says who it is (leyyo/app-mono, `hubAreas.service()`), at start and ag
 - `instance` is `{pod}:{pid}`. An instance not heard from for two or three intervals has stopped; no
   message says so.
 - The payload type is `ServiceDeclaration` of `@leyyo/app-types`.
+
+## 14. Config values per environment (built 2026-12-31)
+
+- A message of the areas `config`, `logger`, `errors` and `error-reports` (leyyo/app-mono) may name an
+  `environment`, the code of `HUB_SERVICE_ENVIRONMENT`. A pod takes only its own; without a code of
+  its own it skips every message that names one, with a warning. Without `environment` a message is
+  for every environment.
+- `config.declared` (`ConfigDeclaration` of `@leyyo/app-types`) gives every field its type, its limits
+  as JSON Schema keywords and its default in code, never of a secret.
+- A value the config server's answer had wrong at the start is told on `config.results` once the hub
+  is up; the pod starts, and the section keeps the layers below.
