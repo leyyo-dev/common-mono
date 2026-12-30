@@ -23,6 +23,13 @@ export interface SystemInfo {
    * `this:<action>` in code stand for `<project>:<action>`.
    */
   readonly project: string | undefined;
+  /**
+   * The content id of the manifest the application was built with (`sha256:...`), from
+   * `dist/leyyo.summary.json`: the one `leyyo sync manifest` publishes for this version.
+   * `undefined` when the process does not run from `dist` (the sources, a bundle elsewhere), when
+   * the build is of another version, and without a build that writes it.
+   */
+  readonly manifestDigest: string | undefined;
   /** The version of `@leyyo/core` the process runs on. */
   readonly coreVersion: string | undefined;
   /** The version of Node.js (also given by Bun and Deno); `undefined` without it. */
@@ -51,8 +58,10 @@ interface PackageJson {
   description?: string;
   workspaces?: unknown;
   leyyo?: { project?: unknown };
-  /** In `dist/leyyo.summary.json`. */
+  /** In `dist/leyyo.summary.json`, like the two below. */
   project?: unknown;
+  package?: { name?: unknown; version?: unknown };
+  manifest?: { digest?: unknown };
 }
 
 /** A package.json and its folder. */
@@ -128,6 +137,22 @@ export function readProject(dir: string): string | undefined {
 }
 
 /**
+ * The digest of the manifest `main` was built with. The build tells only of what runs from it: a
+ * process on the sources beside an older `dist`, or a version raised after the build, names none.
+ */
+function readManifestDigest(found: FoundPackage, main: string): string | undefined {
+  const dist = join(found.dir, 'dist');
+  if (!main.startsWith(dist + sep)) {
+    return undefined;
+  }
+  const summary = readJson(join(dist, 'leyyo.summary.json'));
+  return summary?.package?.name === found.json.name &&
+    summary?.package?.version === found.json.version
+    ? textOf(summary?.manifest?.digest)
+    : undefined;
+}
+
+/**
  * When core was loaded. An isolate that reads the clock while it loads gets the epoch (Cloudflare
  * Workers), so the first read of `systemInfo` takes its place there.
  */
@@ -174,6 +199,8 @@ export function readSystemInfo(main: string | undefined = processOf()?.argv[1]):
     version: pkg?.version ?? env['npm_package_version'],
     description: pkg?.description ?? env['npm_package_description'],
     project: found === undefined ? undefined : readProject(found.dir),
+    manifestDigest:
+      found === undefined || main === undefined ? undefined : readManifestDigest(found, main),
     coreVersion: readCoreVersion(),
     nodeVersion: proc?.versions.node,
     platform: proc?.platform ?? 'unknown',
@@ -254,6 +281,9 @@ class SystemInfoView implements SystemInfo {
   }
   get project(): string | undefined {
     return runtimeInfo.read().project;
+  }
+  get manifestDigest(): string | undefined {
+    return runtimeInfo.read().manifestDigest;
   }
   get coreVersion(): string | undefined {
     return runtimeInfo.read().coreVersion;

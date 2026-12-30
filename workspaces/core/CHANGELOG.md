@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.330 (2026-12-31)
+
+systemInfo.manifestDigest: the manifest a running service was built with
+
 ## 2.0.329 (2026-12-30)
 
 core: revocationSignal, where a package tells that a session or a token was revoked (websocket-272)
