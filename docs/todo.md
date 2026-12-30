@@ -1967,3 +1967,23 @@ for it; a driver written without it would be a guess.
     fails leaves the list.
   - Later: templates of a company from an address of its own (`--template @acme/orders`).
   - The domain and the hosting wait for the user.
+
+### entity
+
+- [entity-1276][low] Add a query interface that works like SQL: `from`, joins, `groupBy`, `in` with a
+  subquery and `exists` with a subquery (the user, 2026-12-30). It is JSON, like `FilterRequest`, so a
+  screen or a panel can build it; for a query a developer writes in code there are `@leyyo/sql-kysely`,
+  `@leyyo/sql-knex` and the ORMs.
+  - There today: `FilterRequest` (`where`, `or`, `orderBy`), `ListWindow.select`, `ReportRequest`
+    (`groupBy`, `values`, `having`, `columns` through relations). Missing: `from`, a join and both
+    subqueries; `in` takes only values, and the operator `exists` looks for keys of an object.
+  - It stands beside `ReportRequest` in `@leyyo/entity-types` and reuses `FilterCondition`,
+    `ReportValue` and `FilterOrder`.
+  - Proposed: `from` names an entity, never a table; a join and an `exists` go over a declared
+    `@Relation`, never a free `ON`; only `@Filterable`, `@Sortable` and visible fields; a limit on the
+    depth and the number of joins and subqueries.
+  - The isolation, the query filter and the soft delete apply to every entity of the query, also in a
+    join and a subquery; otherwise a caller learns of records they may not see.
+  - Each store runs it natively or refuses it with an error that says so (DynamoDB and Firestore have
+    no join); never a silent read of everything in memory.
+  - Proposed order: `exists` and `in` with a subquery first, joins after them.
