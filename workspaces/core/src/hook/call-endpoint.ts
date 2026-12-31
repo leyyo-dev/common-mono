@@ -70,7 +70,7 @@ export interface CallEndpointTool {
   readonly declared: readonly CallEndpointInput[];
   /**
    * Reports an endpoint declared in code (a route mounted, a client made) once per process; it is
-   * sent again every 7 days. Without a transport of the hub the endpoint is not kept; only that
+   * sent again every 7 days, and soon when the other side did not take it (`EndpointMemory`). Without a transport of the hub the endpoint is not kept; only that
    * its area and role declared early is. A transport attached later reads those endpoints again
    * from the area (`registerSource`), or warns once that they were lost
    * (`leyyo.core.hub.endpoints.early`).
@@ -113,14 +113,12 @@ class CallEndpointToolImpl implements CallEndpointTool {
   /** `{area} {role}` of what was declared without a transport; never the endpoints. */
   private readonly _early = new Set<string>();
   private readonly _sources = new Map<string, () => Iterable<CallEndpointInput>>();
-  private readonly _memory = new EndpointMemory<Known>({
-    declared: (known) => {
-      this._send(known.input, 'declared');
-    },
-    observed: (known) => {
-      this._send(known.input, 'observed');
-    },
+  private readonly _memory = new EndpointMemory<Known>('calls', {
+    declared: (known) => this._send(known.input, 'declared'),
+    observed: (known) => this._send(known.input, 'observed'),
     isConsumed: () => this._isConsumed,
+    nameOf: ({ input }) =>
+      [input.area, input.method, input.target].filter((i) => i !== undefined).join(' '),
   });
 
   get declared(): readonly CallEndpointInput[] {
@@ -136,7 +134,7 @@ class CallEndpointToolImpl implements CallEndpointTool {
     const known = this._remember(input);
     if (!known.isDeclared) {
       known.isDeclared = true;
-      this._send(known.input, 'declared');
+      this._memory.report(known, 'declared');
     }
   }
 
@@ -159,7 +157,7 @@ class CallEndpointToolImpl implements CallEndpointTool {
       known.isUsed = true;
       if (!known.isObserved) {
         known.isObserved = true;
-        this._send(known.input, 'observed');
+        this._memory.report(known, 'observed');
       }
     };
   }
@@ -267,7 +265,7 @@ class CallEndpointToolImpl implements CallEndpointTool {
   }
 
   /** Sends one report; nothing when the hub has no transport for it. */
-  private _send(input: CallEndpointInput, kind: CallKind): void {
+  private async _send(input: CallEndpointInput, kind: CallKind): Promise<void> {
     const transport = hub.transportOf('calls');
     if (transport === undefined) {
       return;
@@ -280,20 +278,9 @@ class CallEndpointToolImpl implements CallEndpointTool {
       kind,
       at: new Date().toISOString(),
     };
-    // Never in the way: the call goes on whether this is sent or not, also when the transport
-    // throws at once or returns no promise.
-    const failed = (e: unknown): void => {
-      log.warn('a call endpoint could not be reported', e, {
-        area: input.area,
-        target: input.target,
-      });
-    };
-    try {
-      const channel = `${input.area}.endpoint-${kind}`;
-      Promise.resolve(hubSigning.sendReport(transport, channel, endpoint)).catch(failed);
-    } catch (e) {
-      failed(e);
-    }
+    // A transport that throws at once or returns no promise is one that failed or took it: the
+    // memory sends the failed ones again, and the call never waits for either.
+    await hubSigning.sendReport(transport, `${input.area}.endpoint-${kind}`, endpoint);
   }
 }
 

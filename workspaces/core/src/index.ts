@@ -862,6 +862,7 @@ export {
   type ConfigKeyReport,
   type ConfigKeyStatus,
   type ConfigEnv,
+  type ConfigKeyOwner,
   type ConfigLeyyo,
   type ConfigLoadOptions,
   type ConfigSource,

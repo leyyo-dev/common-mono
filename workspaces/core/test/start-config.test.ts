@@ -466,3 +466,72 @@ describe('the config of a start', () => {
     assert.match(block, /\n {11}SC_POSTGRES_HOST: /);
   });
 });
+
+describe('keys a remote source fills later', () => {
+  test('[common-t2331] a section that misses only late keys waits; every other problem still fails the load', () => {
+    onTestFinished(() => {
+      config.$testReset();
+    });
+    configure(PostgresConfig, 'sql');
+    config.useSources(testTool.source({ SC_APP_REGION: 'eu' }));
+    config.$leyyo.expectLate(['SC_POSTGRES_HOST']);
+    config.$leyyo.loadForStart();
+    assert.equal(config.get(AppConfig).region, 'eu');
+    // Read too early, the key is named and says where its value comes from.
+    const early = testTool.errorOf(() => config.get(PostgresConfig));
+    testMatch.same(keysOf(early), ['SC_POSTGRES_HOST']);
+    assert.match(JSON.stringify((early as ConfigLoadError).items), /remote source is bound/);
+    config.$leyyo
+      .useChanges()
+      .stage('store', { SC_POSTGRES_HOST: 'db' } as never)
+      .commit();
+    config.$leyyo.endLate();
+    assert.equal(config.get(PostgresConfig).host, 'db');
+
+    config.$testReset();
+    configure(KafkaConfig, 'broker');
+    configure(PostgresConfig, 'sql');
+    config.useSources(testTool.source({ SC_APP_REGION: 'eu' }));
+    config.$leyyo.expectLate(['SC_POSTGRES_HOST']);
+    testMatch.same(
+      keysOf(
+        testTool.errorOf(() => {
+          config.$leyyo.loadForStart();
+        }),
+      ),
+      ['SC_KAFKA_BROKERS'],
+    );
+  });
+
+  test('[common-t2332] endLate fails with every late key no source gave', () => {
+    onTestFinished(() => {
+      config.$testReset();
+    });
+    configure(KafkaConfig, 'broker');
+    configure(PostgresConfig, 'sql');
+    config.useSources(testTool.source({ SC_APP_REGION: 'eu' }));
+    config.$leyyo.expectLate(['SC_POSTGRES_HOST', 'SC_KAFKA_BROKERS']);
+    config.$leyyo.loadForStart();
+    testMatch.same(
+      keysOf(
+        testTool.errorOf(() => {
+          config.$leyyo.endLate();
+        }),
+      ),
+      ['SC_KAFKA_BROKERS', 'SC_POSTGRES_HOST'],
+    );
+  });
+
+  test('[common-t2333] keyOwner names the field of a key; an unknown key has none', () => {
+    onTestFinished(() => {
+      config.$testReset();
+    });
+    testMatch.like(config.$leyyo.keyOwner('SC_POSTGRES_HOST'), {
+      cls: PostgresConfig,
+      field: 'host',
+      isSecret: false,
+      isSealed: false,
+    });
+    assert.equal(config.$leyyo.keyOwner('SC_POSTGRES_HSOT'), undefined);
+  });
+});

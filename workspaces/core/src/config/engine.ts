@@ -116,6 +116,20 @@ interface KeyField {
   readonly options: ConfigKeyOptions;
 }
 
+/** The field an environment key fills (`config.$leyyo.keyOwner`). */
+export interface ConfigKeyOwner {
+  /** The section: its path when it has one, else its FQN. */
+  readonly section: string;
+  readonly cls: AnyClass;
+  /** The field of the section, dotted below it: `password`, `pool.max`. */
+  readonly field: string;
+  /** Its key below the section's path, for a field marked `@ConfigKey`. */
+  readonly configKey: string | undefined;
+  readonly isSecret: boolean;
+  /** Whether the field, or the one that holds it, is `@Sealed`. */
+  readonly isSealed: boolean;
+}
+
 interface Section {
   readonly cls: AnyClass;
   readonly fqn: string;
@@ -188,6 +202,24 @@ export interface ConfigLeyyo {
    * @throws {ConfigLoadError} with one error per problem, of every section.
    */
   loadForStart(): void;
+  /**
+   * Names environment keys that a remote source fills at the bootstrap stage
+   * (`secretSources.use` of `@leyyo/app-config`). A section that misses only such keys does not
+   * fail the load: it waits, unread, for the source, while every other problem is still reported
+   * at once. `endLate` checks what is left.
+   */
+  expectLate(keys: Iterable<string>): void;
+  /**
+   * The remote sources are loaded: the sections still waiting are built, all in one pass, and
+   * from now on a missing key fails as any other.
+   * @throws {ConfigLoadError} with one error per key no source gave.
+   */
+  endLate(): void;
+  /**
+   * The field of an environment key (`SQL_POSTGRES_PASSWORD`), also of an on-demand section and
+   * of the fork of a named connection; `undefined` for a key of no field and for an alias.
+   */
+  keyOwner(key: string): ConfigKeyOwner | undefined;
   /**
    * The values of a section as the sources give them now, built without loading: nothing is
    * kept, no key is cleared from its source, no warning is logged. `undefined` when the section
@@ -411,6 +443,10 @@ export class ConfigEngine {
   private _view: ConfigLeyyo | undefined;
   /** On-demand sections read at start (`$leyyo.demand`), built with the others by `loadForStart`. */
   private readonly _demanded = new Set<AnyClass>();
+  /** Keys a remote source fills later (`$leyyo.expectLate`), until `$leyyo.endLate`. */
+  private readonly _late = new Set<string>();
+  /** Sections that miss only late keys: not built, no instance, until their source loaded. */
+  private readonly _waiting = new Set<AnyClass>();
   /** Whether the config was taken from the main thread (`$leyyo.adopt`): no own sources or changes. */
   private _isReadOnly = false;
 
@@ -449,6 +485,15 @@ export class ConfigEngine {
           this._load({}, true);
         }
       },
+      expectLate: (keys) => {
+        for (const key of keys) {
+          this._late.add(key);
+        }
+      },
+      endLate: () => {
+        this._endLate();
+      },
+      keyOwner: (key) => this._keyOwner(key),
       peek: <T>(cls: ConfigClass<T>): T | undefined => {
         try {
           return this._build(this._sectionOf(resolveForward(cls as AnyClass))).instance as
@@ -562,6 +607,7 @@ export class ConfigEngine {
     const sections = this._sections();
     const built = this._buildAll(
       sections.filter((s) => this._isActive(s) || (withDemanded && this._demanded.has(s.cls))),
+      true,
     );
     this._commit(built);
     this._clear(built.values());
@@ -737,6 +783,7 @@ export class ConfigEngine {
     this._instances.delete(target);
     this._off.delete(target);
     this._demanded.delete(target);
+    this._waiting.delete(target);
   }
 
   /** Puts back a section `$testStage` put aside, only for tests; the next read builds it again. */
@@ -760,6 +807,8 @@ export class ConfigEngine {
     this._warnings = [];
     this._changes.clear();
     this._demanded.clear();
+    this._late.clear();
+    this._waiting.clear();
     this._isReadOnly = false;
     configCommits.fire();
   }
@@ -895,7 +944,21 @@ export class ConfigEngine {
     if (pending.length === 0) {
       return;
     }
-    const built = this._buildAll(pending);
+    this._buildPending(pending, true);
+  }
+
+  /** Builds what waits for the remote sources, strictly: they are loaded (`$leyyo.endLate`). */
+  private _endLate(): void {
+    this._late.clear();
+    const waiting = this._sections().filter((s) => this._waiting.has(s.cls));
+    if (waiting.length > 0) {
+      this._buildPending(waiting, false);
+    }
+  }
+
+  /** Builds sections after the load, commits them and logs their warnings. */
+  private _buildPending(sections: readonly Section[], canWait: boolean): void {
+    const built = this._buildAll(sections, canWait);
     this._commit(built);
     this._clear(built.values());
     const warnings = [...built.values()].flatMap((b) => b.warnings);
@@ -908,9 +971,36 @@ export class ConfigEngine {
     }
   }
 
+  /** The field of an environment key (`$leyyo.keyOwner`). */
+  private _keyOwner(key: string): ConfigKeyOwner | undefined {
+    for (const section of this._classes().map((cls) => this._describe(cls))) {
+      const plan = section.keys.find((k) => k.key === key);
+      if (plan === undefined) {
+        continue;
+      }
+      const root = plan.path[0] ?? '';
+      return {
+        section: section.path ?? section.fqn,
+        cls: section.cls,
+        field: plan.path.join('.'),
+        configKey: section.keyFields.find((k) => k.field === root)?.key,
+        isSecret: plan.isSecret || fieldMarks(section.cls, root).isSecret,
+        isSealed:
+          fieldMarks(plan.owner, plan.field.name).isSealed ||
+          fieldMarks(section.cls, root).isSealed,
+      };
+    }
+    return undefined;
+  }
+
   /** Whether a load builds the section: always, or once it was read when it is on demand. */
   private _isActive(section: Section): boolean {
-    return !section.onDemand || this._instances.has(section.cls) || this._off.has(section.cls);
+    return (
+      !section.onDemand ||
+      this._waiting.has(section.cls) ||
+      this._instances.has(section.cls) ||
+      this._off.has(section.cls)
+    );
   }
 
   /** Removes the cleared keys from their sources and keeps their values inside the engine. */
@@ -1185,14 +1275,51 @@ export class ConfigEngine {
     return this._sources.find((s) => s.name === name);
   }
 
-  private _buildAll(sections: readonly Section[]): Map<AnyClass, Built> {
+  /**
+   * The late keys a section still misses (`$leyyo.expectLate`); none once it has an instance, so
+   * a change while running is never put off.
+   */
+  private _missingLate(section: Section): ReadonlySet<string> {
+    if (this._late.size === 0 || this._instances.has(section.cls)) {
+      return new Set();
+    }
+    return new Set(
+      section.keys
+        .filter((k) => this._late.has(k.key) && this._lookupPlan(k).found === undefined)
+        .map((k) => k.key),
+    );
+  }
+
+  /**
+   * Builds sections, all or nothing.
+   * @param sections The sections to build.
+   * @param canWait Whether a section that misses only late keys waits instead of failing: it is
+   * left out of the result and marked as waiting.
+   * @throws {ConfigLoadError} with one error per problem.
+   */
+  private _buildAll(sections: readonly Section[], canWait = false): Map<AnyClass, Built> {
     const built = new Map<AnyClass, Built>();
     const problems: unknown[] = [];
     for (const section of sections) {
       try {
         built.set(section.cls, this._build(section));
       } catch (e) {
-        problems.push(...(e instanceof MultipleError ? e.items : [e]));
+        const items: readonly unknown[] = e instanceof MultipleError ? e.items : [e];
+        const missing = canWait ? this._missingLate(section) : new Set<string>();
+        if (missing.size === 0) {
+          problems.push(...items);
+          continue;
+        }
+        // The checks of the section as a whole need the missing values too, so they wait as well.
+        const whole = [section.path ?? section.prefix, section.fqn];
+        const others = items.filter((item) => {
+          const key = BaseError.cast(item).params['key'];
+          return typeof key !== 'string' || !(missing.has(key) || whole.includes(key));
+        });
+        problems.push(...others);
+        if (others.length === 0) {
+          this._waiting.add(section.cls);
+        }
       }
     }
     if (problems.length > 0) {
@@ -1411,7 +1538,10 @@ export class ConfigEngine {
             key,
             problem,
             section: section.fqn,
-            hint: 'Config values are read as text (environment, files) and cast to the type of their field once, at start.',
+            hint:
+              isUnset && this._waiting.has(section.cls)
+                ? 'A remote source is bound to this key (secretSources.use) and loads at the bootstrap stage, before the first hook; the section was read before that, or no source gave the value.'
+                : 'Config values are read as text (environment, files) and cast to the type of their field once, at start.',
             fix: `${typeof expected === 'string' ? `Set ${key} to a value of ${expected}` : `Correct ${key}`}${
               typeof path === 'string' && this._hasDefault(section, /^\$\.([^.[]+)/.exec(path)?.[1])
                 ? ", or leave it unset for the field's default"
@@ -1481,6 +1611,7 @@ export class ConfigEngine {
       [...built.values()].every((b) => !b.report.some((x) => x.key === r.key)),
     );
     for (const [cls, b] of built) {
+      this._waiting.delete(cls);
       if (b.instance === undefined) {
         this._instances.delete(cls);
         this._off.add(cls);
@@ -1705,16 +1836,20 @@ export class ConfigEngine {
     let built: Map<AnyClass, Built>;
     this._layers = next;
     try {
-      built = this._buildAll(targets);
+      // Another source may still give the late keys that are missing (`endLate` checks).
+      built = this._buildAll(targets, true);
     } finally {
       this._layers = saved;
     }
     const staged = [...built].flatMap(([cls, b]) => {
       // A section defined after the load and not read yet is built first, like `get` does, so its
-      // change is compared with what it holds now instead of being dropped as unchanged.
+      // change is compared with what it holds now instead of being dropped as unchanged. One that
+      // waited for its source has nothing before it.
       const previous =
         this._instances.get(cls) ??
-        (b.instance === undefined ? undefined : this.get(cls as ConfigClass<object>));
+        (b.instance === undefined || this._waiting.has(cls)
+          ? undefined
+          : this.get(cls as ConfigClass<object>));
       return previous === undefined || b.instance === undefined
         ? []
         : [{ cls, previous, next: b.instance }];
@@ -1741,7 +1876,7 @@ export class ConfigEngine {
             }
           }
           this._layers.set(layer, now);
-          this._commit(this._buildAll(targets));
+          this._commit(this._buildAll(targets, true));
         };
       },
     };

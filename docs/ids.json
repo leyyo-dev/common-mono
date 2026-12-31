@@ -1,5 +1,5 @@
 {
-  "app": 323,
+  "app": 329,
   "broker": 658,
   "bucket": 393,
   "cache": 243,
@@ -7,8 +7,9 @@
   "cli": 1219,
   "cloud": 82,
   "columnar": 293,
-  "common": 2326,
+  "common": 2333,
   "connector": 4,
+  "core": 1,
   "cqrs": 81,
   "delayed": 161,
   "doc": 268,

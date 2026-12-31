@@ -653,6 +653,41 @@ describe('messaging endpoints', () => {
     assert.equal(vi.getTimerCount(), timers);
   });
 
+  test('[common-t2329] a messaging endpoint whose report fails is sent again soon', async () => {
+    vi.useFakeTimers();
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const sent: { channel: string; data: object }[] = [];
+    let isDown = true;
+    const area = new HookSet<MessagingHook>('broker', '@leyyo/core');
+    area.add({
+      send: (channel: string, data: unknown) => {
+        if (isDown) {
+          return Promise.reject(new Error('refused'));
+        }
+        sent.push({ channel, data: data as object });
+        return Promise.resolve();
+      },
+      request: () => Promise.reject(new Error('no request')),
+      consume: () => Promise.resolve(() => Promise.resolve()),
+    });
+    messagingHookTool.declared(area, {
+      area: 'broker',
+      tech: 'kafka',
+      source: 'main',
+      role: 'writer',
+      target: 'orders.order-created',
+    });
+    await vi.advanceTimersByTimeAsync(3000);
+    isDown = false;
+    await vi.advanceTimersByTimeAsync(10_000);
+    testMatch.same(
+      sent.map((s) => s.channel),
+      ['broker.endpoint-declared'],
+    );
+  });
+
   test('[common-t2075] a hook attached late takes the endpoints declared and used from then on', async () => {
     vi.useFakeTimers();
     const timers = vi.getTimerCount();

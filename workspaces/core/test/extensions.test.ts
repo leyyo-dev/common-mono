@@ -44,6 +44,15 @@ describe('lifecycle extensions', () => {
     testMatch.same(calls, ['bootstrap', 'attach true', 'detach']);
   });
 
+  test('[common-t2330] an extension with isFirst comes before those added earlier', () => {
+    const attach = (): (() => void) => () => undefined;
+    lifecycleExtensions.add({ name: 'test.extensions.Plain', attach });
+    lifecycleExtensions.add({ name: 'test.extensions.First', isFirst: true, attach });
+    const names = lifecycleExtensions.list().map((e) => e.name);
+    assert.ok(names.indexOf('test.extensions.First') < names.indexOf('test.extensions.Plain'));
+    lifecycleExtensions.add({ name: 'test.extensions.First', attach });
+  });
+
   test('[common-t612] a detach that throws is logged; the stop still runs the shutdown hooks and ends', async () => {
     let isBroken = true;
     lifecycleExtensions.add({

@@ -158,14 +158,11 @@ class MessagingHookToolImpl implements MessagingHookTool {
     HookSet<MessagingHook>,
     () => Iterable<MessagingEndpointInput>
   >();
-  private readonly _memory = new EndpointMemory<Known>({
-    declared: (known) => {
-      this._send(known, 'endpointDeclared', 'declared');
-    },
-    observed: (known) => {
-      this._send(known, 'endpointObserved', 'observed');
-    },
+  private readonly _memory = new EndpointMemory<Known>('messaging', {
+    declared: (known) => this._deliver(known, 'endpointDeclared', 'declared'),
+    observed: (known) => this._deliver(known, 'endpointObserved', 'observed'),
     isConsumed: (known) => this._isConsumed(known.hooks, known.input),
+    nameOf: ({ input }) => [input.area, input.role, input.target].join(' '),
   });
 
   declared(hooks: HookSet<MessagingHook>, input: MessagingEndpointInput): void {
@@ -177,7 +174,7 @@ class MessagingHookToolImpl implements MessagingHookTool {
     const known = this._remember(hooks, input);
     if (!known.isDeclared) {
       known.isDeclared = true;
-      this._send(known, 'endpointDeclared', 'declared');
+      this._memory.report(known, 'declared');
     }
   }
 
@@ -200,7 +197,7 @@ class MessagingHookToolImpl implements MessagingHookTool {
       known.isUsed = true;
       if (!known.isObserved) {
         known.isObserved = true;
-        this._send(known, 'endpointObserved', 'observed');
+        this._memory.report(known, 'observed');
       }
     };
   }
@@ -332,9 +329,22 @@ class MessagingHookToolImpl implements MessagingHookTool {
     }));
   }
 
+  /** A declared or observed report, waited for, so the memory sends one that failed again. */
+  private _deliver(
+    known: Known,
+    event: 'endpointDeclared' | 'endpointObserved',
+    kind: MessagingKind,
+  ): Promise<void> {
+    return known.hooks.$leyyo.deliver(
+      event,
+      () => this._endpointOf(known.input, kind),
+      this._scopeOf(known.input),
+    );
+  }
+
   private _send(
     known: Pick<Known, 'hooks' | 'input'>,
-    event: 'endpointDeclared' | 'endpointObserved' | 'endpointAssigned',
+    event: 'endpointAssigned',
     kind: MessagingKind,
   ): void {
     const scope = this._scopeOf(known.input);

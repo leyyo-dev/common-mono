@@ -9,6 +9,11 @@ export interface LifecycleExtension {
   /** The FQN of the extension, for logs and for adding it once. */
   readonly name: string;
   /**
+   * Whether its `bootstrap` runs before those of the others, whatever the import order: it loads
+   * values they may read (the remote config of `@leyyo/app-config`). `false` by default.
+   */
+  readonly isFirst?: boolean;
+  /**
    * Runs at the bootstrap stage, before the container creates its instances, e.g. to load values
    * from a remote source; a throw fails the start. Optional.
    */
@@ -17,11 +22,11 @@ export interface LifecycleExtension {
   attach(container: Container): () => void;
 }
 
-/** The extensions of the lifecycle, in the order they were added. */
+/** The extensions of the lifecycle: those with `isFirst`, then the others. */
 export interface LifecycleExtensions {
   /** Adds an extension; one added again by its name replaces it, so a module loaded twice adds it once. */
   add(extension: LifecycleExtension): void;
-  /** The extensions, in the order they were first added. */
+  /** Those with `isFirst`, then the others, each group in the order they were first added. */
   list(): readonly LifecycleExtension[];
 }
 
@@ -33,7 +38,8 @@ class LifecycleExtensionsImpl implements LifecycleExtensions {
   }
 
   list(): readonly LifecycleExtension[] {
-    return [...this._extensions.values()];
+    const all = [...this._extensions.values()];
+    return [...all.filter((e) => e.isFirst === true), ...all.filter((e) => e.isFirst !== true)];
   }
 }
 

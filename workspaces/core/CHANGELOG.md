@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.332 (2026-12-31)
+
+Config sections wait for keys a remote source fills; failed endpoint reports are sent again soon
+
 ## 2.0.331 (2026-12-31)
 
 hub.areas(): which areas have a transport and which of their channels are on

@@ -755,8 +755,8 @@ isPattern?, reason?, details?, kind, at }`. One record per target; the central a
 - No stop event: a pod that dies sends none anyway. The central application ages what it has not
   seen for a while (three months); the weekly refresh keeps the living ones fresh.
 - The kinds give three warnings: declared and never used, used and never declared, stale.
-- Reporting never waits or fails the work: it goes through the hook set and is dropped on failure;
-  the next refresh sends it again. A message costs one boolean write (`messagingHookTool.observer`).
+- Reporting never waits or fails the work: it goes through the hook set. A declared or observed
+  report that fails is sent again soon (section 9); the others are dropped. A message costs one boolean write (`messagingHookTool.observer`).
 - While no hook would take an endpoint's events (none on the area's set, on every source's or on
   the connection's own) nothing happens (the leyyo `prd.11` rule, 2026-12-23): `declared`,
   `assigned` and the marker of `observer` keep no endpoint and start no timer; a message costs one
@@ -883,6 +883,12 @@ reports them through the transport of the hub's area `calls` (or the default):
   `target` is a template, never a concrete URL: an HTTP path with its `:param` segments and the
   context path, a gRPC method (`orders.OrderService/GetOrder`), a WebSocket path. A client gives
   the service it calls as `remote` when it knows it, and its connection as `source`.
+- A report the other side did not take (it is down while the service starts) is kept and sent
+  again with a growing, jittered wait (1 s doubling to 30 s), not at the weekly refresh
+  (2026-12-31). A try starts with one batch of 100 as a probe, so a side that is still down gets no
+  flood. An outage is one warning for all its reports, with their number and the first five, and
+  one `info` line when they went out. A transport that does not answer within
+  `HUB_CALL_TIMEOUT_MS` counts as failed. The same holds for the messaging endpoints (section 7).
 - Without a transport for the area `calls` (or the default) nothing happens (the leyyo `prd.11`
   rule, 2026-12-23): `declare` and the marker of `observer` keep no endpoint, send nothing and
   start no timer; a call costs one number compare (`attachSignal.epoch`, which goes up with every

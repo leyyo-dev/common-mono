@@ -432,6 +432,8 @@ describe('call endpoints', () => {
     assert.equal(vi.getTimerCount(), timers);
     const route = { area: 'http', tech: 'memory', role: 'server', method: 'GET' } as const;
     callEndpointTool.declare({ ...route, target: '/orders-api/orders' });
+    // The time limit of the report itself is gone once the transport took it.
+    await vi.advanceTimersByTimeAsync(0);
     assert.equal(vi.getTimerCount(), timers + 1);
     const declared = (): number =>
       central.sent.filter((s) => s.channel === 'http.endpoint-declared').length;
@@ -441,10 +443,85 @@ describe('call endpoints', () => {
     await hub.stop();
     assert.equal(vi.getTimerCount(), timers);
     callEndpointTool.declare({ ...route, target: '/orders-api/orders/:orderId' });
+    await vi.advanceTimersByTimeAsync(0);
     assert.equal(vi.getTimerCount(), timers);
     await hub.start();
     assert.equal(vi.getTimerCount(), timers + 1);
     assert.equal(callEndpointTool.declared.length, 2);
+  });
+
+  test('[common-t2327] reports that fail are sent again soon: one warning for all, a probe batch while the other side is down, one line when they went out', async () => {
+    config.load({ sources: [testTool.source({})] });
+    vi.useFakeTimers();
+    const lines = logger.$testCapture();
+    let isDown = true;
+    let tries = 0;
+    const taken: string[] = [];
+    hub.use({
+      send: (channel, data) => {
+        tries += 1;
+        if (isDown) {
+          return Promise.reject(new Error('refused'));
+        }
+        taken.push(`${channel} ${(data as { target: string }).target}`);
+        return Promise.resolve();
+      },
+      request: () => Promise.reject(new Error('no request')),
+      consume: () => Promise.resolve(() => Promise.resolve()),
+    });
+    const route = { area: 'http', tech: 'memory', role: 'server', method: 'GET' } as const;
+    for (let index = 0; index < 150; index += 1) {
+      callEndpointTool.declare({ ...route, target: `/orders-api/${String(index)}` });
+    }
+    callEndpointTool.observer({ ...route, target: '/orders-api/0' })();
+    await vi.advanceTimersByTimeAsync(1000);
+    // The first try: one batch of a hundred as a probe, not all of them.
+    assert.equal(tries, 151 + 100);
+    await vi.advanceTimersByTimeAsync(60_000);
+    const warnings = (): typeof lines =>
+      lines.filter((l) => l.message === 'endpoints could not be reported; they are sent again');
+    assert.equal(warnings().length, 1);
+    testMatch.like(warnings()[0]?.fields, { area: 'calls', reports: 151 });
+    assert.ok(tries < 151 + 100 * 9, String(tries));
+    isDown = false;
+    await vi.advanceTimersByTimeAsync(35_000);
+    assert.equal(taken.length, 151);
+    assert.equal(new Set(taken).size, 151);
+    assert.ok(taken.includes('http.endpoint-observed /orders-api/0'));
+    assert.equal(
+      lines.filter((l) => l.message === 'the endpoints that could not be reported went out').length,
+      1,
+    );
+    // Nothing is sent once more until the refresh.
+    await vi.advanceTimersByTimeAsync(60 * 60 * 1000);
+    assert.equal(taken.length, 151);
+  });
+
+  test('[common-t2328] a transport that never settles counts as failed after HUB_CALL_TIMEOUT_MS; a hub that stops ends the tries', async () => {
+    config.load({ sources: [testTool.source({ HUB_CALL_TIMEOUT_MS: '100' })] });
+    vi.useFakeTimers();
+    const timers = vi.getTimerCount();
+    let tries = 0;
+    hub.use({
+      send: (channel) => {
+        if (!channel.startsWith('http.endpoint-')) {
+          return Promise.resolve();
+        }
+        tries += 1;
+        return new Promise(() => undefined);
+      },
+      request: () => Promise.reject(new Error('no request')),
+      consume: () => Promise.resolve(() => Promise.resolve()),
+    });
+    const route = { area: 'http', tech: 'memory', role: 'server', method: 'GET' } as const;
+    callEndpointTool.declare({ ...route, target: '/orders-api/orders' });
+    await vi.advanceTimersByTimeAsync(1200);
+    assert.equal(tries, 2);
+    await hub.start();
+    await hub.stop();
+    await vi.advanceTimersByTimeAsync(60_000);
+    assert.ok([2, 3].includes(tries), String(tries));
+    assert.equal(vi.getTimerCount(), timers);
   });
 
   test('[common-t2073] a transport attached late takes what is declared and used from then on only', async () => {
@@ -480,6 +557,8 @@ describe('call endpoints', () => {
     hub.use(testTool.transport());
     const route = { area: 'http', tech: 'memory', role: 'server', method: 'GET' } as const;
     callEndpointTool.declare({ ...route, target: '/orders-api/orders' });
+    // The time limit of the report itself is gone once the transport took it.
+    await vi.advanceTimersByTimeAsync(0);
     assert.equal(vi.getTimerCount(), timers + 1);
     hub.$testReset();
     await vi.advanceTimersByTimeAsync(7 * 24 * 60 * 60 * 1000);
