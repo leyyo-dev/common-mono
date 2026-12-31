@@ -94,10 +94,10 @@ Products built in impala-rd that a leyyo service hooks into. Each is first a to-
 (written there); once it is built, the leyyo side below starts: the client, the hook channels,
 the settings, what changes while running, and its page on the site.
 
-- [common-121][imp] Once zebu-dev's notify-mono (one contract for notifications, chat: Slack, Microsoft
-  Teams, Discord, Telegram, WhatsApp Business) and push-mono (FCM, APNs, Web Push, Expo, OneSignal)
-  are built, connect leyyo to them beside email-mono and sms-mono; moved to zebu-dev (user,
-  2026-12-18).
+- [common-121][imp] Once zebu-dev's notify-mono (one contract for notifications) and push-mono (FCM, APNs,
+  Web Push, Expo, OneSignal) are built, connect leyyo to them beside email-mono, sms-mono and
+  chat-mono; moved to zebu-dev (user, 2026-12-18). The chat part came back as leyyo/chat-mono (user,
+  2027-01-01).
 - [common-1731][imp] Once impala-rd's log server is built, connect leyyo to it: log levels changed
   remotely (`logger.levels-changed` downstream, every pod; `logger.levels` answered at start;
   `logger.declared` upstream, `docs/hooks.md` 6.5); the leyyo side is built. Write its site page.
@@ -1483,6 +1483,36 @@ Tests and measurements over 10 minutes, and every timing measurement of vs-nest-
   (the floor since 2026-11-25). It also needs leyyo 2.x on the public npm registry (common-2010).
   (the user, 2026-12-02; ref to studio, 2026-12-18)
 
+### chat
+
+leyyo/chat-mono, begun 2027-01-01 with WhatsApp, Telegram, Telegram Gateway, Slack, Microsoft
+Teams and Discord (the user). Its decisions are in its `docs/design.md`.
+
+- [chat-116][acc] Send one real message with each of the six drivers (`test/live.test.ts`, `LEYYO_REAL_RUNS=1`): the WhatsApp authentication template, the error names of Telegram Gateway and the run id header of Teams are read from the documentation or guessed, not seen.
+- [chat-117][low] Take messages in a thread: Slack `thread_ts`, Discord threads, Telegram topics (`message_thread_id`).
+- [chat-118][low] Send to Slack through incoming webhooks too, by a name of the config as Teams and Discord do, for a team that installs no bot.
+- [chat-119][low] Take a silent message (no sound): Telegram `disable_notification`, Discord `SUPPRESS_NOTIFICATIONS`.
+- [chat-120][low] Send later through `@leyyo/delayed`, as `@leyyo/sms/delayed` does.
+
+#### Drivers to build (the user, 2027-01-01)
+
+- [chat-121][driver] Add the Viber driver (Viber Business Messages; a bot of its own API).
+- [chat-122][driver] Add the Facebook Messenger driver (Graph API, the base of the WhatsApp driver; free messages only within 24 hours).
+- [chat-123][driver] Add the Instagram driver (Graph API, direct messages; free messages only within 24 hours).
+- [chat-124][driver] Add the RCS driver (RCS for Business of Google), which has a type for one-time codes.
+- [chat-125][driver] Add the Google Chat driver (webhooks and the Chat API).
+- [chat-126][driver] Add the Mattermost driver (webhooks and the REST API; self-hosted).
+- [chat-127][driver] Add the Rocket.Chat driver (webhooks and the REST API; self-hosted).
+
+##### By country
+
+- [chat-128][driver] Add the LINE driver (Messaging API; Japan, Taiwan, Thailand).
+- [chat-129][driver] Add the Zalo driver (Zalo Notification Service with approved templates, codes too; Vietnam).
+- [chat-130][driver] Add the KakaoTalk driver (AlimTalk with approved templates; Korea).
+- [chat-131][driver] Add the WeChat driver (template messages of an official account; China).
+- [chat-132][driver] Add the VK driver (community messages; Russia).
+- [chat-133][driver] Add the MAX driver (Bot API; Russia).
+
 ### sms
 
 #### Drivers to build: SMS gateways with documentation (the user, 2026-12-28)
@@ -1506,7 +1536,7 @@ catalog of <https://wp-sms-pro.com/gateways/>.
 - [sms-394][driver] Add the EXPERTTEXTING driver (experttexting.com).
 - [sms-410][driver] Add the Uwaziimobile driver (uwaziimobile.com).
 - [sms-414][driver] Add the Sendapp SMS driver.
-- [sms-415][driver] Add the Sendapp WhatsApp driver. WhatsApp, not SMS: decide whether it belongs here.
+- [sms-415][driver] Add the Sendapp WhatsApp driver. WhatsApp, not SMS: a driver of leyyo/chat-mono, if at all.
 
 ##### Arabic
 
@@ -1607,7 +1637,6 @@ for it; a driver written without it would be a guess.
 
 ##### Global
 
-- [sms-333][driver] Add the WhatsApp Business driver (business.whatsapp.com). WhatsApp, not SMS: decide whether it belongs here.
 - [sms-351][driver] Add the Ssdindia driver (ssdindia.com).
   - Note: did not answer on 2026-12-18; check again.
 - [sms-371][driver] Add the SMSCountry driver (smscountry.com).
@@ -1618,7 +1647,7 @@ for it; a driver written without it would be a guess.
 - [sms-389][driver] Add the Teletopiasms driver (teletopiasms.no).
 - [sms-395][driver] Add the Fortytwo driver (fortytwo.com).
 - [sms-407][driver] Add the Mobtexting driver (mobtexting.com).
-- [sms-411][driver] Add the Whatsappmessagesbywaapi driver (whatsappmessagesbywaapi.co). WhatsApp, not SMS: decide whether it belongs here.
+- [sms-411][driver] Add the Whatsappmessagesbywaapi driver (whatsappmessagesbywaapi.co). WhatsApp, not SMS: a driver of leyyo/chat-mono, if at all.
 
 ##### Africa
 

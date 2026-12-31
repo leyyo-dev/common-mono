@@ -79,6 +79,12 @@ start off loopback unless the connection has `insecure: { reason }`.
   `ses/src/config/ses.config.ts:31` — https constant — inherit `HttpClient`; the SDK ones (ses,
   oracle, tencent, yandex) not checked.
 
+## chat-mono
+
+- telegram, telegram-gateway, whatsapp, slack, discord (`baseUrl`), teams (the addresses of
+  `webhooks`), built on the policy (2027-01-01): `transportOf` of `ChatBase`,
+  `CHAT_<DRIVER>_INSECURE_REASON`.
+
 ## sms-mono
 
 - acs, done in phase 2 (2026-12-02) (own check moved to the policy), ok: refuses `http:` off loopback — `acs/src/acs.ts:387` — https — move to core.
