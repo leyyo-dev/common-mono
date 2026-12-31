@@ -1512,6 +1512,9 @@ Teams and Discord (the user). Its decisions are in its `docs/design.md`.
 - [chat-131][driver] Add the WeChat driver (template messages of an official account; China).
 - [chat-132][driver] Add the VK driver (community messages; Russia).
 - [chat-133][driver] Add the MAX driver (Bot API; Russia).
+- [chat-134][driver] Add the BiP driver (Turkcell's service API, bip.com/en/developers; Türkiye).
+  - Note: no service for one-time codes was found on 2027-01-01, so a code goes as a text; check first
+    whether a person who does not follow the service can be written to.
 
 ### sms
 
