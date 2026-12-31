@@ -1403,7 +1403,7 @@ Instagram (no sign-in of its own any more).
 
 #### Drivers of no single provider (from zebu's connect-id-mono, 2027-01-01)
 
-- [login-30][driver] Add the driver of `@leyyo/login-oidc` for any OpenID Connect provider (issuer, client
+- [login-30][low] Add the driver of `@leyyo/login-oidc` for any OpenID Connect provider (issuer, client
   ID, secret). ConnectId's own connector `oidc` goes once it is there.
 - [login-31][driver] Add the LDAP driver, over `@leyyo/legacy-ldap`. `LoginBase` has to take a login that
   checks a name and a password too. ConnectId's own connector `ldap` goes once it is there.
