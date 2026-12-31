@@ -886,7 +886,9 @@ reports them through the transport of the hub's area `calls` (or the default):
 - A report the other side did not take (it is down while the service starts) is kept and sent
   again with a growing, jittered wait (1 s doubling to 30 s), not at the weekly refresh
   (2026-12-31). A try starts with one batch of 100 as a probe, so a side that is still down gets no
-  flood. An outage is one warning for all its reports, with their number and the first five, and
+  flood. A report that fails while others get through goes behind
+  them. One refused 20 times (a 4xx other than 401, 403, 408, 425 and 429, or any failure while
+  others get through) waits for the weekly refresh, with a warning. An outage is one warning for all its reports, with their number and the first five, and
   one `info` line when they went out. A transport that does not answer within
   `HUB_CALL_TIMEOUT_MS` counts as failed. The same holds for the messaging endpoints (section 7).
 - Without a transport for the area `calls` (or the default) nothing happens (the leyyo `prd.11`

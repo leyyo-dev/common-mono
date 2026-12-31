@@ -1,6 +1,7 @@
 import { afterEach, describe, onTestFinished, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
 import {
+  BaseError,
   callEndpointTool,
   config,
   DeveloperError,
@@ -495,6 +496,57 @@ describe('call endpoints', () => {
     // Nothing is sent once more until the refresh.
     await vi.advanceTimersByTimeAsync(60 * 60 * 1000);
     assert.equal(taken.length, 151);
+  });
+
+  test('[common-t2334] reports refused for good never hold the others and are left to the refresh after twenty tries; a side that is down or wants a token is tried on', async () => {
+    config.load({ sources: [testTool.source({})] });
+    vi.useFakeTimers();
+    const lines = logger.$testCapture();
+    let isDown = true;
+    let refusals = 0;
+    let status = 422;
+    const taken: string[] = [];
+    hub.use({
+      send: (_channel, data) => {
+        const { target } = data as { target: string };
+        if (isDown || target.startsWith('/bad')) {
+          refusals += isDown ? 0 : 1;
+          return Promise.reject(
+            isDown ? new Error('refused') : new BaseError('refused', { status, $status: 502 }),
+          );
+        }
+        taken.push(target);
+        return Promise.resolve();
+      },
+      request: () => Promise.reject(new Error('no request')),
+      consume: () => Promise.resolve(() => Promise.resolve()),
+    });
+    const route = { area: 'http', tech: 'memory', role: 'server', method: 'GET' } as const;
+    // More refused ones than a batch holds, all before the good ones.
+    for (let index = 0; index < 120; index += 1) {
+      callEndpointTool.declare({ ...route, target: `/bad/${String(index)}` });
+    }
+    for (let index = 0; index < 130; index += 1) {
+      callEndpointTool.declare({ ...route, target: `/orders-api/${String(index)}` });
+    }
+    await vi.advanceTimersByTimeAsync(0);
+    isDown = false;
+    await vi.advanceTimersByTimeAsync(120_000);
+    assert.equal(new Set(taken).size, 130);
+    assert.equal(taken.length, 130);
+    // Only refused ones are left: they are tried twenty times, then no more.
+    await vi.advanceTimersByTimeAsync(30 * 60_000);
+    const left = lines.filter((l) => l.message.startsWith('endpoints were refused again'));
+    assert.ok(left.length > 0);
+    const before = refusals;
+    assert.ok(before <= 120 * 21, String(before));
+    await vi.advanceTimersByTimeAsync(30 * 60_000);
+    assert.equal(refusals, before);
+    // A side that is down is never given up, nor one that takes no token yet.
+    status = 401;
+    callEndpointTool.declare({ ...route, target: '/bad/token' });
+    await vi.advanceTimersByTimeAsync(60 * 60_000);
+    assert.ok(refusals > before + 60, String(refusals));
   });
 
   test('[common-t2328] a transport that never settles counts as failed after HUB_CALL_TIMEOUT_MS; a hub that stops ends the tries', async () => {

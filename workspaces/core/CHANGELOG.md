@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.333 (2026-12-31)
+
+An endpoint report refused for good no longer holds the others and is left to the weekly refresh
+
 ## 2.0.332 (2026-12-31)
 
 Config sections wait for keys a remote source fills; failed endpoint reports are sent again soon

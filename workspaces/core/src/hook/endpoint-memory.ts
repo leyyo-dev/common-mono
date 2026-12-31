@@ -1,4 +1,5 @@
 import { backgroundWork, type StopWork } from '../lifecycle/background-work.ts';
+import { BaseError } from '../errors/base.error.ts';
 import { logger } from '../log/logger.ts';
 import { hubCallTimeoutMs } from './call-timeout.ts';
 import { HubRetry } from './hub-retry.ts';
@@ -21,6 +22,10 @@ export type EndpointReportKind = 'declared' | 'observed';
 interface FailedReport<K> {
   readonly known: K;
   readonly kind: EndpointReportKind;
+  /** How many tries refused it: with a 4xx, or while they took others. */
+  refusals: number;
+  /** Whether the last answer was a 4xx that another try does not change. */
+  isRefused: boolean;
 }
 
 /** How a memory sends a remembered endpoint. */
@@ -56,6 +61,13 @@ const REFRESH_PAUSE_MS = 1000;
 /** How often endpoints left out of a full memory are logged at most. */
 const DROP_LOG_INTERVAL_MS = 60_000;
 
+/**
+ * How many tries may refuse a report before it is left to the next refresh; at the longest wait
+ * about eight minutes, so a side that is only being rolled out is not given up.
+ */
+const MAX_REFUSALS = 20;
+/** The 4xx answers that another try may change: no valid token yet, too early, too many calls. */
+const PASSING_STATUSES: ReadonlySet<number> = new Set([401, 403, 408, 425, 429]);
 /** How many endpoints the warning of failed reports names. */
 const SHOWN_FAILED = 5;
 
@@ -70,7 +82,9 @@ const log = logger.named('leyyo.core.EndpointMemory');
  *
  * A report that fails (the central registry is down while the service starts) is kept and sent
  * again with a growing, jittered wait (`HubRetry`), not at the next refresh: the first batch goes
- * out as a probe, so a side that is still down gets one batch and no flood. An outage is one
+ * out as a probe, so a side that is still down gets one batch and no flood. A batch of which one
+ * report is taken shows a side that is up: the others go on. A report refused `MAX_REFUSALS`
+ * times, with a 4xx or while others are taken, is left to the next refresh. An outage is one
  * warning for all its reports and one line when they went out.
  */
 export class EndpointMemory<K extends RememberedEndpoint> {
@@ -218,11 +232,17 @@ export class EndpointMemory<K extends RememberedEndpoint> {
 
   private _keepFailed(known: K, kind: EndpointReportKind, error: unknown): void {
     this._lastError = error;
+    const isRefused = isRefusal(error);
     const kinds = this._failed.get(known);
     if (kinds !== undefined) {
-      kinds.set(kind, { known, kind });
+      const report = kinds.get(kind);
+      if (report === undefined) {
+        kinds.set(kind, { known, kind, refusals: 0, isRefused });
+      } else {
+        report.isRefused = isRefused;
+      }
     } else if (this._failed.size < this._maxEndpoints) {
-      this._failed.set(known, new Map([[kind, { known, kind }]]));
+      this._failed.set(known, new Map([[kind, { known, kind, refusals: 0, isRefused }]]));
     }
   }
 
@@ -231,6 +251,40 @@ export class EndpointMemory<K extends RememberedEndpoint> {
     kinds?.delete(kind);
     if (kinds?.size === 0) {
       this._failed.delete(known);
+    }
+  }
+
+  /** Puts the reports of a batch that failed behind the others, so none of them waits for these. */
+  private _moveBack(batch: readonly FailedReport<K>[]): void {
+    for (const { known } of batch) {
+      const kinds = this._failed.get(known);
+      if (kinds !== undefined) {
+        this._failed.delete(known);
+        this._failed.set(known, kinds);
+      }
+    }
+  }
+
+  /** Counts the refusals; a report refused too often waits for the next refresh. */
+  private _countRefusals(refused: readonly FailedReport<K>[]): void {
+    const left: string[] = [];
+    for (const report of refused) {
+      report.refusals += 1;
+      if (report.refusals >= MAX_REFUSALS) {
+        this._forgetFailed(report.known, report.kind);
+        left.push(this._resend.nameOf(report.known));
+      }
+    }
+    if (left.length > 0) {
+      log.warn(
+        'endpoints were refused again and again; they wait for the refresh',
+        this._lastError,
+        {
+          area: this._what,
+          reports: left.length,
+          endpoints: left.slice(0, SHOWN_FAILED),
+        },
+      );
     }
   }
 
@@ -250,7 +304,7 @@ export class EndpointMemory<K extends RememberedEndpoint> {
     return [...this._failed.values()].flatMap((kinds) => [...kinds.values()]);
   }
 
-  /** Sends the failed reports again, batch by batch; a batch with a failure ends the try. */
+  /** Sends the failed reports again, batch by batch; a batch nobody took ends the try. */
   private async _sendFailed(): Promise<void> {
     const pending = this._pendingReports();
     if (pending.length === 0) {
@@ -267,6 +321,8 @@ export class EndpointMemory<K extends RememberedEndpoint> {
     }
     const generation = this._generation;
     this._isRetrying = true;
+    let taken = 0;
+    const refused: FailedReport<K>[] = [];
     for (let start = 0; start < pending.length; start += REFRESH_BATCH) {
       if (start > 0) {
         await new Promise<void>((resolve) => {
@@ -279,19 +335,23 @@ export class EndpointMemory<K extends RememberedEndpoint> {
       if (this._isPaused) {
         break;
       }
-      const sent = await Promise.all(
-        pending.slice(start, start + REFRESH_BATCH).map((f) => this._send(f.known, f.kind)),
-      );
+      const batch = pending.slice(start, start + REFRESH_BATCH);
+      const sent = await Promise.all(batch.map((f) => this._send(f.known, f.kind)));
       if (generation !== this._generation) {
         return;
       }
-      if (sent.includes(false)) {
+      const failed = batch.filter((_report, index) => sent[index] === false);
+      this._moveBack(failed);
+      refused.push(...failed);
+      taken += batch.length - failed.length;
+      if (failed.length === batch.length) {
         break;
       }
     }
+    this._countRefusals(taken > 0 ? refused : refused.filter((f) => f.isRefused));
     this._isRetrying = false;
     if (this._failed.size === 0) {
-      this._endOutage(pending.length);
+      this._endOutage(taken);
     }
     this._planRetry();
   }
@@ -369,4 +429,17 @@ export class EndpointMemory<K extends RememberedEndpoint> {
       });
     }
   }
+}
+
+/** Whether the other side answered with a 4xx that another try does not change. */
+function isRefusal(error: unknown): boolean {
+  const { status, $status } = BaseError.cast(error).params;
+  // The status the other side answered with, before the one this service would answer.
+  const answered = typeof status === 'number' ? status : $status;
+  return (
+    typeof answered === 'number' &&
+    answered >= 400 &&
+    answered < 500 &&
+    !PASSING_STATUSES.has(answered)
+  );
 }
