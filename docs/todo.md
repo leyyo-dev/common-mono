@@ -1374,6 +1374,45 @@ Tests and measurements over 10 minutes, and every timing measurement of vs-nest-
 
 ### log
 
+### login
+
+#### Drivers to build: the logins of Passport (the user, 2027-01-01)
+
+The twenty most used logins of [Passport](https://www.passportjs.org) that send the browser to a
+provider (OpenID Connect or OAuth 2.0), by the npm downloads of their packages in the 30 days up to
+2026-12-30, those of one provider added up. The first five are built (Google, GitHub, Microsoft,
+Facebook, Apple), and Yandex on the user's word. Not counted: SAML and LDAP, other protocols;
+`passport-openidconnect` and `passport-oauth2`, which name no provider; Steam (OpenID 2.0) and
+Instagram (no sign-in of its own any more).
+
+- [login-15][driver] Add the Discord driver (`passport-discord`, 509 thousand).
+- [login-16][driver] Add the Auth0 driver (`passport-auth0`, 384 thousand).
+- [login-17][driver] Add the GitLab driver (`passport-gitlab2`, 241 thousand).
+- [login-18][driver] Add the LinkedIn driver (`passport-linkedin-oauth2`, 231 thousand).
+- [login-19][driver] Add the X (Twitter) driver (`passport-twitter`, 188 thousand).
+- [login-20][driver] Add the Slack driver (`passport-slack-oauth2` and `passport-slack`, 143 thousand).
+- [login-21][driver] Add the Kakao driver (`passport-kakao`, 74 thousand).
+- [login-22][driver] Add the Bitbucket driver (`passport-bitbucket-oauth2`, 66 thousand).
+- [login-23][driver] Add the Salesforce driver (`passport-salesforce` and `passport-salesforce-oauth2`, 64 thousand).
+- [login-24][driver] Add the Naver driver (`passport-naver` and `passport-naver-v2`, 53 thousand).
+- [login-25][driver] Add the Dropbox driver (`passport-dropbox-oauth2`, 40 thousand).
+- [login-26][driver] Add the LINE driver (`passport-line` and `passport-line-auth`, 22 thousand).
+- [login-27][driver] Add the VK driver (`passport-vkontakte`, 22 thousand).
+- [login-28][driver] Add the Amazon driver (`passport-amazon`, 21 thousand).
+- [login-29][driver] Add the Okta driver (`passport-okta-oauth20`, 17 thousand).
+
+#### Drivers of no single provider (from zebu's connect-id-mono, 2027-01-01)
+
+- [login-30][driver] Add the driver of `@leyyo/login-oidc` for any OpenID Connect provider (issuer, client
+  ID, secret). ConnectId's own connector `oidc` goes once it is there.
+- [login-31][driver] Add the LDAP driver, over `@leyyo/legacy-ldap`. `LoginBase` has to take a login that
+  checks a name and a password too. ConnectId's own connector `ldap` goes once it is there.
+
+#### Real accounts
+
+- [login-32][acc] Sign in once with a real account of Google, GitHub, Microsoft, Facebook, Apple and
+  Yandex; the drivers ran only against fakes (leyyo/login-mono, `test/login-play.ts`).
+
 ### nvl
 
 - [nvl-1064][per] Work the cases where both sides are equal, to get Leyyo ahead, once the NestJS-ahead items of Phase 1 are done (the user, 2026-12-24; moved to Phase 2 on 2026-12-27). Only parity that comes from NestJS's own engineering counts; parity that Node.js itself sets gets no work. These are the vs-nestjs list of 2026-12-24, Scoreboard rows of vs-nest-mono's root README (R):

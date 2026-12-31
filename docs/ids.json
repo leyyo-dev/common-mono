@@ -30,6 +30,7 @@
   "llm": 395,
   "lock": 109,
   "log": 109,
+  "login": 32,
   "migrate": 50,
   "mqtt": 408,
   "newsql": 160,
