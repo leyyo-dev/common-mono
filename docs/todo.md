@@ -136,9 +136,9 @@ the settings, what changes while running, and its page on the site.
   comes (the user, 2026-12-03, through leyyo-site). Most go through `RecordCollection.define` of
   `@leyyo/record` (tables `leyyo_{namespace}_{name}`, record-mono
   `workspaces/base/src/record-collection.ts`). The list, 2026-12-03:
-  - entity-mono: the outbox `outbox` and the trash `trashes` (`workspaces/base/src/repo.ts`, indexes
-    in `entity-schema.ts`), the search indexes `entity_search`, `_suggest`, `_tombstone`, `_fields`
-    (`search-index-hook.ts`), `leyyo_clock` of the Firestore store.
+  - entity-mono: the outbox `leyyo_broker_outbox` (`workspaces/base/src/repo.ts`, indexes in
+    `entity-schema.ts`), the search indexes `leyyo_entity_search`, `_suggest`, `_tombstone`,
+    `_fields` (`search-index-hook.ts`), `leyyo_clock` of the Firestore store.
   - caller-mono: `leyyo_caller_idempotency` (`idempotency-records`), `leyyo_caller_sessions`
     (`session-records`); the rate-limit keys `caller-limit:*` in the cache (`limit`).
   - lock-mono: `leyyo_lock_leases` (`records`); the keys `lock:{key}` and `lock:{key}:fence`
@@ -148,10 +148,10 @@ the settings, what changes while running, and its page on the site.
   - webhook-mono: `leyyo_webhook_endpoints`, `_messages`, `_deliveries`, `_attempts` (`records`).
   - file-mono: `leyyo_file_uploads`, `_upload_chunks`, `_upload_parts` (`chunked-records`).
   - flow-mono: `leyyo_flow_runs`, `leyyo_flow_run_signals` (`records`); the entities
-    `flow_blueprints`, `flow_tasks`, `flow_tables` (`entity`); `saga_runs`, `saga_runs_replies`
-    (`saga`).
-  - protect-mono: the entity `protection_keys` (`entity`).
-  - server-mono: `signed_link_uses` and its index (`link-sql`, `link-document`).
+    `leyyo_flow_blueprints`, `leyyo_flow_tasks`, `leyyo_flow_tables` (`entity`);
+    `leyyo_saga_runs`, `leyyo_saga_runs_replies` (`saga`).
+  - protect-mono: the entity `leyyo_entity_protection_keys` (`entity`).
+  - server-mono: `leyyo_signed_link_uses` and its index (`link-sql`, `link-document`).
   - The migration history `leyyo_migrations` (or the record `leyyo-migrate:history`) of the
     `migrate` workspace of sql-, document-, vector-, search-, widecolumn-, columnar-, graphdb- and
     timeseries-mono.
